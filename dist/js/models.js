@@ -1,0 +1,191 @@
+'use strict';
+// ---------- hard-surface hover vehicles: faceted lofts, bevelled parts, hero car and traffic fleet ----------
+
+// merge geometries to non-indexed position/normal with box-projected uv
+function mergeSurf(list, uvScale = 0.5) {
+  const gs = list.map(g => (g.index ? g.toNonIndexed() : g)); let n = 0; gs.forEach(g => { n += g.attributes.position.count; });
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2); let o = 0;
+  for (const g of gs) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = Math.abs(N[i * 3]), ay = Math.abs(N[i * 3 + 1]), az = Math.abs(N[i * 3 + 2]);
+    const uv = ax > ay && ax > az ? [z, y] : ay > az ? [x, z] : [x, y];
+    U[i * 2] = uv[0] * uvScale; U[i * 2 + 1] = uv[1] * uvScale;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  return out;
+}
+
+// stations: [z, halfWidth, yBottom, yShoulder, yTop, topFraction] -> closed hull with crisp bevel facets
+function loftHull(st, cx = 0) {
+  const ring = ([z, w, yb, ys, yt, tf = 0.55]) => {
+    const h = [[0, yb], [w * 0.8, yb], [w * 0.97, yb + (ys - yb) * 0.22], [w, ys - (ys - yb) * 0.2], [w * 0.92, ys], [w * tf, yt], [0, yt + 0.012]];
+    return h.concat(h.slice(1, -1).reverse().map(p => [-p[0], p[1]])).map(p => [p[0] + cx, p[1], z]);
+  };
+  const R = st.map(ring), pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), n = R[0].length;
+  for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < n; k++) { const a = R[i][k], b = R[i][(k + 1) % n], c = R[i + 1][(k + 1) % n], d = R[i + 1][k]; tri(a, b, c); tri(a, c, d); }
+  for (let k = 1; k < n - 1; k++) { tri(R[0][0], R[0][k + 1], R[0][k]); const e = R[R.length - 1]; tri(e[0], e[k], e[k + 1]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+function rbox(w, h, d, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { // box with rounded, light-catching edges
+  const r = Math.min(w, h, d) * 0.22, s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r;
+  s.moveTo(-a, -b - r); s.lineTo(a, -b - r); s.quadraticCurveTo(a + r, -b - r, a + r, -b); s.lineTo(a + r, b); s.quadraticCurveTo(a + r, b + r, a, b + r); s.lineTo(-a, b + r); s.quadraticCurveTo(-a - r, b + r, -a - r, b); s.lineTo(-a - r, -b); s.quadraticCurveTo(-a - r, -b - r, -a, -b - r);
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, d - 2 * r), bevelEnabled: true, bevelSize: r * 0.5, bevelThickness: r, bevelSegments: 1, curveSegments: 2, bevelOffset: -r * 0.5 });
+  g.translate(0, 0, -(d - 2 * r) / 2);
+  if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz);
+  return g.translate(x, y, z);
+}
+const cylZ = (r1, r2, len, x, y, z, seg = 20, open = false) => new THREE.CylinderGeometry(r1, r2, len, seg, 1, open).rotateX(Math.PI / 2).translate(x, y, z);
+const cylY = (r1, r2, len, x, y, z, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).translate(x, y, z);
+const ringZ = (r, t, x, y, z) => new THREE.TorusGeometry(r, t, 8, 28).translate(x, y, z);
+const ringY = (r, t, x, y, z) => new THREE.TorusGeometry(r, t, 8, 28).rotateX(Math.PI / 2).translate(x, y, z);
+const tube = (pts, r, seg = 24) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], p[1], p[2]))), seg, r, 8, false);
+
+// ---------- hero car ----------
+function hoverKit(car) {
+  const body = car.body;
+  car.wheels.forEach(w => { w.root.visible = false; });
+  body.children.forEach(o => { if (o !== car.interior.group) o.visible = false; });
+  const P = [], D = [], S = [], G = [], C_ = [], RL = [], HL = []; // paint, dark, steel, glass, cyan glow, red lens, head lens
+
+  P.push(loftHull([[-2.22, 0.86, 0.34, 0.76, 0.86, 0.7], [-1.95, 0.9, 0.27, 0.84, 0.95, 0.6], [-1.0, 0.84, 0.25, 0.82, 0.94], [0.3, 0.83, 0.25, 0.8, 0.93], [0.95, 0.85, 0.26, 0.766, 0.87]]));
+  const hood = P.pop(); // everything behind this is hidden from the driver's seat
+  const nose = loftHull([[0.95, 0.85, 0.26, 0.766, 0.87], [1.2, 0.87, 0.26, 0.74, 0.84], [2.0, 0.76, 0.3, 0.6, 0.67], [2.34, 0.55, 0.36, 0.48, 0.52]]);
+  for (const k of [-1, 1]) {
+    P.push(loftHull([[-2.3, 0.2, 0.42, 0.78, 0.86], [-2.05, 0.27, 0.26, 0.88, 1.0], [-1.35, 0.3, 0.24, 0.9, 1.04], [-0.75, 0.22, 0.3, 0.74, 0.84], [-0.55, 0.1, 0.36, 0.6, 0.66]], k * 0.88));
+    P.push(loftHull([[0.75, 0.1, 0.36, 0.6, 0.66], [1.0, 0.22, 0.28, 0.76, 0.86], [1.55, 0.25, 0.28, 0.74, 0.84], [2.2, 0.13, 0.34, 0.52, 0.58]], k * 0.86));
+    D.push(rbox(0.12, 0.2, 2.5, k * 0.93, 0.32, 0.02)); // side skirt
+    S.push(tube([[k * 0.97, 0.45, -0.75], [k * 1.01, 0.43, 0.0], [k * 0.97, 0.47, 0.8]], 0.045));
+    S.push(tube([[k * 0.93, 0.55, -0.7], [k * 0.98, 0.58, -0.1], [k * 0.9, 0.62, 0.75]], 0.022));
+    C_.push(rbox(0.025, 0.028, 1.35, k * 0.992, 0.33, 0.02));
+    for (let i = 0; i < 6; i++) D.push(rbox(0.03, 0.2, 0.05, k * 0.865, 0.66, -0.45 + i * 0.1, 0.45)); // intake louvres
+    D.push(rbox(0.04, 0.3, 0.7, k * 0.835, 0.66, -0.2));
+    for (let i = 0; i < 9; i++) S.push(cylY(0.014, 0.014, 0.02, k * 0.9, 1.045 - (i > 5 ? 0.02 : 0), -2.0 + i * 0.14, 8)); // fastener row
+    D.push(rbox(0.34, 0.02, 0.62, k * 0.88, 1.038, -1.5)); for (let i = 0; i < 5; i++) S.push(rbox(0.28, 0.018, 0.035, k * 0.88, 1.056, -1.72 + i * 0.11));
+    for (const z of [-1.55, 1.45]) { D.push(cylY(0.3, 0.34, 0.14, k * 0.82, 0.2, z, 24)); S.push(ringY(0.31, 0.03, k * 0.82, 0.14, z)); C_.push(ringY(0.2, 0.025, k * 0.82, 0.105, z)); C_.push(cylY(0.07, 0.07, 0.01, k * 0.82, 0.12, z)); }
+    // flank hardware: black cladding, door seams, vents, coolant runs, latches
+    D.push(rbox(0.05, 0.19, 1.5, k * 0.845, 0.44, 0.05), rbox(0.018, 0.34, 0.022, k * 0.845, 0.68, 0.55), rbox(0.018, 0.34, 0.022, k * 0.84, 0.68, -0.02), rbox(0.02, 0.022, 0.6, k * 0.842, 0.8, 0.27));
+    S.push(rbox(0.035, 0.05, 0.16, k * 0.85, 0.7, 0.08), tube([[k * 0.87, 0.34, -0.7], [k * 0.9, 0.52, -0.35], [k * 0.89, 0.52, 0.3], [k * 0.87, 0.36, 0.72]], 0.018));
+    for (const [cx, cz, cw, zs] of [[1.18, -1.65, 0.0, 5], [1.11, 1.45, 0.0, 4]]) { for (let i = 0; i < zs; i++) D.push(rbox(0.03, 0.26, 0.055, k * cx, 0.6, cz - 0.2 + i * 0.11, 0.35)); D.push(rbox(0.03, 0.03, 0.66, k * cx, 0.76, cz), rbox(0.03, 0.03, 0.66, k * cx, 0.44, cz)); }
+    for (let i = 0; i < 12; i++) S.push(rbox(0.018, 0.018, 0.018, k * 0.875, 0.56, -0.68 + i * 0.125));
+    // rear corner lamp clusters
+    D.push(rbox(0.46, 0.22, 0.09, k * 0.76, 0.68, -2.31));
+    for (let i = 0; i < 3; i++) RL.push(rbox(0.4, 0.028, 0.03, k * 0.76, 0.625 + i * 0.058, -2.362));
+    // jets
+    for (const [x, y, r] of [[0.34, 0.42, 0.2], [0.79, 0.4, 0.115]]) {
+      S.push(cylZ(r, r * 1.12, 0.36, k * x, y, -2.33, 24, true), ringZ(r, r * 0.1, k * x, y, -2.51), ringZ(r * 1.1, r * 0.07, k * x, y, -2.3));
+      D.push(cylZ(r * 0.92, r * 0.92, 0.02, k * x, y, -2.23)); C_.push(ringZ(r * 0.66, r * 0.075, k * x, y, -2.3)); C_.push(cylZ(r * 0.2, r * 0.2, 0.02, k * x, y, -2.29));
+      for (let i = 0; i < 9; i++) { const a = TAU * i / 9; D.push(rbox(r * 0.62, 0.014, 0.05, k * x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, -2.34, 0, 0, a + 0.3)); }
+      S.push(new THREE.ConeGeometry(r * 0.18, 0.14, 12).rotateX(-Math.PI / 2).translate(k * x, y, -2.34));
+    }
+    S.push(tube([[k * 0.2, 0.96, -1.95], [k * 0.34, 1.05, -1.5], [k * 0.3, 1.02, -0.95], [k * 0.42, 0.95, -0.6]], 0.035));
+    D.push(tube([[k * 0.12, 0.96, -2.0], [k * 0.48, 1.02, -1.75], [k * 0.52, 0.98, -1.0]], 0.022));
+    D.push(rbox(0.07, 0.34, 0.24, k * 0.66, 1.12, -1.98, -0.25)); // wing pylons
+    D.push(rbox(0.05, 0.2, 0.5, k * 1.04, 1.3, -2.03));           // end plates
+    HL.push(rbox(0.3, 0.05, 0.05, k * 0.45, 0.5, 2.34)); HL.push(rbox(0.16, 0.04, 0.05, k * 0.86, 0.5, 2.21));
+    D.push(rbox(0.08, 0.07, 0.16, k * 0.93, 0.98, 0.72)); S.push(tube([[k * 0.82, 0.9, 0.7], [k * 0.92, 0.98, 0.72]], 0.015, 4)); // mirrors
+  }
+  P.push(rbox(2.06, 0.065, 0.4, 0, 1.33, -2.03, -0.1)); D.push(rbox(2.08, 0.022, 0.07, 0, 1.362, -2.22, -0.1));
+  // tail: recessed panel, segmented light bar, vents, diffuser
+  D.push(rbox(1.14, 0.3, 0.07, 0, 0.65, -2.23)); S.push(rbox(1.2, 0.03, 0.09, 0, 0.815, -2.23), rbox(1.2, 0.03, 0.09, 0, 0.485, -2.23));
+  for (let i = 0; i < 22; i++) RL.push(rbox(0.03, 0.075, 0.03, -0.515 + i * 0.049, 0.73, -2.275));
+  for (let i = 0; i < 17; i++) S.push(rbox(0.014, 0.11, 0.02, -0.4 + i * 0.05, 0.57, -2.268));
+  D.push(rbox(1.5, 0.07, 0.34, 0, 0.23, -2.1, 0.22)); for (let i = 0; i < 7; i++) D.push(rbox(0.022, 0.18, 0.4, -0.6 + i * 0.2, 0.19, -2.12));
+  // engine deck
+  D.push(rbox(0.86, 0.09, 1.3, 0, 0.985, -1.38)); for (let i = 0; i < 11; i++) S.push(rbox(0.7, 0.028, 0.045, 0, 1.04, -1.92 + i * 0.11, 0.35));
+  P.push(rbox(0.16, 0.09, 1.55, 0, 1.075, -1.3)); D.push(rbox(0.07, 0.03, 1.4, 0, 1.13, -1.3));
+  for (const k of [-1, 1]) { S.push(cylZ(0.07, 0.07, 0.75, k * 0.2, 1.08, -1.15, 14)); for (let i = 0; i < 4; i++) D.push(ringZ(0.075, 0.012, k * 0.2, 1.08, -1.45 + i * 0.2)); D.push(rbox(0.16, 0.08, 0.2, k * 0.34, 1.05, -1.75)); }
+  RL.push(rbox(0.05, 0.035, 0.22, 0, 1.155, -0.72));
+  D.push(rbox(0.82, 0.03, 0.55, 0, 0.9, 1.35, 0.13)); for (let i = 0; i < 5; i++) S.push(rbox(0.6, 0.014, 0.03, 0, 0.93 - i * 0.012, 1.17 + i * 0.09, 0.13));
+  D.push(cylY(0.007, 0.012, 0.8, -0.62, 1.4, -1.0, 5), cylY(0.005, 0.009, 0.55, -0.52, 1.28, -0.86, 5));
+  // canopy and its frame
+  G.push(loftHull([[-0.62, 0.5, 0.9, 0.99, 1.03, 0.6], [-0.3, 0.6, 0.9, 1.14, 1.32, 0.5], [0.25, 0.62, 0.9, 1.16, 1.36, 0.5], [0.98, 0.6, 0.86, 0.92, 0.95, 0.6]]));
+  const frame = []; for (const k of [-1, 1]) frame.push(tube([[k * 0.31, 1.04, -0.63], [k * 0.31, 1.335, -0.3], [k * 0.32, 1.37, 0.25], [k * 0.37, 0.96, 0.98]], 0.022), tube([[k * 0.57, 0.98, -0.6], [k * 0.56, 1.15, -0.3], [k * 0.58, 1.17, 0.25], [k * 0.56, 0.93, 0.96]], 0.02));
+  frame.push(rbox(0.7, 0.04, 0.05, 0, 1.372, 0.02), rbox(0.66, 0.04, 0.05, 0, 1.34, -0.3));
+
+  P.push(nose);
+  const std = o => new THREE.MeshStandardMaterial(o);
+  const wear = canvasTex(1024, 1024, (x, w, h) => {
+    const r = localRand(808); x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) blot(x, w, h, r() * w, r() * h, 12 + r() * 90, '70,48,28', 0.06 + r() * 0.2);
+    for (let i = 0; i < 700; i++) { const px = r() * w, py = r() * h; x.strokeStyle = r() < 0.6 ? 'rgba(60,54,46,.55)' : 'rgba(255,255,255,.8)'; x.lineWidth = 0.5 + r() * 1.3; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 3 + r() * 40, py + (r() - 0.5) * 8); x.stroke(); }
+    for (let i = 0; i < 1400; i++) { x.fillStyle = `rgba(35,28,20,${0.2 + r() * 0.55})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); }
+    streaks(x, w, h, r, 260, '45,30,18', 0.4);
+    x.fillStyle = 'rgba(28,24,18,.85)'; for (const k of [130, 388, 640, 905]) { x.fillRect(k, 0, 3, h); x.fillRect(0, k + 40, w, 3); for (let j = 12; j < w; j += 46) { x.fillRect(k + 9, j, 5, 5); } }
+  });
+  const rough = photoTex('rust', 'rough', 1);
+  const paint = new THREE.MeshPhysicalMaterial({ color: C(car.spec.paints[0].c), map: wear, roughnessMap: rough, roughness: 0.75, metalness: 0.45, clearcoat: 0.85, clearcoatRoughness: 0.12, envMapIntensity: 2.2, emissive: C(0x120c00) });
+  const dark = std({ color: C(0x0f1113), roughness: 0.48, metalness: 0.75, roughnessMap: rough, envMapIntensity: 1.6 });
+  const steel = std({ color: C(0x777b80), roughness: 0.42, metalness: 0.95, roughnessMap: rough, envMapIntensity: 1.8 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: C(0x05090c), roughness: 0.03, metalness: 0.3, clearcoat: 1, transparent: true, opacity: 0.8, envMapIntensity: 3.2 });
+  const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 1.5, 2.1) });
+  car.matTail.emissive = C(0xff1808); car.matHead.emissiveIntensity = 3;
+  const kit = new THREE.Group(); body.add(kit);
+  const add = (list, mat, scale) => { const m = new THREE.Mesh(mergeSurf(list, scale), mat); m.castShadow = m.receiveShadow = true; kit.add(m); return m; };
+  add(P, paint, 0.42); add(D, dark, 0.8); add(S, steel, 1); add(C_, cyan); add(RL, car.matTail); add(HL, car.matHead);
+  const canopy = new THREE.Group(); kit.add(canopy);
+  canopy.add(new THREE.Mesh(mergeSurf([hood], 0.42), paint), new THREE.Mesh(mergeSurf(G), glass), new THREE.Mesh(mergeSurf(frame), dark));
+  car.parts.cab = canopy; car.hoverShell = paint;
+
+  const decal = (text, w, h, size, fg, bg, x, y, z, rx, ry, rz) => {
+    const tex = canvasTex(256, Math.round(256 * h / w), (c, cw, ch) => { if (bg) { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); } c.fillStyle = fg; c.font = `bold ${size}px "Arial Narrow", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, cw / 2, ch / 2 + 3); const r = localRand(text.length * 97); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.8})`; c.fillRect(r() * cw, r() * ch, 1 + r() * 4, 1 + r() * 2); } }, { repeat: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false })); m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); kit.add(m);
+  };
+  decal('MZ 1731', 0.36, 0.11, 58, '#111214', '#c9d3cc', 0, 0.55, -2.285, 0, Math.PI, 0);
+  decal('07', 0.34, 0.3, 190, '#131210', null, 0.89, 1.047, -1.02, -Math.PI / 2, Math.PI, 0);
+  decal('07', 0.3, 0.26, 190, '#131210', null, 0.62, 1.385, -2.03, -Math.PI / 2 - 0.1, Math.PI, 0);
+  decal('LIR 2', 0.42, 0.14, 74, '#e9e5d8', '#1a1b1d', -0.88, 1.047, -1.02, -Math.PI / 2, Math.PI, 0);
+  decal('NO STEP', 0.34, 0.09, 52, '#7a120c', null, -0.6, 1.385, -2.03, -Math.PI / 2 - 0.1, Math.PI, 0);
+  for (const k of [-1, 1]) decal('////////', 0.5, 0.12, 100, '#111111', null, k * 1.152, 0.55, -1.4, 0, k * Math.PI / 2, 0);
+}
+
+// ---------- traffic fleet: one detailed hover model per traffic type ----------
+function fleetModel(t, i) {
+  const L = t.len / 2, w = t.wid / 2, P = [], D = [], G = [], RL = [], HL = [], C_ = [];
+  const box = t.name === 'van', bed = t.name === 'pickup', tall = t.name === 'suv' || t.name === 'hatch';
+  const roof = box ? 2.05 : tall ? 1.7 : t.name === 'coupe' ? 1.28 : 1.42;
+  P.push(loftHull([[-L, w * 0.88, 0.34, 0.78, 0.9], [-L * 0.8, w, 0.26, 0.9, 1.0], [L * 0.45, w * 0.98, 0.26, 0.86, 0.96], [L * 0.85, w * 0.86, 0.3, 0.68, 0.76], [L, w * 0.62, 0.38, 0.52, 0.56]]));
+  if (box) {
+    P.push(loftHull([[-L * 0.98, w * 0.94, 0.9, 1.9, roof, 0.8], [L * 0.2, w * 0.94, 0.9, 1.9, roof, 0.8]]));
+    G.push(loftHull([[L * 0.2, w * 0.9, 0.9, 1.55, 1.78, 0.7], [L * 0.62, w * 0.86, 0.9, 1.02, 1.1, 0.7]]));
+    for (let k = 0; k < 6; k++) D.push(rbox(t.wid * 0.9, 0.03, 0.05, 0, roof + 0.02, -L * 0.9 + k * L * 0.2));
+    D.push(rbox(0.03, 1.2, 0.04, 0, 1.4, -L * 0.99));
+  } else {
+    const back = bed ? -L * 0.05 : -L * (tall ? 0.78 : 0.55), front = L * 0.45;
+    G.push(loftHull([[back, w * 0.82, 0.92, 1.0, 1.04], [back + 0.35, w * 0.86, 0.92, roof - 0.2, roof - 0.02, 0.6], [front - 0.75, w * 0.86, 0.92, roof - 0.18, roof, 0.6], [front, w * 0.86, 0.9, 0.95, 0.98]]));
+    P.push(rbox(t.wid * 0.55, 0.05, Math.max(0.5, front - back - 1.15), 0, roof + 0.02, (back + front - 0.4) / 2));
+    if (bed) { for (const k of [-1, 1]) P.push(rbox(0.12, 0.3, L * 0.85, k * w * 0.86, 1.08, -L * 0.52)); D.push(rbox(0.75, 0.5, 0.8, -0.25, 1.25, -L * 0.5, 0, 0.2), cylY(0.28, 0.28, 0.7, 0.45, 1.34, -L * 0.65)); }
+    if (tall) for (const k of [-1, 1]) D.push(rbox(0.05, 0.05, 1.4, k * w * 0.5, roof + 0.1, -0.3));
+  }
+  D.push(rbox(t.wid * 0.94, 0.2, 0.14, 0, 0.44, -L + 0.02), rbox(t.wid * 0.6, 0.14, 0.14, 0, 0.42, L - 0.03), rbox(t.wid * 0.7, 0.2, 0.05, 0, 0.66, -L - 0.01));
+  for (let k = 0; k < 5; k++) D.push(rbox(0.5, 0.025, 0.06, 0, 0.99, -L * 0.82 + k * 0.1));
+  D.push(cylY(0.006, 0.01, 0.6, -w * 0.7, roof - 0.1, -L * 0.45, 5));
+  for (const k of [-1, 1]) {
+    D.push(rbox(0.12, 0.18, t.len * 0.56, k * w * 0.98, 0.36, 0), rbox(0.07, 0.07, 0.15, k * (w + 0.05), 1.0, L * 0.34));
+    for (const z of [-L * 0.64, L * 0.64]) { D.push(rbox(0.36, 0.34, 0.78, k * w * 0.94, 0.42, z)); C_.push(ringY(0.19, 0.03, k * w * 0.94, 0.22, z)); }
+    D.push(cylZ(0.14, 0.17, 0.2, k * w * 0.45, 0.45, -L - 0.05, 14, true)); C_.push(ringZ(0.09, 0.02, k * w * 0.45, 0.45, -L - 0.1));
+    RL.push(rbox(0.34, 0.11, 0.05, k * w * 0.68, 0.74, -L - 0.03)); HL.push(rbox(0.3, 0.07, 0.06, k * w * 0.4, 0.52, L + 0.01));
+  }
+  for (let k = 0; k < 9; k++) RL.push(rbox(0.05, 0.035, 0.03, -0.24 + k * 0.06, 0.74, -L - 0.04));
+  return [P, D, G, RL, HL, C_].map((l, n) => mergeSurf(l, n ? 0.8 : 0.45));
+}
+function fleetMaterials() {
+  const rough = photoTex('rust', 'rough', 1);
+  return [
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, roughnessMap: rough, metalness: 0.6, envMapIntensity: 1.8 }),
+    new THREE.MeshStandardMaterial({ color: C(0x101214), roughness: 0.5, metalness: 0.7, envMapIntensity: 1.3 }),
+    new THREE.MeshStandardMaterial({ color: C(0x05090c), roughness: 0.04, metalness: 0.6, envMapIntensity: 2.6 }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 0.16, 0.08) }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.2) }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 1.5, 2.0) }),
+  ];
+}
+class Fleet {
+  constructor(scene, cap) {
+    const mats = fleetMaterials();
+    this.types = TRAFFIC_TYPES.map((t, i) => fleetModel(t, i).map(g => { const m = new THREE.InstancedMesh(g, mats[this.n = (this.n || 0) % 6], cap); this.n++; m.frustumCulled = false; if (m.material === mats[0]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; scene.add(m); return m; }));
+  }
+  begin() { this.types.forEach(set => set.forEach(m => { m.count = 0; })); }
+  add(ti, matrix, color) { const set = this.types[ti], i = set[0].count; if (i >= set[0].instanceMatrix.count) return; set.forEach(m => { m.setMatrixAt(i, matrix); m.count = i + 1; }); set[0].setColorAt(i, color); }
+  end() { this.types.forEach(set => set.forEach((m, k) => { m.instanceMatrix.needsUpdate = true; if (!k && m.instanceColor) m.instanceColor.needsUpdate = true; })); }
+}

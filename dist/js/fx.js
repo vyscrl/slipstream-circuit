@@ -1,0 +1,227 @@
+'use strict';
+// ---------- skid marks, smoke/dust/sparks, audio ----------
+class Skids {
+  constructor(scene, max = 900) {
+    this.max = max; this.i = 0; this.last = [null, null, null, null];
+    this.pos = new Float32Array(max * 4 * 3); this.alpha = new Float32Array(max * 4);
+    const idx = new Uint32Array(max * 6); for (let q = 0; q < max; q++) { const b = q * 4; idx.set([b, b + 1, b + 2, b + 1, b + 3, b + 2], q * 6); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'attribute float alpha; varying float a; void main(){ a=alpha; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying float a; void main(){ gl_FragColor=vec4(0.02,0.02,0.025,a*0.62); }' });
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh); this.g = g;
+  }
+  add(w, x, z, nx, nz, a) {
+    const l = this.last[w];
+    if (a < 0.05) { this.last[w] = null; return; }
+    if (l && Math.hypot(x - l.x, z - l.z) > 0.25 && Math.hypot(x - l.x, z - l.z) < 3) {
+      const q = this.i * 12, h = 0.14, y = 0.035, k = this.i * 4;
+      const p = this.pos; p[q] = l.x + l.nx * h; p[q + 1] = y; p[q + 2] = l.z + l.nz * h; p[q + 3] = l.x - l.nx * h; p[q + 4] = y; p[q + 5] = l.z - l.nz * h;
+      p[q + 6] = x + nx * h; p[q + 7] = y; p[q + 8] = z + nz * h; p[q + 9] = x - nx * h; p[q + 10] = y; p[q + 11] = z - nz * h;
+      this.alpha[k] = this.alpha[k + 1] = l.a; this.alpha[k + 2] = this.alpha[k + 3] = a;
+      this.i = (this.i + 1) % this.max; this.g.attributes.position.needsUpdate = true; this.g.attributes.alpha.needsUpdate = true;
+      this.last[w] = { x, z, nx, nz, a };
+    } else if (!l || Math.hypot(x - l.x, z - l.z) >= 3) this.last[w] = { x, z, nx, nz, a };
+  }
+  break_() { this.last = [null, null, null, null]; }
+}
+
+class Particles {
+  constructor(scene, n = 260) {
+    this.n = n; this.i = 0; this.P = new Float32Array(n * 3); this.V = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n); this.sz = new Float32Array(n); this.kind = new Float32Array(n); this.sizeA = new Float32Array(n); this.alphaA = new Float32Array(n); this.col = new Float32Array(n * 3);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.sizeA, 1)); g.setAttribute('alpha', new THREE.BufferAttribute(this.alphaA, 1)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uScale: { value: 600 }, uTex: { value: W.tex.glowTex } },
+      vertexShader: 'attribute float size; attribute float alpha; attribute vec3 color; varying float a; varying vec3 c; uniform float uScale; void main(){ a=alpha; c=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/(-mv.z); gl_Position=projectionMatrix*mv; }',
+      fragmentShader: 'uniform sampler2D uTex; varying float a; varying vec3 c; void main(){ float t=texture2D(uTex,gl_PointCoord).a; gl_FragColor=vec4(c,t*a); }' });
+    this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh); this.g = g; this.mat = m;
+    for (let k = 0; k < n; k++) { this.life[k] = 0; this.P[k * 3 + 1] = -100; }
+  }
+  emit(kind, x, y, z, vx, vy, vz, life, size, r, g, b) {
+    const k = this.i; this.i = (this.i + 1) % this.n;
+    this.P[k * 3] = x; this.P[k * 3 + 1] = y; this.P[k * 3 + 2] = z; this.V[k * 3] = vx; this.V[k * 3 + 1] = vy; this.V[k * 3 + 2] = vz; this.life[k] = life; this.max[k] = life; this.sz[k] = size; this.kind[k] = kind; this.col[k * 3] = r; this.col[k * 3 + 1] = g; this.col[k * 3 + 2] = b;
+  }
+  update(dt) {
+    for (let k = 0; k < this.n; k++) {
+      if (this.life[k] <= 0) { this.alphaA[k] = 0; continue; }
+      this.life[k] -= dt; const t = 1 - this.life[k] / this.max[k], kind = this.kind[k];
+      this.P[k * 3] += this.V[k * 3] * dt; this.P[k * 3 + 1] += this.V[k * 3 + 1] * dt; this.P[k * 3 + 2] += this.V[k * 3 + 2] * dt;
+      if (kind === 2) { this.V[k * 3 + 1] -= 9 * dt; this.sizeA[k] = this.sz[k]; this.alphaA[k] = 1 - t; if (this.P[k * 3 + 1] < 0.02) this.life[k] = 0; }
+      else { this.V[k * 3] *= 1 - dt * 1.4; this.V[k * 3 + 2] *= 1 - dt * 1.4; this.V[k * 3 + 1] += 0.6 * dt; this.sizeA[k] = this.sz[k] * (1 + t * 3.2); this.alphaA[k] = (kind === 0 ? 0.42 : 0.34) * (1 - t) * Math.min(1, t * 8); }
+    }
+    this.g.attributes.position.needsUpdate = true; this.g.attributes.size.needsUpdate = true; this.g.attributes.alpha.needsUpdate = true; this.g.attributes.color.needsUpdate = true;
+  }
+}
+
+// ---------- audio ----------
+class Sound {
+  constructor() { this.ok = false; this.music = false; }
+  init() {
+    if (this.ok) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const a = this.ac = new AC(); this.master = a.createGain(); this.master.gain.value = 0.5; this.master.connect(a.destination);
+    const comp = a.createDynamicsCompressor(); comp.connect(this.master); this.out = comp;
+    const mk = (type, f) => { const o = a.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
+    this.e1 = mk('sawtooth', 50); this.e2 = mk('square', 25); this.e3 = mk('triangle', 100);
+    this.eLP = a.createBiquadFilter(); this.eLP.type = 'lowpass'; this.eLP.frequency.value = 600; this.eLP.Q.value = 0.8;
+    this.eG = a.createGain(); this.eG.gain.value = 0;
+    const sh = a.createWaveShaper(), cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(x * 2.2); } sh.curve = cv;
+    const g1 = a.createGain(), g2 = a.createGain(), g3 = a.createGain(); g1.gain.value = 0.5; g2.gain.value = 0.3; g3.gain.value = 0.3;
+    this.e1.connect(g1); this.e2.connect(g2); this.e3.connect(g3); [g1, g2, g3].forEach(g => g.connect(sh)); sh.connect(this.eLP); this.eLP.connect(this.eG); this.eG.connect(this.out);
+    // noise sources
+    const buf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noiseBuf = buf;
+    const nz = () => { const s = a.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; };
+    this.induct = nz(); this.iF = a.createBiquadFilter(); this.iF.type = 'bandpass'; this.iF.frequency.value = 900; this.iG = a.createGain(); this.iG.gain.value = 0; this.induct.connect(this.iF); this.iF.connect(this.iG); this.iG.connect(this.out);
+    this.tire = nz(); this.tF = a.createBiquadFilter(); this.tF.type = 'bandpass'; this.tF.frequency.value = 1500; this.tF.Q.value = 5; this.tG = a.createGain(); this.tG.gain.value = 0; this.tire.connect(this.tF); this.tF.connect(this.tG); this.tG.connect(this.out);
+    this.wind = nz(); this.wF = a.createBiquadFilter(); this.wF.type = 'lowpass'; this.wF.frequency.value = 500; this.wG = a.createGain(); this.wG.gain.value = 0; this.wind.connect(this.wF); this.wF.connect(this.wG); this.wG.connect(this.out);
+    this.turbo = mk('sine', 1500); this.tbG = a.createGain(); this.tbG.gain.value = 0; this.turbo.connect(this.tbG); this.tbG.connect(this.out);
+    this.ok = true;
+  }
+  resume() { if (this.ac && this.ac.state === 'suspended') this.ac.resume(); }
+  burst(vol, f, dur) { if (!this.ok) return; const a = this.ac, s = a.createBufferSource(); s.buffer = this.noiseBuf; const fl = a.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = f; const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur); s.connect(fl); fl.connect(g); g.connect(this.out); s.start(0, Math.random()); s.stop(a.currentTime + dur + 0.05); }
+  horn(on) { if (!this.ok) return; if (on && !this.hornO) { const a = this.ac; this.hornO = [a.createOscillator(), a.createOscillator()]; this.hornG = a.createGain(); this.hornG.gain.value = 0.12; this.hornO.forEach((o, i) => { o.type = 'square'; o.frequency.value = i ? 392 : 311; o.connect(this.hornG); o.start(); }); this.hornG.connect(this.out); } else if (!on && this.hornO) { this.hornO.forEach(o => o.stop()); this.hornG.disconnect(); this.hornO = null; } }
+  update(v, spec, cam) {
+    if (!this.ok) return; const t = this.ac.currentTime, p = v.p, x = v.rpm / p.redline, hz = v.rpm / 60 * p.cyl, load = v.thr;
+    const cab = cam === 0 ? 0.55 : 1;
+    this.e1.frequency.setTargetAtTime(hz, t, 0.03); this.e2.frequency.setTargetAtTime(hz * 0.5, t, 0.03); this.e3.frequency.setTargetAtTime(hz * 2.01, t, 0.03);
+    this.eLP.frequency.setTargetAtTime((350 + x * 1800 + load * 1400) * (cam === 0 ? 0.7 : 1.1), t, 0.05);
+    this.eG.gain.setTargetAtTime((0.1 + load * 0.2 + x * 0.06) * (cam === 0 ? 0.8 : 1), t, 0.04);
+    this.iF.frequency.setTargetAtTime(500 + x * 2500, t, 0.05); this.iG.gain.setTargetAtTime(load * 0.07 * (0.3 + x), t, 0.05);
+    this.tbG.gain.setTargetAtTime(p.turbo ? Math.max(0, load - 0.2) * x * 0.012 : 0, t, 0.08); this.turbo.frequency.setTargetAtTime(1200 + x * 5200, t, 0.1);
+    this.tF.frequency.setTargetAtTime(1100 + v.speed * 12, t, 0.06); this.tG.gain.setTargetAtTime(v.skid * v.skidVol * 0.11, t, 0.05);
+    this.wF.frequency.setTargetAtTime(300 + v.speed * 12, t, 0.1); this.wG.gain.setTargetAtTime(Math.min(0.28, Math.pow(v.speed / 90, 1.5) * 0.3) * cab, t, 0.1);
+    // exhaust pops on lift at high rpm / shift
+    if (this.prevThr > 0.6 && v.thr < 0.2 && x > 0.5 && !this.popCool) { this.burst(0.2, 900, 0.18); this.popCool = 0.4; }
+    if (this.prevGear != null && v.gear !== this.prevGear && v.gear > 0 && v.thr > 0.3) this.burst(0.14, 700, 0.12);
+    this.popCool = Math.max(0, (this.popCool || 0) - 0.016); this.prevThr = v.thr; this.prevGear = v.gear;
+  }
+  // tiny synthwave radio
+  startMusic() {
+    if (!this.ok || this.music) return; this.music = true; const a = this.ac; this.mg = a.createGain(); this.mg.gain.value = 0.14; this.mg.connect(this.master);
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.connect(this.mg); this.mus = lp;
+    const roots = [45, 41, 43, 48], scale = [0, 3, 7, 10, 12, 15, 19, 22]; let step = 0, next = a.currentTime + 0.1; const bpm = 104, sp = 60 / bpm / 4;
+    const note = (f, t, d, type, g) => { const o = a.createOscillator(), e = a.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + 0.01); e.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(e); e.connect(lp); o.start(t); o.stop(t + d + 0.05); };
+    const m2f = m => 440 * Math.pow(2, (m - 69) / 12);
+    this.musT = setInterval(() => {
+      while (next < a.currentTime + 0.3) {
+        const bar = Math.floor(step / 16) % 4, s = step % 16, r = roots[bar];
+        if (s % 2 === 0) note(m2f(r - 12 + (s % 8 === 6 ? 7 : 0)), next, sp * 1.8, 'sawtooth', 0.5);
+        const ar = scale[(s * 3 + bar) % 8]; if (s % 1 === 0) note(m2f(r + 12 + ar), next, sp * 0.9, 'square', 0.12);
+        if (s === 0) [0, 7, 12, 15].forEach(i => note(m2f(r + i + 12), next, sp * 15, 'sawtooth', 0.07));
+        if (s % 4 === 0) { const o = a.createOscillator(), e = a.createGain(); o.frequency.setValueAtTime(140, next); o.frequency.exponentialRampToValueAtTime(40, next + 0.12); e.gain.setValueAtTime(0.7, next); e.gain.exponentialRampToValueAtTime(0.001, next + 0.18); o.connect(e); e.connect(this.mg); o.start(next); o.stop(next + 0.2); }
+        if (s % 8 === 4) { const sN = a.createBufferSource(); sN.buffer = this.noiseBuf; const e = a.createGain(); e.gain.setValueAtTime(0.3, next); e.gain.exponentialRampToValueAtTime(0.001, next + 0.14); sN.connect(e); e.connect(this.mg); sN.start(next, Math.random()); sN.stop(next + 0.16); }
+        next += sp; step++;
+      }
+    }, 80);
+  }
+  stopMusic() { if (!this.music) return; this.music = false; clearInterval(this.musT); if (this.mg) this.mg.disconnect(); }
+}
+
+// ---------- precipitation: rain streaks (neon city) or snow flecks (alpine) ----------
+class Precip {
+  constructor(scene, kind) {
+    this.kind = kind; this.n = kind === 'snow' ? 1800 : 2600; this.box = [50, 26, 50];
+    this.p = new Float32Array(this.n * 3); for (let i = 0; i < this.n; i++) { this.p[i * 3] = (Math.random() - 0.5) * this.box[0]; this.p[i * 3 + 1] = Math.random() * this.box[1]; this.p[i * 3 + 2] = (Math.random() - 0.5) * this.box[2]; }
+    this.pos = new Float32Array(this.n * 6);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.mat = new THREE.LineBasicMaterial({ color: kind === 'snow' ? 0xffffff : 0x9fb8ff, transparent: true, opacity: kind === 'snow' ? 1 : 0.2, depthWrite: false, fog: false });
+    this.mesh = new THREE.LineSegments(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh); this.g = g;
+  }
+  update(dt, cam, vx, vz) {
+    const rain = this.kind !== 'snow', fall = rain ? 26 : 2.6, len = rain ? 1.1 : 0.22, [bx, by, bz] = this.box;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 3, P = this.p;
+      P[o + 1] -= fall * dt; P[o] -= vx * dt * 0.6; P[o + 2] -= vz * dt * 0.6; if (!rain) P[o] += Math.sin(P[o + 1] * 1.3 + i) * dt * 0.8;
+      if (P[o + 1] < 0) P[o + 1] += by;
+      let dx = P[o] - (cam.x % 1) * 0; // wrap relative to camera
+      const wx = ((P[o] % bx) + bx) % bx - bx / 2, wz = ((P[o + 2] % bz) + bz) % bz - bz / 2;
+      P[o] = wx; P[o + 2] = wz;
+      const q = i * 6, x = cam.x + wx, y = P[o + 1] + Math.max(0, cam.y - 8), z = cam.z + wz;
+      this.pos[q] = x; this.pos[q + 1] = y; this.pos[q + 2] = z; this.pos[q + 3] = x + vx * len * 0.03; this.pos[q + 4] = y + len; this.pos[q + 5] = z + vz * len * 0.03;
+    }
+    this.g.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---------- post-processing: HDR scene -> bloom -> ACES grade, motion blur, aberration, grain ----------
+class Post {
+  constructor(renderer) {
+    this.r = renderer; this.ok = false;
+    try {
+      this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scn = new THREE.Scene(); this.scn.add(this.quad);
+      const vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }';
+      this.mDown = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, thr: { value: 1 } }, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float thr;
+        vec3 pre(vec3 c){ float l=max(c.r,max(c.g,c.b)); float k=clamp((l-thr)/max(l,1e-4),0.0,1.0); return c*k; }
+        void main(){ vec3 a=texture2D(t,vUv+px*vec2(-1.,-1.)).rgb+texture2D(t,vUv+px*vec2(1.,-1.)).rgb+texture2D(t,vUv+px*vec2(-1.,1.)).rgb+texture2D(t,vUv+px*vec2(1.,1.)).rgb; a*=0.25;
+          gl_FragColor=vec4(thr>0.0?pre(a):a,1.0); }` });
+      this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 dir;
+        void main(){ vec3 c=texture2D(t,vUv).rgb*0.2270270; c+=(texture2D(t,vUv+dir*1.3846).rgb+texture2D(t,vUv-dir*1.3846).rgb)*0.3162162; c+=(texture2D(t,vUv+dir*3.2308).rgb+texture2D(t,vUv-dir*3.2308).rgb)*0.0702703; gl_FragColor=vec4(c,1.0); }` });
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade; uniform vec3 tint,lift;
+        vec3 rrt(vec3 v){ vec3 a=v*(v+0.0245786)-0.000090537; vec3 b=v*(0.983729*v+0.4329510)+0.238081; return a/b; }
+        vec3 aces(vec3 c){ const mat3 mIn=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777); const mat3 mOut=mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602); c*=exposure/0.6; return clamp(mOut*rrt(mIn*c),0.0,1.0); }
+        float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
+        void main(){
+          vec2 d=vUv-0.5; float r2=dot(d,d);
+          vec3 c=vec3(0.0); float N=8.0;
+          vec2 off=d*blur*0.045; vec2 cav=d*ca*(0.4+r2*3.0);
+          for(float i=0.0;i<8.0;i++){ float k=i/N-0.5; vec2 u=vUv-off*k; c.r+=texture2D(t,u+cav).r; c.g+=texture2D(t,u).g; c.b+=texture2D(t,u-cav).b; }
+          c/=N;
+          if(wet>0.0 && vUv.y<horizon){
+            float dy=horizon-vUv.y; vec3 rf=vec3(0.0); float rw=0.0;
+            for(float i=0.0;i<10.0;i++){ float k=1.0+i*0.2; float ry=horizon+dy*k; float wob=sin(vUv.x*90.0+i*2.0+time*6.0)*0.0012*(1.0+dy*6.0); if(ry>0.995) continue; rf+=texture2D(t,vec2(vUv.x+wob,ry)).rgb; rw+=1.0; }
+            rf/=max(rw,1.0); float lum=dot(c,vec3(0.2126,0.7152,0.0722)); float road=1.0-clamp(lum*1.6,0.0,1.0);
+            float fade=smoothstep(0.0,0.04,dy)*(1.0-smoothstep(0.12,0.42,dy));
+            c+=rf*wet*road*fade*0.42;
+          }
+          vec3 bl=(texture2D(b1,vUv).rgb*0.45+texture2D(b2,vUv).rgb*0.7+texture2D(b3,vUv).rgb*0.9+texture2D(b4,vUv).rgb*1.1);
+          c+=bl*bloom;
+          if(grade>0.0){ // light shafts streaming from the far end of the street
+            vec2 vp=vec2(0.5,horizon); vec3 sh=vec3(0.0); float jit=h(vUv*417.0);
+            for(float i=0.0;i<14.0;i++){ vec2 u=mix(vUv,vp,(i+jit)/14.0*0.7); sh+=texture2D(b2,u).rgb*(1.0-i/16.0); }
+            c+=sh/14.0*vec3(1.0,0.82,0.55)*0.3*grade*(1.0-smoothstep(0.1,0.8,distance(vUv,vp)));
+          }
+          if(grade>0.0){ vec2 dd=(vUv-vec2(0.5,horizon))*vec2(1.3,1.7); float m=exp(-dot(dd,dd)*16.0); c+=vec3(0.2,0.15,0.085)*m*grade; } // lit mist at the end of the street
+          c=c*tint+lift; c=aces(c); c=mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,0.86); c=(c-0.5)*contrast+0.5;
+          if(grade>0.0){ // teal shadows, amber highlights, soft filmic toe
+            c=max(c,0.0); float l=dot(c,vec3(0.2126,0.7152,0.0722));
+            vec3 g=c*mix(vec3(0.82,1.02,1.1),vec3(1.12,1.0,0.82),smoothstep(0.02,0.45,l));
+            g=mix(g,g*g*(3.0-2.0*g),0.18*step(l,1.0))+vec3(0.001,0.004,0.005);
+            c=mix(c,g,grade);
+          }
+          c*=1.0-vig*smoothstep(0.18,0.75,r2*2.2);
+          c=pow(max(c,0.0),vec3(1.0/2.2));
+          c+=(h(vUv*vec2(1731.0,977.0))-0.5)*grain*(0.6+0.8*night);
+          gl_FragColor=vec4(c,1.0);
+        }` });
+      this.w = 0; this.h = 0; this.ok = true;
+    } catch (e) { this.ok = false; }
+  }
+  size(w, h) {
+    if (!this.ok) return; w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
+    const gl2 = this.r.capabilities.isWebGL2;
+    ['rt', 'bA', 'bB'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
+    const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false };
+    this.rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, opt) : new THREE.WebGLRenderTarget(w, h, opt);
+    if (this.rt.samples !== undefined && gl2) this.rt.samples = 4;
+    this.bA = []; this.bB = [];
+    const o2 = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+    for (let i = 0; i < 4; i++) { const bw = Math.max(2, w >> (i + 1)), bh = Math.max(2, h >> (i + 1)); this.bA.push(new THREE.WebGLRenderTarget(bw, bh, o2)); this.bB.push(new THREE.WebGLRenderTarget(bw, bh, o2)); }
+  }
+  pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scn, this.cam); }
+  render(scene, camera, p) {
+    const r = this.r;
+    if (!this.ok || !this.rt) { r.render(scene, camera); return; }
+    r.setRenderTarget(this.rt); r.render(scene, camera);
+    let src = this.rt.texture;
+    for (let i = 0; i < 4; i++) {
+      const tg = this.bA[i], sw = i ? this.bA[i - 1].width : this.w, sh = i ? this.bA[i - 1].height : this.h;
+      this.mDown.uniforms.t.value = src; this.mDown.uniforms.px.value.set(0.5 / sw, 0.5 / sh); this.mDown.uniforms.thr.value = i === 0 ? p.threshold : 0;
+      this.pass(this.mDown, tg);
+      this.mBlur.uniforms.t.value = tg.texture; this.mBlur.uniforms.dir.value.set(1 / tg.width, 0); this.pass(this.mBlur, this.bB[i]);
+      this.mBlur.uniforms.t.value = this.bB[i].texture; this.mBlur.uniforms.dir.value.set(0, 1 / tg.height); this.pass(this.mBlur, tg);
+      src = tg.texture;
+    }
+    const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.b1.value = this.bA[0].texture; u.b2.value = this.bA[1].texture; u.b3.value = this.bA[2].texture; u.b4.value = this.bA[3].texture;
+    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0;
+    this.pass(this.mComp, null);
+  }
+}
