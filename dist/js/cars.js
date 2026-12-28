@@ -204,14 +204,14 @@ function buildCar(S) {
     m.position.copy(p0).add(p1).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), p1.clone().sub(p0).normalize()); car.body.add(m);
   }
   car.interior = buildInterior(car, S); car.body.add(car.interior.group);
-  if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
+  if (S.model) attachModel(car, S); else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
   setPaint(car, 0);
   return car;
 }
 
 function setPaint(car, i) {
   const S = car.spec, p = S.paints[i], pc = C(p.c), tc = C(S.trimC);
-  car.paintIdx = i; car.matSolid.color.copy(pc); if (car.hoverShell) car.hoverShell.color.copy(pc);
+  car.paintIdx = i; car.matSolid.color.copy(pc); if (car.modelPaint) car.modelPaint.forEach(m => m.color.copy(pc)); if (car.hoverShell) car.hoverShell.color.copy(pc);
   const fill = (geo, maskArr) => {
     const c = geo.attributes.color, n = c.count;
     for (let v = 0; v < n; v++) { const t = maskArr ? maskArr[v] : 0, col = t > 0.5 ? tc : pc; c.setXYZ(v, col.r, col.g, col.b); }

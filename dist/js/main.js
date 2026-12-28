@@ -25,7 +25,7 @@ const precip = W.map.precip ? new Precip(scene, W.map.precip) : null;
 if (precip && W.map.canyon) precip.mat.opacity = 0.34;
 const skids = new Skids(scene), fx = new Particles(scene), snd = new Sound();
 const mirrorRT = new THREE.WebGLRenderTarget(320, 96); const mirrorCam = new THREE.PerspectiveCamera(38, 320 / 96, 0.3, 700);
-const carsBuilt = []; let carIdx = QS.has('car') ? +QS.get('car') : W.map.canyon ? CAR_SPECS.findIndex(s => s.id === 'volt') : CAR_SPECS.findIndex(s => s.id === 'm4'), cur = null, veh = null;
+const carsBuilt = []; let carIdx = QS.has('car') ? +QS.get('car') : W.map.canyon ? CAR_SPECS.findIndex(s => s.id === 'volt') : CAR_SPECS.findIndex(s => s.id === 'f458'), cur = null, veh = null;
 const headL = new THREE.SpotLight(0xfff0d8, 0, 90, 0.5, 0.65, 1); headL.position.set(0, 0.7, 2); const headT = new THREE.Object3D(); headT.position.set(0, 0.4, 30); headL.target = headT;
 const cabinL = new THREE.PointLight(0xffd9b0, 0, 4.2, 1.6); scene.add(cabinL);
 const headR = headL.clone(); headL.position.x = -0.6; headR.position.x = 0.6;
