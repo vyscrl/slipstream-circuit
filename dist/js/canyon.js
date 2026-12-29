@@ -297,7 +297,7 @@ function buildCanyon(scene) {
 
   CY.key = new THREE.PointLight(0xffd9a0, 1.5, 11, 1.4); scene.add(CY.key);
   CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffb86a, 1.3, 26, 1.6); scene.add(p); return p; });
-  CY.fleet = new Fleet(scene, 260); CY.moving = new Fleet(scene, 140);
+  CY.fleet = new Fleet(scene, 260); CY.moving = new Fleet(scene, 180);
   buildFlyers(scene); buildParked();
   new THREE.TextureLoader().load(PHOTO.night_env.map, t => {
     t.encoding = THREE.sRGBEncoding; const pm = new THREE.PMREMGenerator(W.renderer); CY.envRT = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); regenEnv();

@@ -1,12 +1,22 @@
 'use strict';
 // ---------- arcade highway handling: the car rides the road and slides across it, after the original Squeeze ----------
 const G = 9.81;
+const MPH = 2.23694, GEARS = [0.19, 0.31, 0.44, 0.57, 0.71, 0.85, 1.0];
+// every figure the car shows or drives with comes from its own power, weight, grip and top speed
+function carPerf(spec) {
+  const p = spec.phys, awd = /AWD/.test(spec.tag || ''), top = p.topKmh / 3.6, power = p.kw * 1000 * 0.85 / p.mass, roll = 0.15;
+  const drag = Math.max(0, power / top - roll) / (top * top); // engine and air balance exactly at the car's top speed
+  const grip = G * Math.min(1.25, p.mu * 0.7), traction = grip * (awd ? 1 : 0.82);
+  const push = (v, boost) => Math.min(traction * (1 + 0.1 * boost), power * (1 + 0.3 * boost) / Math.max(v, 4)) - roll - drag * v * v * (1 - 0.2 * boost);
+  let v = 0, t = 0; while (v < 60 / MPH && t < 30) { v += push(v, 0) * 0.01; t += 0.01; }
+  return { top, push, grip, zeroSixty: t + 0.15, topMph: Math.round(p.topKmh * 0.621371), hp: Math.round(p.kw / 0.7457), lb: Math.round(p.mass * 2.20462 / 10) * 10, agility: clamp(p.mu / 1.6, 0.86, 1.1) * clamp(Math.pow(1500 / p.mass, 0.3), 0.85, 1.14) };
+}
 class Vehicle {
   constructor(spec) { this.setSpec(spec); this.reset(0, 0, 0); }
   setSpec(spec) {
     const p = this.p = Object.assign({}, spec.phys); this.spec = spec;
     p.wheelR = spec.rR; p.Iz = p.mass * spec.wbHalf * spec.wbHalf * 1.1;
-    p.len = spec.zMax - spec.zMin; p.halfW = 0.95;
+    p.len = spec.zMax - spec.zMin; p.halfW = 0.95; this.perf = carPerf(spec);
   }
   reset(x, z, yaw) {
     Object.assign(this, { x, z, yaw, hint: -1, vf: 0, vl: 0, r: 0, steer: 0, steerIn: 0, thr: 0, brk: 0, hb: 0, gear: 1, rpm: 900, cut: 0, ax: 0, ay: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, slipF: 0, slipR: 0, spin: 0, wheelRot: 0, reverse: false, onSurf: 0, inWater: 0, kick: 0, shift: 0, auto: true, assist: 2, boost: 0, lastGear: 1, hit: 0, lockup: 0, nitro: 0.35, boosting: 0, flick: 0, steerHold: 0, dh: 0, driftAng: 0, drifting: false, latG: 0, lonG: 0 });
@@ -20,21 +30,20 @@ class Vehicle {
     this.hb += ((inp.hb ? 1 : 0) - this.hb) * Math.min(1, dt * 14);
     const want = inp.nitro && this.nitro > 0.01 && this.vf > 3 ? 1 : 0;
     this.boosting += (want - this.boosting) * Math.min(1, dt * 6); if (want) this.nitro = Math.max(0, this.nitro - dt * 0.17);
-    this.nitro = Math.min(1, this.nitro + dt * 0.012);
-    const top = Math.min(p.topKmh * 1.3, 500) / 3.6 * (1 + 0.15 * this.boosting);
+    this.nitro = Math.min(1, this.nitro + dt * 0.03);
+    const P = this.perf, top = P.top * (1 + 0.08 * this.boosting);
     const v0 = this.vf; let v = v0, a = 0;
-    a += this.thr * (10 + 32 * p.kw / p.mass) * Math.max(0, 1 - Math.pow(Math.max(v, 0) / top, 2.2));
-    a += this.boosting * 18 * Math.max(0, 1 - v / (top * 1.02));
-    if (this.brk > 0.05) a -= this.brk * (v > 0.5 ? 36 : this.thr < 0.05 && v > -12 ? 9 : 0);
-    if (this.thr < 0.05 && this.brk < 0.05) a -= clamp(v, -1, 1) * (1.8 + v * v * 0.0007);
-    a -= clamp(v, -1, 1) * this.hb * 9;
-    if (v > top) a -= (v - top) * 1.5;
+    if (this.thr > 0.02 && v >= -0.5) a += this.thr * P.push(Math.max(v, 0), this.boosting) * (this.shift > 0 ? 0.25 : 1); // the drive drops away for a moment on each shift
+    if (this.brk > 0.05) a -= this.brk * (v > 0.5 ? P.grip : this.thr < 0.05 && v > -9 ? 4 : 0);
+    if (this.thr < 0.05 && this.brk < 0.05) a -= clamp(v, -1, 1) * (0.9 + v * v * 0.00045);
+    a -= clamp(v, -1, 1) * this.hb * 5;
+    if (v > top) a -= (v - top) * 0.6;
     v += a * dt;
     if (v < 0 && this.brk < 0.05) v = Math.min(0, v + dt * 10);
     const s = Math.abs(v);
-    const reach = (10.2 + Math.min(s, 75) * 0.095) / (1 + Math.pow(s / 118, 1.35) * 0.4) * Math.min(1, s / 11.5) * (this.brk > 0.2 && v > 14 ? 1.25 : 1) * (1 + 0.35 * this.hb) * 1.08;
+    const reach = (8.6 + Math.min(s, 75) * 0.08) / (1 + Math.pow(s / 118, 1.35) * 0.4) * Math.min(1, s / 11.5) * (this.brk > 0.2 && v > 14 ? 1.2 : 1) * (1 + 0.35 * this.hb) * P.agility;
     const latWant = -inp.steer * reach, vl0 = this.vl;
-    const rate = Math.abs(inp.steer) > 0.01 ? (latWant * this.vl < 0 ? 17 : 11) : 13;
+    const rate = (Math.abs(inp.steer) > 0.01 ? (latWant * this.vl < 0 ? 12 : 8) : 10) * P.agility * P.agility;
     this.vl = clamp(this.vl + (latWant - this.vl) * -Math.expm1(-rate * dt), -30, 30);
     const off = Math.atan2(this.vl, Math.max(s, 14)) * (v < 0 ? -1 : 1) * (1 + 0.9 * this.hb);
     this.yaw += angDiff(this.yaw, Math.atan2(tx, tz) + off) * -Math.expm1(-18 * dt);
@@ -44,12 +53,11 @@ class Vehicle {
     { const lat = q.lat + this.vl * dt, lim = ROAD_HALF - 1.05; // guard rail: scrape along, lose a little speed
       if (Math.abs(lat) > lim) { const over = lat - Math.sign(lat) * lim; this.x -= tz * over; this.z += tx * over; if (this.vl * lat > 0) { this.vl *= -0.15; this.vf *= 1 - 0.5 * dt; } } }
     // sound, gauges and body motion
-    const f = clamp(s / top, 0, 0.999), g = Math.pow(f, 0.8) * 7, gear = v < -0.2 ? -1 : 1 + Math.floor(g);
-    this.reverse = gear < 0;
-    if (gear !== this.gear) { if (gear > this.gear && gear > 1) this.shift = 0.14; this.gear = gear; }
-    this.shift = Math.max(0, this.shift - dt);
-    const rpm = p.idle + (p.redline - p.idle) * (s > 2 ? 0.42 + 0.56 * (g % 1) : this.thr * 0.5);
-    this.rpm += (rpm - this.rpm) * Math.min(1, dt * 12);
+    let gear = v < -0.2 ? -1 : Math.max(1, this.gear);
+    if (gear > 0 && this.shift <= 0) { if (gear < GEARS.length && s > GEARS[gear - 1] * P.top * 0.985) { gear++; this.shift = 0.16; } else if (gear > 1 && s < GEARS[gear - 2] * P.top * 0.82) { gear--; this.shift = 0.08; } }
+    this.gear = gear; this.reverse = gear < 0; this.shift = Math.max(0, this.shift - dt);
+    const rpm = clamp(Math.max(p.redline * s / (GEARS[Math.max(gear, 1) - 1] * P.top), p.idle + this.thr * p.redline * 0.35 * Math.max(0, 1 - s / 12)), p.idle, p.redline);
+    this.rpm += (rpm - this.rpm) * Math.min(1, dt * 14);
     this.steer = -inp.steer * 0.22;
     const ax = (this.vf - v0) / dt, ay = clamp((this.vl - vl0) / dt, -16, 16);
     this.ax += (ax - this.ax) * Math.min(1, dt * 8); this.ay += (ay - this.ay) * Math.min(1, dt * 8);
@@ -88,6 +96,7 @@ const TRAFFIC_TYPES = [
 })();
 const TRAFFIC_COLORS = ['#d9dadc', '#1b1c20', '#8a8d93', '#a31f2a', '#2a4f8a', '#e8e2c8', '#3b5a45', '#c9892b', '#6c3a7a', '#0f6a6e', '#e8d23a', '#d8582a', '#5a8fd8', '#f0f0f0'];
 
+const LANES = [-5.25, -1.8, 1.8, 5.25];
 class Traffic {
   constructor(scene, count) {
     this.cars = []; this.meshes = [];
@@ -120,15 +129,24 @@ class Traffic {
     });
   }
   spawn(i, count, avoidS) {
-    const type = TRAFFIC_TYPES[(rnd() * TRAFFIC_TYPES.length) | 0], lane = (rnd() * 4) | 0, dir = 1;
-    const lat = [-5.25, -1.8, 1.8, 5.25][lane];
+    const type = TRAFFIC_TYPES[(rnd() * TRAFFIC_TYPES.length) | 0], lane = avoidS == null ? i % 4 : (rnd() * 4) | 0, dir = 1;
+    const lat = LANES[lane];
     let s = (i + rnd() * 0.8) / count * W.L; if (avoidS != null) s = avoidS;
     const c = this.cars[i] || (this.cars[i] = {});
-    Object.assign(c, { type, ti: TRAFFIC_TYPES.indexOf(type), lane, dir, lat, s, v: 0, vmax: (lane % 2 ? 24 : 15) * rng(0.8, 1.15), color: C(TRAFFIC_COLORS[(rnd() * TRAFFIC_COLORS.length) | 0]), crash: 0, nmF: undefined, nmGap: 99, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, wheel: 0 });
+    Object.assign(c, { type, ti: TRAFFIC_TYPES.indexOf(type), lane, dir, lat, s, v: 0, vmax: [23, 26, 29, 33][lane] * rng(0.9, 1.1) * (/van|suv|pickup/.test(type.name) ? 0.93 : 1), turn: 0, color: C(TRAFFIC_COLORS[(rnd() * TRAFFIC_COLORS.length) | 0]), crash: 0, nmF: undefined, nmGap: 99, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, wheel: 0 });
     c.v = c.vmax * 0.9; this.place(c);
   }
   place(c) {
-    const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx * c.dir, q.tz * c.dir);
+    const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx * c.dir, q.tz * c.dir) + (c.turn || 0);
+  }
+  setDensity(n) { this.cars = []; for (let i = 0; i < n; i++) this.spawn(i, n); }
+  // move over when the next lane has room: nothing close ahead or behind, and not the player
+  changeLane(c, player, ps) {
+    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > 3) return;
+    const near = (s, back, ahead) => { let d = ((s - c.s) % W.L + W.L * 1.5) % W.L - W.L / 2; return d > -back && d < ahead; };
+    if (near(ps, 45, 20) && Math.abs(player.lat - LANES[to]) < 3) return;
+    if (this.cars.some(o => o !== c && o.lane === to && near(o.s, 16, 18))) return;
+    c.lane = to;
   }
   update(dt, player, ps) {
     for (const c of this.cars) {
@@ -143,7 +161,9 @@ class Traffic {
       const pl = (ps - c.s) * c.dir; let pd = ((pl % W.L) + W.L) % W.L;
       if (pd < gap && Math.abs(player.lat - c.lat) < 2.2) gap = pd;
       const want = gap < 6 + c.v * 1.6 ? Math.max(0, (gap - 5.5) * 1.3) : c.vmax;
-      c.v += clamp(Math.min(want, c.vmax) - c.v, -14 * dt, 3 * dt);
+      c.v += clamp(Math.min(want, c.vmax) - c.v, -9 * dt, 2.5 * dt);
+      if (rnd() < dt * (gap < 30 ? 0.18 : 0.025)) this.changeLane(c, player, ps);
+      const slide = clamp(LANES[c.lane] - c.lat, -1.8 * dt, 1.8 * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
       c.s += c.v * dt * c.dir; if (c.s < 0) c.s += W.L; if (c.s >= W.L) c.s -= W.L;
       this.place(c); c.wheel += c.v / c.type.R * dt;
       // recycle if far from player along loop
@@ -181,6 +201,7 @@ class Traffic {
     for (const [end, mesh] of this.lamps.entries()) {
       mesh.material.color.setHex(end === 0 ? 0xffefd5 : 0xff273e);
       mesh.material.color.multiplyScalar(0.45 + night * 1.6);
+      mesh.count = lampIndex;
       mesh.instanceMatrix.needsUpdate = true;
     }
     TRAFFIC_TYPES.forEach(t => { t.mesh.count = t.n; t.mesh.instanceMatrix.needsUpdate = true; if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true; t.wheelMesh.count = t.wn; t.wheelMesh.instanceMatrix.needsUpdate = true; t.hubMesh.count = t.wn; t.hubMesh.instanceMatrix.needsUpdate = true; });

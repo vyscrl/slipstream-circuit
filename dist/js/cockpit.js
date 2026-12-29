@@ -30,7 +30,7 @@ function facing(map, w, h, p, parent, tilt = -0.2) {
 }
 
 function attachCockpit(car, S) {
-  loadModel('f458', true).then(scene => {
+  loadModel('cockpit', true).then(scene => {
     const src = scene.clone(true), holder = new THREE.Group(), group = new THREE.Group(); holder.add(src); group.add(holder);
     const find = n => src.getObjectByName(n), centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
     alignCar(holder, ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'].map(find), 2.65);
@@ -39,6 +39,7 @@ function attachCockpit(car, S) {
     car.modelPaint = car.modelPaint || [];
     src.traverse(o => {
       if (!o.isMesh) return;
+      o.receiveShadow = true; o.castShadow = !/glass/i.test(o.material.name);
       let m = mats.get(o.material);
       if (!m) {
         const n = o.material.name; m = o.material.clone();
@@ -51,8 +52,9 @@ function attachCockpit(car, S) {
         else if (n === 'Interior_dark') hide(0x131317, 0.55, 0.2);
         else if (n === 'plastic_gray') hide(0x26282e, 0.5, 0.3);
         else if (n === 'Ferrari_Yellow') hide(trimOf(S) === TRIM.ferrari ? 0xf2c200 : 0x26272b, 0.45);
+        else if (n === 'metal_gray') hide(0x3b3e46, 0.36, 0.85);
         else if (/glass/i.test(n)) m = new THREE.MeshPhysicalMaterial({ name: n, color: C(0x0b141a), roughness: 0.02, transparent: true, opacity: 0.1, depthWrite: false });
-        m.envMapIntensity = n === 'Body_Color' ? 1.3 : /chrome|metal/i.test(n) ? 0.7 : 0.4; if (W.envRT) m.envMap = W.envRT.texture; ENV_MATS.push(m); mats.set(o.material, m);
+        m.envMapIntensity = n === 'Body_Color' ? 1.3 : /chrome|metal/i.test(n) ? 0.3 : 0.08; if (W.envRT) m.envMap = W.envRT.texture; ENV_MATS.push(m); mats.set(o.material, m);
       }
       o.material = m;
     });
@@ -60,18 +62,25 @@ function attachCockpit(car, S) {
     const c = car.body.worldToLocal(centre(find('steering_wheel'))), pivot = new THREE.Group(), rim = new THREE.Group();
     pivot.position.copy(c); pivot.rotation.x = 0.38; group.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true); rim.attach(find('steering_wheel'));
     driverHands(rim, group, c);
+    group.traverse(o => { if (o.isMesh && o.material && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
     if (badge) facing(canvasTex(128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e6e9ee'; x.font = `italic bold ${badge.length > 4 ? 22 : 36}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(badge, w / 2, h / 2); }, { repeat: false }), 0.07, 0.035, V3(0, 0, -0.048), rim, 0);
     const I = car.interior, at = (x, y, z) => V3(x, c.y + y, c.z + z);
     // the donor dash carries its own model lettering: cover it with this car's nameplate
     facing(canvasTex(512, 112, (x, w, h) => { x.fillStyle = '#0b0c10'; x.fillRect(0, 0, w, h); x.fillStyle = '#cfd5de'; x.textAlign = 'center'; x.textBaseline = 'middle'; let size = 52; do x.font = `italic 700 ${size--}px sans-serif`; while (x.measureText(S.name.toUpperCase()).width > w - 24); x.fillText(S.name.toUpperCase(), w / 2, h / 2); }, { repeat: false }), 0.17, 0.037, at(c.x - 0.8, 0.008, 0.175), group, -0.3);
-    facing(I.clusterTex, 0.27, 0.106, at(c.x, 0.19, 0.05), group, -0.14);
+    { // housings, so the screens read as part of the dash
+      const shell = new THREE.MeshStandardMaterial({ color: C(0x0d0d10), roughness: 0.5, envMapIntensity: 0.35 });
+      const house = (w, h, p, tilt) => { const g = new THREE.Group(); g.position.copy(p); g.rotation.set(tilt, Math.PI, 0, 'YXZ'); group.add(g);
+        for (const [geo, y, z] of [[rbox(w + 0.02, h + 0.018, 0.03), 0, -0.019], [rbox(w + 0.03, 0.014, 0.06), h / 2 + 0.012, -0.002]]) { const m = new THREE.Mesh(geo, shell); m.position.set(0, y, z); m.castShadow = m.receiveShadow = true; g.add(m); } };
+      house(0.235, 0.092, at(c.x, 0.168, 0.05), -0.14); house(0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), -0.22);
+    }
+    facing(I.clusterTex, 0.235, 0.092, at(c.x, 0.168, 0.05), group, -0.14);
     const dc = document.createElement('canvas'); dc.width = 384; dc.height = 224;
     const dt = new THREE.CanvasTexture(dc); dt.encoding = THREE.sRGBEncoding;
     facing(dt, 0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), group, -0.22);
     I.dashCanvas = dc; I.dashTex = dt; car.accent = '#' + accent.toString(16).padStart(6, '0');
     const mir = facing(I.mirrorMat.map, 0.212, 0.056, at(c.x - 0.323, 0.297, -0.128), group, 0); mir.material = I.mirrorMat;
     I.mirrorMat.side = THREE.DoubleSide; I.mirror = mir; I.wheelRim = rim; I.wheelPivot = pivot;
-    S.eye.splice(0, 3, c.x, c.y + 0.27, c.z - 0.42); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
+    S.eye.splice(0, 3, c.x, c.y + 0.285, c.z - 0.4); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     car.donor = group; setCockpitMode(car, !!car.fp);
   }).catch(err => console.error(err.message || err));
 }

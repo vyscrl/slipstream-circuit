@@ -36,7 +36,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .paint{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}.sw{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.3)!important;transition:transform .15s}.sw.on{border-color:#fff!important;transform:scale(1.2)}
 #paintName{font-size:11px;color:var(--mute);letter-spacing:.14em;margin-top:6px}
 .arrow{position:absolute;top:30%;width:46px;height:74px;font-size:30px;opacity:.75;transition:opacity .15s,transform .15s}.arrow:hover{opacity:1;transform:scale(1.15)}
-#btnPrev{left:10px}#btnNext{right:10px}
+#btnPrev{left:10px}#btnNext{right:10px}.arrow{top:28%!important}
 .dock{position:absolute;left:34px;right:34px;bottom:30px;display:flex;gap:18px;align-items:stretch}
 #maps{display:flex;gap:10px;flex:1;min-width:0;overflow-x:auto;pointer-events:auto;scrollbar-width:none}
 .map{flex:1 1 0;min-width:128px;height:104px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;border:1px solid var(--line)!important;border-radius:12px;opacity:.66;transition:opacity .2s,transform .2s,border-color .2s;background:var(--art)}
@@ -64,6 +64,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .rpm i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--cyan) 0 9px,transparent 9px 12px)}.rpm i.red{background:repeating-linear-gradient(90deg,var(--hot) 0 9px,transparent 9px 12px)}
 #nitro{position:absolute;right:30px;bottom:178px;display:flex;align-items:center;gap:10px;font-size:10px;letter-spacing:.34em;font-weight:800}
 .nb{width:min(240px,40vw);height:6px;background:var(--line);transform:skewX(-28deg);overflow:hidden}.nb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hot),var(--amber))}.nb i.on{background:linear-gradient(90deg,#fff,var(--cyan));filter:drop-shadow(0 0 6px var(--cyan))}
+body.fp #mini{display:none}body.fp #nitro{bottom:104px}body.fp #speedo{transform:scale(.55);transform-origin:bottom right;opacity:.85}
 #fxv{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(79,230,255,.25) 100%),repeating-conic-gradient(from 0deg at 50% 50%,transparent 0 5deg,rgba(255,255,255,.07) 5deg 5.6deg);-webkit-mask:radial-gradient(ellipse at center,transparent 30%,#000 85%);mask:radial-gradient(ellipse at center,transparent 30%,#000 85%)}
 #score{position:absolute;top:16px;left:50%;transform:translateX(-50%);text-align:center;min-width:220px}
 #score .lbl{font-size:10px;font-weight:800;letter-spacing:.5em;color:var(--amber)}#pts{font-size:38px;font-weight:900;font-style:italic;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -77,7 +78,6 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #fps{position:absolute;left:190px;bottom:24px;font:12px ui-monospace,Menlo,monospace;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:4px}
 #toast{position:fixed;left:50%;top:150px;width:max-content;max-width:calc(100vw - 32px);text-align:center;transform:translate(-50%,-10px);background:var(--glass);border:1px solid var(--line);padding:9px 18px;border-radius:30px;font-size:12px;letter-spacing:.14em;opacity:0;transition:.3s;pointer-events:none;z-index:6}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#help{position:absolute;left:24px;top:20px;max-width:max(220px,calc(50vw - 150px));font-size:11px;line-height:2.1;letter-spacing:.06em;transition:opacity 1.2s}#help.fade{opacity:0}
 kbd{background:rgba(255,255,255,.14);border-radius:4px;padding:1px 6px;font-family:inherit;font-size:11px}
 #pause{position:fixed;inset:0;background:rgba(3,2,12,.7);display:grid;place-items:center;z-index:9;backdrop-filter:blur(8px)}
 #pause .card{padding:32px 40px;border-radius:16px;min-width:300px;text-align:center}
@@ -88,7 +88,7 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 .pad{position:fixed;display:none;place-items:center;font-weight:800;touch-action:none}
 #touchControls{display:none}
 @media (pointer:coarse){
-  #touchControls{display:block}#help{display:none}
+  #touchControls{display:block}
   .pad{display:grid;pointer-events:auto;width:clamp(48px,14vw,68px);height:54px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:11px;background:#141026da;border:1px solid var(--line);border-radius:14px}
   [data-t=l]{left:12px}[data-t=r]{left:calc(20px + clamp(48px,14vw,68px))}
   [data-t=g]{right:12px}[data-t=b]{right:calc(20px + clamp(48px,14vw,68px))}
@@ -114,6 +114,21 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
   #spd{font-size:52px}#nitro{bottom:104px}
   #mini{width:96px;height:96px}
 }
+#strip{position:absolute;left:0;right:0;bottom:148px;display:flex;gap:8px;overflow-x:auto;padding:6px 34px;pointer-events:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+#strip::-webkit-scrollbar{display:none}
+#menu .card{flex:0 0 132px;text-align:left;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--glass);transform:skewX(-10deg);transition:transform .25s,background .25s,border-color .25s,opacity .25s;opacity:.62}
+.card small{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--amber)}.card b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menu .card:hover{opacity:1}#menu .card.on{opacity:1;border-color:#fff;transform:skewX(-10deg) translateY(-7px) scale(1.06);background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710;box-shadow:0 8px 28px rgba(255,47,109,.5)}.card.on small{color:#1a0710}
+.car{bottom:222px!important}#carMaker{font-size:13px;letter-spacing:.42em;text-transform:uppercase;margin-top:6px;color:var(--mute)}
+.car.in>*{animation:slideIn .45s cubic-bezier(.2,.8,.2,1) both}.car.in>:nth-child(3){animation-delay:.04s}.car.in>:nth-child(4){animation-delay:.08s}.car.in>:nth-child(5){animation-delay:.12s}
+@keyframes slideIn{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+.stat b{float:right;letter-spacing:.04em;font-size:12px;color:var(--amber)}
+.traffic{position:absolute;right:34px;bottom:222px;border-radius:12px;padding:10px 12px;font-size:10px;letter-spacing:.3em;font-weight:800}
+#traffic{display:flex;gap:4px;margin-top:8px}#traffic button{padding:7px 10px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.04em}#traffic button.on{background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710}
+#spin{position:absolute;left:50%;top:44%;width:46px;height:46px;margin:-23px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--hot);animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+.keys{margin-top:20px;font-size:11px;line-height:2.2;color:var(--mute)}
+@media (max-width:760px){#strip{bottom:246px;padding:6px 16px}.car{bottom:312px!important}.traffic{right:16px;bottom:auto;top:64px}}
+@media (max-height:640px){.car{bottom:176px!important}#strip{bottom:104px}.traffic{bottom:176px}#carTag,#paintName{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -125,22 +140,24 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
   <div class="sub"></div>
   <button class="arrow" id="btnPrev" aria-label="Previous car">&#10094;</button><button class="arrow" id="btnNext" aria-label="Next car">&#10095;</button>
   <div class="car">
-    <div id="carCount"></div><div id="carName"></div><div id="carTag"></div>
+    <div id="carCount"></div><div id="carMaker"></div><div id="carName"></div><div id="carTag"></div>
     <div class="stats">
-      <div class="stat">POWER<div class="bar"><i id="stPow"></i></div></div>
-      <div class="stat">TOP SPEED<div class="bar"><i id="stTop"></i></div></div>
-      <div class="stat">ACCEL<div class="bar"><i id="stAcc"></i></div></div>
-      <div class="stat">GRIP<div class="bar"><i id="stGrip"></i></div></div>
+      <div class="stat">TOP SPEED <b id="stTopV"></b><div class="bar"><i id="stTop"></i></div></div>
+      <div class="stat">0–60 <b id="stAccV"></b><div class="bar"><i id="stAcc"></i></div></div>
+      <div class="stat">POWER <b id="stPowV"></b><div class="bar"><i id="stPow"></i></div></div>
+      <div class="stat">WEIGHT <b id="stGripV"></b><div class="bar"><i id="stGrip"></i></div></div>
     </div>
     <div class="paint" id="paintRow"></div><div id="paintName"></div>
   </div>
+  <div id="spin" class="hide"></div>
+  <div class="traffic glass"><span>TRAFFIC</span><div id="traffic"></div></div>
+  <div id="strip"></div>
   <div class="dock"><div id="maps"></div><div class="side"><button class="glass" id="btnAll">ALL CARS</button><button id="btnDrive">RACE</button></div></div>
   <div id="allCars" class="hide"><header><h2>GARAGE</h2><button class="x" id="btnAllClose">CLOSE</button></header><div id="allList"></div></div>
 </div>
 <div id="hud" class="hide">
-  <div id="help"><kbd>W</kbd> <kbd>S</kbd> gas / brake &nbsp; <kbd>A</kbd> <kbd>D</kbd> steer<br><kbd>Shift</kbd> nitro &nbsp; <kbd>Space</kbd> handbrake &nbsp; <kbd>V</kbd> view &nbsp; <kbd>Esc</kbd> pause<br><kbd>T</kbd> time &nbsp; <kbd>M</kbd> radio &nbsp; <kbd>H</kbd> horn &nbsp; <kbd>Tab</kbd> swap car &nbsp; <kbd>R</kbd> reset</div>
   <canvas id="mini" width="160" height="160"></canvas>
-  <div id="fxv"></div><div id="score"><div class="lbl">STYLE</div><div id="pts">0</div><div id="best"></div><div id="live"></div><div class="cb"><i id="chainBar"></i></div></div><div id="call"></div><div id="nitro"><span>NITRO</span><div class="nb"><i id="nitroFill"></i></div></div>
+  <div id="fxv"></div><div id="score"><div class="lbl">SCORE</div><div id="pts">0</div><div id="best"></div></div><div id="nitro"><span>NITRO</span><div class="nb"><i id="nitroFill"></i></div></div>
   <div id="tod"></div><div id="asst"></div><div id="fps" class="hide"></div>
   <div id="speedo"><div><span id="gear">1</span><span id="spd">0</span><span id="unit">KM/H</span></div><div class="rpm"><i id="rpmFill"></i></div></div>
   <div id="touchControls">
@@ -154,7 +171,7 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
   </div>
 </div>
 <div id="toast"></div>
-<div id="pause" class="hide"><div class="card glass"><h2>PAUSED</h2><div class="row"><button class="b" id="btnResume">RESUME</button><button class="b g" id="btnMenu">MENU</button></div></div></div>
+<div id="pause" class="hide"><div class="card glass"><h2>PAUSED</h2><div class="row"><button class="b" id="btnResume">RESUME</button><button class="b g" id="btnMenu">MENU</button></div><p class="keys"><kbd>W</kbd><kbd>S</kbd> gas, brake &nbsp; <kbd>A</kbd><kbd>D</kbd> steer &nbsp; <kbd>Shift</kbd> nitro &nbsp; <kbd>Space</kbd> handbrake<br><kbd>V</kbd> view &nbsp; <kbd>T</kbd> time &nbsp; <kbd>M</kbd> radio &nbsp; <kbd>Tab</kbd> swap car &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>U</kbd> mph, km/h</p></div></div>
 <script src="three.min.js"></script>
 <script src="js/util.js"></script>
 <script src="js/cars.js"></script>
