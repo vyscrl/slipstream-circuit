@@ -41,8 +41,20 @@ CARS = {
     'db11': ('Aston Martin DB11', '5.2L V12 turbo  |  RWD', 600, 700, 1770, 322, 1.62, 7000, 12, 1),
     'r8': ('Audi R8', '5.2L V10  |  AWD', 525, 530, 1620, 316, 1.64, 8700, 10, 0),
     'sf90': ('Ferrari SF90 Stradale', '4.0L V8 hybrid  |  AWD', 986, 900, 1570, 340, 1.74, 8000, 8, 1),
+    'm340i': ('BMW M340i Touring', '3.0L I6 turbo  |  AWD  |  wagon', 374, 500, 1745, 250, 1.60, 7000, 6, 1),
+    'c43': ('Mercedes-AMG C43 Sedan', '3.0L V6 turbo  |  AWD', 385, 520, 1660, 250, 1.60, 6500, 6, 1),
+    'm3f80': ('BMW M3 Sedan (F80)', '3.0L I6 turbo  |  RWD', 425, 550, 1520, 280, 1.64, 7600, 6, 1),
+    'f488': ('Ferrari 488 Pista', '3.9L V8 turbo  |  RWD', 710, 770, 1385, 340, 1.76, 8000, 8, 1),
+    'enzo': ('Ferrari Enzo', '6.0L V12  |  RWD', 651, 657, 1370, 355, 1.72, 8200, 12, 0),
+    'gtr': ('Nissan GT-R R35 Tuned', '3.8L V6 turbo  |  AWD', 600, 652, 1750, 315, 1.70, 7100, 6, 1),
+    'kenmeri': ('Nissan Skyline Kenmeri', '2.0L I6  |  RWD  |  1973', 160, 177, 1145, 200, 1.42, 7500, 6, 0),
+    'challenger': ('Dodge Challenger', '6.2L supercharged V8  |  RWD', 717, 889, 2000, 320, 1.55, 6300, 8, 1),
+    'camaro': ('Chevrolet Camaro 1970 Pro Touring', '7.0L V8  |  RWD', 505, 637, 1600, 280, 1.56, 7000, 8, 0),
+    'gallardo': ('Lamborghini Gallardo', '5.2L V10  |  AWD', 552, 540, 1500, 320, 1.64, 8500, 10, 0),
+    'sian': ('Lamborghini Sian FKP 37', '6.5L V12 hybrid  |  AWD', 808, 720, 1620, 355, 1.70, 8500, 12, 0),
+    'urus': ('Lamborghini Urus', '4.0L V8 turbo  |  AWD SUV', 641, 850, 2200, 305, 1.58, 6800, 8, 1),
 }
-MAKERS = ['toyota', 'bmw', 'mercedes', 'corvette', 'mclaren', 'lamborghini', 'porsche', 'nissan', 'mazda', 'ford', 'aston', 'audi', 'ferrari']
+MAKERS = ['toyota', 'bmw', 'mercedes', 'corvette', 'mclaren', 'lamborghini', 'porsche', 'nissan', 'mazda', 'ford', 'dodge', 'chevrolet', 'aston', 'audi', 'ferrari']
 LICENCE = {'by': 'CC BY 4.0', 'by-sa': 'CC BY-SA 4.0', 'cc0': 'CC0'}
 
 (root / 'dist/models').mkdir(exist_ok=True)

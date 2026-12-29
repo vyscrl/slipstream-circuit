@@ -426,6 +426,7 @@ function frame(now) {
   if (state === 'drive') simFrame(dt);
   else { veh.steer = Math.sin(now / 1200) * 0.2; veh.wheelRot += 0; veh.rpm = veh.p.idle + (Math.sin(now / 900) * 0.5 + 0.5) * 120; }
   if (updateTod(dt)) regenEnv();
+  if (W.animate) W.animate(dt);
   updateCar(dt); updateCamera(dt);
   if (state === 'drive') { updateFx(dt); snd.update(veh, cur.spec, camMode); drawHud(dt); if ((clusterT += dt) > 0.04) { clusterT = 0; drawMiniFixed(); } }
   cur.interior.group.visible = true;

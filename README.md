@@ -1,6 +1,6 @@
 # Slipstream Circuit
 
-A browser driving game built with three.js: five maps, 35 cars, cockpit, hood and chase views, and a rain-soaked hover-city called Rain Canyon.
+A browser driving game built with three.js: seven maps, ten times of day, 45 cars, cockpit, hood and chase views, and a rain-soaked hover-city called Rain Canyon.
 
 **Play:** https://vyscrl.github.io/slipstream-circuit/
 
@@ -25,4 +25,4 @@ Every downloaded car model, its author and licence: [CREDITS.md](CREDITS.md).
 - Photo textures and night panorama from [Poly Haven](https://polyhaven.com) (CC0)
 
 ## Trademarks
-This is an unofficial, non-commercial fan project. Car and manufacturer names are trademarks of their owners, none of whom sponsor or endorse it. The M340i and C43 are approximations generated in code; the other cars are community-made models.
+This is an unofficial, non-commercial fan project. Car and manufacturer names are trademarks of their owners, none of whom sponsor or endorse it. The cars are community-made models.

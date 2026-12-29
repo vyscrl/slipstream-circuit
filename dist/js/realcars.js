@@ -52,9 +52,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
       model: { id: m.id, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
     }));
   }
-  // M340i and C43 have no licensed model, so they stay code-built
-  for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model && !/m340|c43/i.test(CAR_SPECS[i].id)) CAR_SPECS.splice(i, 1);
-  for (const s of CAR_SPECS.filter(s => !s.model)) { CAR_SPECS.splice(CAR_SPECS.indexOf(s), 1); s.tag += '  ·  simple built-in body'; CAR_SPECS.push(s); }
+  for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model) CAR_SPECS.splice(i, 1);
 })();
 
 function attachModel(car, S) {

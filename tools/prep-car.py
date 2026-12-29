@@ -139,6 +139,12 @@ def find_wheels(lo, hi, length):
         group = idx[np.abs(mid[idx, 1] - mid[best, 1]) < 0.12]
         group = group[np.abs(dz[group] / 2 - r) < 0.08]
         wheels.append(dict(y=mid[best, 1], z=lo[best, 2] + r, r=r, x0=lo[group, 0].min(), x1=hi[group, 0].max()))
+    for i, j in ((0, 1), (1, 0), (2, 3), (3, 2)):  # a tyre fused to the body: borrow its mirror's cylinder
+        if wheels[i] is None and wheels[j] is not None:
+            wheels[i] = dict(wheels[j], x0=-wheels[j]['x1'], x1=-wheels[j]['x0'])
+    for i, j in ((0, 2), (1, 3), (2, 0), (3, 1)):
+        if wheels[i] is None and wheels[j] is not None:
+            wheels[i] = dict(wheels[j], y=-wheels[j]['y'])
     return wheels
 
 
@@ -275,16 +281,32 @@ def prep(job):
     face_comp = comp[loop_vert[loop_start]]
 
     objs, taken = [], np.zeros(len(face_comp), dtype=bool)
-    if found == 4:
+    if all(wheels):
+        co = coords(body)
         for name, w in zip(('wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'), wheels):
             r = w['r'] * 1.035
             inside = ((clo[:, 1] > w['y'] - r) & (chi[:, 1] < w['y'] + r) & (clo[:, 2] > w['z'] - r) & (chi[:, 2] < w['z'] + r)
                       & (clo[:, 0] > w['x0'] - 0.09) & (chi[:, 0] < w['x1'] + 0.09))
             mask = inside[face_comp] & ~taken
+            if not mask.any():  # fused tyre: cut every face that lies wholly inside the wheel's cylinder
+                v = ((np.hypot(co[:, 1] - w['y'], co[:, 2] - w['z']) < r) & (co[:, 0] > w['x0'] - 0.04) & (co[:, 0] < w['x1'] + 0.04))
+                mask = np.logical_and.reduceat(v[loop_vert], loop_start) & ~taken
             taken |= mask
             objs.append(keep_faces(body, mask, name))
     main = keep_faces(body, ~taken, 'body')
     bpy.data.objects.remove(body)
+    for i, o in enumerate(objs):  # a model with wheels on one side only: mirror the partner across
+        other = objs[i ^ 1]
+        if not len(o.data.polygons) and len(other.data.polygons):
+            name = o.name
+            bpy.data.objects.remove(o)
+            m = other.copy()
+            m.data = other.data.copy()
+            m.name = m.data.name = name
+            bpy.context.collection.objects.link(m)
+            m.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+            m.data.flip_normals()
+            objs[i] = m
 
     decimate(main, BODY_TRIS)
     for o in objs:
@@ -322,9 +344,9 @@ def prep(job):
     data = glb.read_bytes()
     (out / (job['id'] + '.js')).write_text("(window.MODEL_DATA = window.MODEL_DATA || {})['%s'] = '%s';\n" % (job['id'], base64.b64encode(data).decode()))
     wb = None
-    if found == 4:
+    if all(wheels):
         wb = abs((wheels[2]['y'] + wheels[3]['y']) / 2 - (wheels[0]['y'] + wheels[1]['y']) / 2)
-    info.update(id=job['id'], wheels=found, wb=round(float(wb), 3) if wb else None, tris=sum(tris(o) for o in everything),
+    info.update(id=job['id'], wheels=4 if all(wheels) else found, wb=round(float(wb), 3) if wb else None, tris=sum(tris(o) for o in everything),
                 mb=round(len(data) / 1e6, 2), size=[round(float(v), 3) for v in (hi - lo)],
                 steer=None if steer_at is None else [round(float(v), 3) for v in steer_at])
     (out / (job['id'] + '.json')).write_text(json.dumps(info))

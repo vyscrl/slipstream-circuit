@@ -13,26 +13,38 @@ under CC BY-SA in their converted form. Licences: [CC BY 4.0](https://creativeco
 | BMW M2 | [BMW M2](https://sketchfab.com/3d-models/394feedd0a0742c595917c7b0f6edcad) | manuelcontento | CC BY 4.0 |
 | BMW M3 (E30) | [BMW M3 Coupe (E30) 1986](https://sketchfab.com/3d-models/8fa21fe97a6042a2a09e0b09fd546b91) | Lexyc16 | CC BY 4.0 |
 | BMW M3 (E36) | [BMW E36 M3](https://sketchfab.com/3d-models/762b90efd3dc413cb61c3e3c8097b8ac) | Bexxie | CC BY 4.0 |
+| BMW M3 Sedan (F80) | [BMW M3 Sedan 2013](https://sketchfab.com/3d-models/3be9ac82a47e4639b7d0698e1697feb9) | David_Holiday | CC BY 4.0 |
+| BMW M340i Touring | [BMW-3 Car Demo](https://sketchfab.com/3d-models/93fce305fc644254a20f01fda89abe97) | naveen | CC BY 4.0 |
 | BMW M8 Competition | [BMW M8 2018](https://sketchfab.com/3d-models/e59dfecc00b349a0a4c55f448fc1164c) | SergioRafaelH | CC BY 4.0 |
+| Chevrolet Camaro 1970 Pro Touring | [1970 Chevrolet Camaro Pro Touring](https://sketchfab.com/3d-models/dfad2dbf7db0401bb4cad60f657ff765) | everhard | CC BY 4.0 |
 | Corvette C8 Carbon Flash | [2020 Chevy Corvette C8](https://sketchfab.com/3d-models/5f143d22b5ca43aeb90e85f19940d5e8) | David_Holiday | CC BY 4.0 |
 | Corvette C8 Stingray | [2019 Chevrolet Corvette C8 Stingray](https://sketchfab.com/3d-models/790c40ccff6843eab0b7b4bd18421ff8) | Hari31 | CC BY 4.0 |
+| Dodge Challenger | [Dodge CHALLENGER](https://sketchfab.com/3d-models/2c1f18d2f0214cb7a746fc5dd2baeebe) | mrgesy | CC BY 4.0 |
+| Ferrari 488 Pista | [488 PISTA 1](https://sketchfab.com/3d-models/72aea1521d4c4339b0b59273bec36931) | dgallegog | CC BY 4.0 |
+| Ferrari Enzo | [Ferrari Enzo](https://sketchfab.com/3d-models/96c16ea6d7704ad397a8f02bf0250bff) | Carlos.Maciel | CC BY 4.0 |
 | Ferrari SF90 Stradale | [ferrari sf90](https://sketchfab.com/3d-models/af940e71d82b4887a8281fd78f3ec627) | theo9728 | CC BY 4.0 |
 | Ford Mustang Roush Stage 3 | [Ford Mustang ROUSH 2019 - Stage 3](https://sketchfab.com/3d-models/c3be292e50774be98bac9de749579d80) | _the.render.box_ | CC BY 4.0 |
 | Lamborghini Aventador | [Lamborghini Aventador LP700](https://sketchfab.com/3d-models/67796ac0bfa54c5cbe34dffc9847264d) | David_Holiday | CC BY 4.0 |
 | Lamborghini Countach LPI 800-4 | [2021 Lamborghini Countach LPI 800-4](https://sketchfab.com/3d-models/d76b94884432422b966d1a7f8815afb5) | Lexyc16 | CC BY 4.0 |
+| Lamborghini Gallardo | [Lamborghini Gallardo 2010](https://sketchfab.com/3d-models/ff0eb2242d0e42eb8b7034b4db639e56) | temp0.crazy | CC BY 4.0 |
 | Lamborghini Huracan Widebody | [Huracan Falcon™️](https://sketchfab.com/3d-models/ac4bfe9c5e8d42fda5691f78e8931b95) | 3Duae | CC BY 4.0 |
 | Lamborghini Huracan | [Lamborghini huracan](https://sketchfab.com/3d-models/dc5d8c922ada44cc87d4bd4f7d147929) | jkazulyblanco | CC BY 4.0 |
+| Lamborghini Sian FKP 37 | [2020 Lamborghini Sian FKP37 [Texture Reupload]](https://sketchfab.com/3d-models/f59fafa2f66841988cd35a089c3067ca) | Hari31 | CC BY 4.0 |
+| Lamborghini Urus | [Lamborghini Urus 2018](https://sketchfab.com/3d-models/32964087f5d24c3e90482724ddfc2fef) | kirikom9000 | CC BY 4.0 |
 | Mazda MX-5 Miata (NA) | [Mazda Miata MX-5 NA](https://sketchfab.com/3d-models/d51fcd44b74f4daf8012c41e0400c041) | Lexyc16 | CC BY 4.0 |
 | Mazda RX-7 FC | [Mazda RX-7 FC](https://sketchfab.com/3d-models/8ac0df459f514950ab83ac37109a06ab) | Lexyc16 | CC BY 4.0 |
 | McLaren 570S | [Mclaren 570S Coupè](https://sketchfab.com/3d-models/869feee8011d4803894318f6f0ddf2c6) | marciomeireles | CC BY 4.0 |
 | McLaren P1 | [McLaren P1](https://sketchfab.com/3d-models/e791b5aee5c6497c83994f4e5f1db84b) | hartwelkisaka | CC BY 4.0 |
 | Mercedes-AMG A45 | [Mercedes-Benz A45 AMG 2018](https://sketchfab.com/3d-models/9482f251f9c34a6e91d7777db5934cfc) | Lexyc16 | CC BY 4.0 |
+| Mercedes-AMG C43 Sedan | [Mercedes C63-AMG- Ready V2](https://sketchfab.com/3d-models/9b54bdab1e4946dbbde1e6c285541c43) | Akashvyavahare | CC BY 4.0 |
 | Mercedes-AMG C63 Coupe | [Mercedes C63 Coupe (1)](https://sketchfab.com/3d-models/0f8fa48d3d4b4387a81c86240d271b16) | tdh082 | CC BY 4.0 |
 | Mercedes-AMG E63 S Wagon | [2018 Mercedes Benz E63 AMG S Wagon](https://sketchfab.com/3d-models/da7dc289aeee4c8590762a1218b1bc6d) | sinnik | CC BY 4.0 |
 | Mercedes-AMG GT Black Series | [Mercedes-AMG GT Black Series 2021](https://sketchfab.com/3d-models/20db8f28297044ecb864c2e9e9dc19ad) | GY4N | CC BY 4.0 |
 | Mercedes-AMG GT R | [Mercedes-Benz AMG GT-R (2017)](https://sketchfab.com/3d-models/2c21b97ff3dc4fc3b1ef9e4bb0164318) | SimonStrikesBack | CC BY 4.0 |
 | Mercedes-AMG GT | [Mercedes Benz AMG GT](https://sketchfab.com/3d-models/661dcab94455463784651a3ebc63cfb9) | carvalhoyan | CC BY 4.0 |
+| Nissan GT-R R35 Tuned | [( FREE ) Tuning Nissan GT-R SDC](https://sketchfab.com/3d-models/d31d50c7306a49c19412e11e48ceb0b7) | 3Duae | CC BY 4.0 |
 | Nissan Skyline GT-R R34 | [Nissan Skyline R34 GT-R](https://sketchfab.com/3d-models/ff8fb2251dfa4bb9979e7022c5a6666c) | Lexyc16 | CC BY 4.0 |
+| Nissan Skyline Kenmeri | [Nissan Skyline GT-R C110 Kenmeri '73](https://sketchfab.com/3d-models/1a950b81ee274a0eb8014bd84ba047f5) | Bexxie | CC BY 4.0 |
 | Porsche 911 Carrera 4S | [(FREE) Porsche 911 Carrera 4S](https://sketchfab.com/3d-models/d01b254483794de3819786d93e0e1ebf) | karolmiklas | CC BY-SA 4.0 |
 | Porsche 911 GT3 | [Porsche 911 GT3](https://sketchfab.com/3d-models/78d5c47ab2554c2592b7e499179a0792) | ChevroletSS | CC BY 4.0 |
 | Porsche 911 Turbo (930) | [Porsche 911 (930) Turbo 1975](https://sketchfab.com/3d-models/de1ffd344c41481892511f7fd332c136) | Lexyc16 | CC BY 4.0 |
