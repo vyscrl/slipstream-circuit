@@ -284,7 +284,7 @@ function cockpitDetail(car, S) {
   const leather = std(0x15151a, 0.5), soft = std(0x0c0c0f, 0.85), alu = std(0x9a9da2, 0.28, 1), carbon = G.carbon;
   const glow = new THREE.MeshBasicMaterial({ color: C(I.accent) });
   const wcm = cb.wc(0) * 0.95;
-  leather.envMapIntensity = soft.envMapIntensity = 0.25;
+  leather.envMapIntensity = soft.envMapIntensity = 0.7;
   // dash top: defroster slots, centre speaker, stitched seams, head-up readout plate
   for (const x of [-0.46, -0.23, 0.23, 0.46]) put(rbox(0.19, 0.008, 0.026), soft, x, dy + 0.052, fz - 0.14, -0.2);
   put(new THREE.CylinderGeometry(0.085, 0.095, 0.016, 28), soft, 0, dy + 0.042, fz - 0.27); for (const rr of [0.03, 0.055, 0.078]) put(new THREE.TorusGeometry(rr, 0.0035, 6, 32), alu, 0, dy + 0.052, fz - 0.27, Math.PI / 2);
@@ -333,6 +333,23 @@ function cockpitDetail(car, S) {
   }
   const emblem = canvasTex(128, 64, x => { x.clearRect(0, 0, 128, 64); x.fillStyle = '#d7dbe0'; x.font = 'italic bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText({ m: 'M', amg: 'AMG', gr: 'GR', vette: 'C8', mclaren: 'MCL', lambo: 'LP' }[brand] || S.hub || '', 64, 34); }, { repeat: false });
   put(new THREE.PlaneGeometry(0.08, 0.04), new THREE.MeshBasicMaterial({ map: emblem, transparent: true }), 0, 0, -0.028, 0, Math.PI, 0, w);
+  // leather grain over the padded surfaces, a rounded hood over the instruments
+  const grainTex = canvasTex(256, 256, (x, tw, th) => { x.fillStyle = '#808080'; x.fillRect(0, 0, tw, th); const r = localRand(77); for (let i = 0; i < 9000; i++) { const v = 70 + r() * 120 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(r() * tw, r() * th, 0.6 + r() * 1.4, 0, TAU); x.fill(); } });
+  grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping; grainTex.repeat.set(5, 3); grainTex.encoding = THREE.LinearEncoding;
+  for (const m of [leather, soft]) { m.bumpMap = grainTex; m.bumpScale = 0.0025; m.roughnessMap = null; }
+  put(new THREE.CylinderGeometry(0.115, 0.115, 0.4, 28, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1), new THREE.MeshStandardMaterial({ color: C(0x141418), roughness: 0.55, bumpMap: grainTex, bumpScale: 0.002, side: THREE.DoubleSide }), I.wheel[0], I.wheel[1] + 0.12, I.wheel[2] + 0.17);
+  // driver: gloved hands at nine and three, jacket sleeves down to the lap
+  const glove = new THREE.MeshStandardMaterial({ color: C(0x14141a), roughness: 0.42, bumpMap: grainTex, bumpScale: 0.0015 }), cloth = new THREE.MeshStandardMaterial({ color: C(0x26344a), roughness: 0.9, bumpMap: grainTex, bumpScale: 0.004 });
+  const limb = (pts, r, mat, parent) => { const m = new THREE.Mesh(tube(pts, r, 14), mat); parent.add(m); for (const p of [pts[0], pts[pts.length - 1]]) put(new THREE.SphereGeometry(r, 12, 10), mat, p[0], p[1], p[2], 0, 0, 0, parent); };
+  for (const sg of [-1, 1]) {
+    const hand = car.interior.wheelRim, hx = sg * 0.168;
+    put(new THREE.SphereGeometry(0.034, 16, 12).scale(0.85, 1.25, 0.8), glove, hx + sg * 0.012, 0.025, -0.022, 0, 0, sg * 0.25, hand);
+    for (let f = 0; f < 4; f++) { const y = 0.052 - f * 0.019; limb([[hx + sg * 0.022, y, -0.026], [hx + sg * 0.006, y, 0.028], [hx - sg * 0.022, y - 0.004, 0.022]], 0.0092, glove, hand); }
+    limb([[hx + sg * 0.004, 0.045, -0.036], [hx - sg * 0.024, 0.062, -0.026], [hx - sg * 0.036, 0.07, -0.002]], 0.0105, glove, hand);
+    limb([[hx + sg * 0.014, 0, -0.035], [hx + sg * 0.028, -0.035, -0.075]], 0.028, glove, hand);
+    const wx = I.wheel[0] + hx + sg * 0.03, wy = I.wheel[1] - 0.012, wz = I.wheel[2] - 0.045;
+    limb([[wx, wy, wz], [wx + sg * 0.07, wy - 0.13, wz - 0.14], [wx + sg * 0.09, wy - 0.24, wz - 0.3]], 0.044, cloth, g);
+  }
   // first person only: header, visors and A pillars framing the windscreen
   const top = car.interior.mirrorAssembly, ry = S.eye[1] + 0.34, hz = S.eye[2] + 0.5, pw = cb.wc(fz) * 0.99;
   put(rbox(wcm * 2.1, 0.09, 0.1), soft, 0, ry, hz, 0, 0, 0, top);

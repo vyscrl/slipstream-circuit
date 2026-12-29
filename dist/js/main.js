@@ -269,7 +269,7 @@ function updateCar(dt) {
     w.steer.rotation.y = w.front ? v.steer : 0; w.spin.rotation.x = w.side > 0 ? v.wheelRot : -v.wheelRot;
   }
   const ws = c.interior.wheelRim; ws.rotation.z = v.steer * 5.2 * 0 + steerSmooth * 1.6;
-  { const e = c.spec.eye; tmpV.set(e[0] * 0.2, e[1] + 0.12, e[2] + 0.55); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 0.5 + W.night * 1.7 : 0; }
+  { const e = c.spec.eye; tmpV.set(e[0] * 0.2, e[1] + 0.12, e[2] + 0.55); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 2.2 + W.night * 0.4 : 0; }
   // lights
   const night = W.night, hl = lightsOn && (night > 0.1 || true) ? 1 : 0;
   c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = headR.intensity = hl ? (0.2 + night * 2.2) * dim : 0;

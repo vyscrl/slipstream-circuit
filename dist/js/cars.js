@@ -240,7 +240,7 @@ function buildInterior(car, S) {
   }, { aniso: 4 });
   leather.wrapS = leather.wrapT = THREE.RepeatWrapping; leather.repeat.set(3, 3);
   const mat = (c, r, m) => new THREE.MeshStandardMaterial({ color: C(c), roughness: r == null ? 0.6 : r, metalness: m || 0, envMapIntensity: 0.8 });
-  const mDash = mat(I.dash, I.dashR || 0.55), _dim = I.dashR ? 0.22 : 0.8, mSeat = mat(I.seat, 0.5), mAcc = mat(I.accent, 0.4, 0.2), mDoor = mat(I.door, 0.6), mAlu = new THREE.MeshStandardMaterial({ color: C(0xaaaaae), metalness: 1, roughness: 0.3, envMapIntensity: 1.1 });
+  const mDash = mat(I.dash, I.dashR || 0.55), _dim = I.dashR ? 0.7 : 1.1, mSeat = mat(I.seat, 0.5), mAcc = mat(I.accent, 0.4, 0.2), mDoor = mat(I.door, 0.6), mAlu = new THREE.MeshStandardMaterial({ color: C(0xaaaaae), metalness: 1, roughness: 0.3, envMapIntensity: 1.1 });
   mDash.envMapIntensity = mDoor.envMapIntensity = _dim; ENV_MATS.push(mAlu);
   const bx = (w, h, d, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; if (ry) o.rotation.y = ry; if (rz) o.rotation.z = rz; g.add(o); return o; };
   const wcm = cb.wc(0) * 0.96, belt = S.y1(0) - 0.02, fz = cb.zB, rz = I.rearZ;
