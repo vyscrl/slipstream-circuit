@@ -4,36 +4,20 @@ const W = { N: 0, P: [], T: [], R: [], S: [], L: 0, ds: 3, inSide: 1, colliders:
 const ROAD_HALF = 7.5, WALK = 13.2;
 
 // ---------- maps ----------
+// every map is the neon street kit; they differ in loop shape and theme (see THEMES in canyon.js)
+const NEON_MAP = o => Object.assign({ canyon: 1, precip: 'rain', wet: 1, ground: '#1b1e20', lake: false, tree: 'none', k: 24, pal: ['#3a3f44'], inH: [8, 12], outH: [8, 12], tall: 0, skip: 2, skyline: 1.4, hillH: 0.1, hill: 0x10161a, bill: [] }, o);
+const squircle = (a, b) => th => { const c = Math.cos(th), s = Math.sin(th), r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25); return [a * r, b * r]; };
 const MAPS = [
-  { id: 'coast', name: 'Sunset Coast', blurb: 'Palm boulevard along the bay', tod: 2, ground: '#66704e', lake: true, tree: 'palm', k: 18,
-    shape: th => [900 * (1 + 0.09 * Math.sin(3 * th + 1) + 0.05 * Math.sin(5 * th)), 620 * (1 + 0.1 * Math.sin(2 * th + 0.5) + 0.05 * Math.cos(4 * th))],
-    pal: ['#cbb7a6', '#93aaa6', '#d8cbae', '#a98a7c', '#d9d5cc', '#a7a9ac', '#bd8a70', '#94a5b2'], inH: [6, 16], outH: [14, 40], tall: 140, skip: 0.55, skyline: 1, hillH: 1, hill: 0x3a4a5c,
-    bill: [['SUNSET BLVD', '#ff3d9a'], ['NEON PALM', '#2ee6ff'], ['OCEAN DRIVE-IN', '#ffd23d'], ['APEX MOTORS', '#ff6a2e'], ['LAST CALL', '#b36bff'], ['SALT & SURF', '#3dffb0']] },
-  { id: 'desert', name: 'Mirage Highway', blurb: 'Endless sun-baked desert straights', tod: 2, ground: '#9c7a52', lake: false, tree: 'cactus', k: 16, treeGap: [14, 40],
-    shape: th => [1250 * (1 + 0.05 * Math.sin(2 * th + 0.3) + 0.03 * Math.sin(5 * th)), 520 * (1 + 0.07 * Math.sin(3 * th) + 0.03 * Math.cos(4 * th))],
-    pal: ['#cdb391', '#b98f6c', '#d6c6ab', '#a9785a', '#cebb96', '#977158'], inH: [3, 6], outH: [4, 11], tall: 4, skip: 0.8, skyline: 0, hillH: 2.4, hill: 0xc0592c,
-    bill: [['DUSTY DINER', '#ff9a3d'], ['GAS 24H', '#ffe23d'], ['MIRAGE MOTEL', '#ff4f8a'], ['NO SERVICE 90 MI', '#3de0ff'], ['COLD BEER', '#6dff9a'], ['AREA 52 TOURS', '#b36bff']] },
-  { id: 'alpine', name: 'Frostline Pass', blurb: 'Twisting snowy pine mountain road', tod: 0, precip: 'snow', ground: '#cfd8de', lake: false, tree: 'pine', k: 26, treeGap: [3, 38],
-    shape: th => [820 * (1 + 0.15 * Math.sin(4 * th + 1) + 0.08 * Math.sin(7 * th)), 600 * (1 + 0.13 * Math.sin(3 * th + 0.5) + 0.07 * Math.cos(6 * th))],
-    pal: ['#8a6a4a', '#a37c55', '#c9b79a', '#6f5a44', '#b0a090', '#7d5b3c'], inH: [4, 7], outH: [5, 9], tall: 0, skip: 0.85, skyline: 0, hillH: 2.2, hill: 0xdfe8f2,
-    bill: [['SKI LODGE', '#3de0ff'], ['HOT COCOA', '#ff8a3d'], ['AVALANCHE ZONE', '#ff3d4a'], ['SUMMIT 2400M', '#ffffff'], ['SNOW CHAINS', '#ffe23d'], ['CABIN RENTALS', '#6dff9a']] },
-  { id: 'neon', name: 'Neon District', blurb: 'Rain-black megacity grid at night', tod: 3, precip: 'rain', wet: 1, ground: '#2a2d36', lake: false, tree: 'none', k: 24,
-    shape: th => { const c = Math.cos(th), s = Math.sin(th), r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25); return [780 * r * (1 + 0.04 * Math.sin(5 * th)), 700 * r * (1 + 0.04 * Math.cos(4 * th))]; },
-    pal: ['#665a86', '#3d4f70', '#80848c', '#85566c', '#4a6f7a', '#5b5e68', '#736690'], inH: [30, 110], outH: [40, 190], tall: 170, skip: 0.0, skyline: 1.4, hillH: 0.2, hill: 0x151826,
-    bill: [['RAMEN 24', '#ff3d9a'], ['CYBER CAFE', '#2ee6ff'], ['ARCADE', '#ffd23d'], ['NIGHT MARKET', '#ff6a2e'], ['HOLO BAR', '#b36bff'], ['SKYLINE', '#3dffb0']] },
-  { id: 'canyon', name: 'Rain Canyon', blurb: 'Hover lanes between wet neon towers', tod: 4, canyon: 1, precip: 'rain', wet: 1, ground: '#1b1e20', lake: false, tree: 'none', k: 24,
-    shape: th => { const c = Math.cos(th), s = Math.sin(th), r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25); return [760 * r, 660 * r]; },
-    pal: ['#3a3f44'], inH: [8, 12], outH: [8, 12], tall: 0, skip: 2, skyline: 1.4, hillH: 0.1, hill: 0x10161a, bill: [] },
-  { id: 'highway', name: 'Interstate 9', blurb: 'Open highway, guard rails and green signs', tod: 1, highway: 1, ground: '#66744a', lake: false, tree: 'pine', k: 12, treeGap: [8, 55],
-    shape: th => [1500 * (1 + 0.04 * Math.sin(2 * th + 1) + 0.025 * Math.sin(3 * th)), 850 * (1 + 0.05 * Math.sin(2 * th) + 0.03 * Math.cos(3 * th))],
-    pal: ['#b9b2a4', '#8d949a', '#a58a74'], inH: [4, 7], outH: [5, 9], tall: 0, skip: 0.96, skyline: 0.5, hillH: 1.5, hill: 0x3f5a44,
-    bill: [['EXIT 14 · FUEL', '#ffffff'], ['REST AREA 2 KM', '#3de0ff'], ['MOTEL', '#ff6a2e'], ['DRIVE SAFE', '#ffe23d']] },
-  { id: 'future', name: 'Neo Skyway 2099', blurb: 'Light arches and sky traffic', tod: 7, future: 1, wet: 1, ground: '#10141f', lake: false, tree: 'none', k: 20,
-    shape: th => [950 * (1 + 0.1 * Math.sin(3 * th) + 0.04 * Math.sin(5 * th + 1)), 720 * (1 + 0.09 * Math.sin(2 * th + 0.7))],
-    pal: ['#27345c', '#1d4a5e', '#3b2a5e', '#22303f'], inH: [50, 160], outH: [60, 240], tall: 260, skip: 0.15, skyline: 1.8, hillH: 0.2, hill: 0x0c1022,
-    bill: [['ORBITAL', '#2ee6ff'], ['SYNTH', '#ff3d9a'], ['LEVEL 90', '#b36bff'], ['AERO DOCK', '#3dffb0']] },
+  NEON_MAP({ id: 'canyon', name: 'Rain Canyon', blurb: 'Amber and teal in the downpour', theme: 'rain', tod: 4, shape: squircle(760, 660) }),
+  NEON_MAP({ id: 'neon', name: 'Neon Nights', blurb: 'Magenta midnight, long sweepers', theme: 'neon', tod: 10,
+    shape: th => [900 * (1 + 0.09 * Math.sin(3 * th + 1) + 0.04 * Math.sin(5 * th)), 650 * (1 + 0.08 * Math.sin(2 * th + 0.5))] }),
+  NEON_MAP({ id: 'sunset', name: 'Sunset Strip', blurb: 'Palms and neon at last light', theme: 'sunset', tod: 11,
+    shape: th => [1250 * (1 + 0.05 * Math.sin(2 * th + 0.3)), 520 * (1 + 0.06 * Math.sin(3 * th))] }),
+  NEON_MAP({ id: 'future', name: 'Skyway 2099', blurb: 'Light arches under violet towers', theme: 'future', tod: 12,
+    shape: th => [950 * (1 + 0.08 * Math.sin(3 * th) + 0.03 * Math.sin(5 * th + 1)), 720 * (1 + 0.07 * Math.sin(2 * th + 0.7))] }),
+  NEON_MAP({ id: 'drift', name: 'All Nights', blurb: 'All four, slowly fading into each other', theme: 'drift', tod: 4, shape: squircle(820, 700) }),
 ];
-const MAP_IDX = (() => { try { const q = new URLSearchParams(location.search); if (q.has('map')) return Math.max(0, Math.min(MAPS.length - 1, (+q.get('map')) | 0)); const saved = localStorage.getItem('slipstreamMap2'); return saved === null ? MAPS.findIndex(m => m.id === 'canyon') : Math.max(0, Math.min(MAPS.length - 1, (+saved) | 0)); } catch (e) { return MAPS.findIndex(m => m.id === 'canyon'); } })();
+const MAP_IDX = (() => { try { const q = new URLSearchParams(location.search); if (q.has('map')) return Math.max(0, Math.min(MAPS.length - 1, (+q.get('map')) | 0)); const saved = localStorage.getItem('slipstreamMap2'); return saved === null ? MAPS.length - 1 : Math.max(0, Math.min(MAPS.length - 1, (+saved) | 0)); } catch (e) { return MAPS.length - 1; } })();
 W.map = MAPS[MAP_IDX];
 
 
@@ -270,6 +254,9 @@ const TODS = [
   { name: 'Blue Hour', tr: 0.95, tg: 0.99, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.05, az: 3.9, top: '#0b1540', mid: '#27408a', hor: '#8a6ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.68, fog: '#2c3a70', fogD: 0.0013, night: 0.8, win: 1.3, lamp: 0.9, exp: 1.15 },
   { name: 'Overcast', tr: 0.99, tg: 1.0, tb: 1.02, lr: 0.006, lg: 0.008, lb: 0.012, con: 1.0, el: 0.7, az: 1.8, top: '#8b97a6', mid: '#aab4be', hor: '#c6ccd0', sun: '#dfe4ea', sunI: 1.2, hemiS: '#d6dee8', hemiG: '#6a6c68', hemiI: 0.95, fog: '#b4bcc2', fogD: 0.0017, night: 0, win: 0.1, lamp: 0, exp: 0.8 },
   { name: 'Fog', tr: 1.0, tg: 1.0, tb: 0.99, lr: 0.012, lg: 0.014, lb: 0.016, con: 0.98, el: 0.3, az: 0.9, top: '#98a6ae', mid: '#b6c0c4', hor: '#cdd2d2', sun: '#fff0d8', sunI: 1.3, hemiS: '#d0dae0', hemiG: '#666a62', hemiI: 0.85, fog: '#c2c9c9', fogD: 0.0065, night: 0.15, win: 0.3, lamp: 0.5, exp: 0.78 },
+  { name: 'Neon Night', tr: 1.02, tg: 0.97, tb: 1.08, lr: 0.014, lg: 0.008, lb: 0.03, con: 1.06, el: 0.55, az: 3.6, top: '#07031a', mid: '#1c0a38', hor: '#4a1450', sun: '#b08cff', sunI: 0.45, hemiS: '#7a46aa', hemiG: '#1c2030', hemiI: 0.62, fog: '#2a0f3e', fogD: 0.0045, night: 0.95, win: 1.3, lamp: 0.8, exp: 1.0 },
+  { name: 'Neon Sunset', tr: 1.07, tg: 0.98, tb: 0.95, lr: 0.014, lg: 0.008, lb: 0.022, con: 1.05, el: 0.09, az: 2.6, top: '#2a1c52', mid: '#a04a78', hor: '#ff8a4a', sun: '#ffa060', sunI: 2.4, hemiS: '#e0a0a8', hemiG: '#40282c', hemiI: 0.68, fog: '#a8525c', fogD: 0.0028, night: 0.6, win: 1.1, lamp: 0.7, exp: 0.95 },
+  { name: 'Skyway Blue', tr: 0.96, tg: 1.0, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.08, az: 3.9, top: '#06102e', mid: '#1c2f7a', hor: '#6a4ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.7, fog: '#1c2860', fogD: 0.0026, night: 0.85, win: 1.4, lamp: 0.85, exp: 1.1 },
 ];
 function todCopy(t) {
   const c = {}; for (const k in t) c[k] = t[k]; ['top', 'mid', 'hor', 'sun', 'hemiS', 'hemiG', 'fog'].forEach(k => c[k] = C(t[k])); return c;
@@ -496,8 +483,6 @@ function buildWorld(scene, renderer, quality) {
     W.hills = addMesh(g, new THREE.MeshStandardMaterial({ color: C(W.map.hill), roughness: 1, side: THREE.DoubleSide }), { recv: false });
   }
   W.lamps = lamps; W.dm = dm;
-  if (MP.highway) buildHighway(scene, addMesh);
-  if (MP.future) buildFuture(scene, addMesh);
   if (MP.canyon) {
     const asphalt = pbrSet(256, 1024, 99, (a, h, ro, w, hh, r) => { h.fillStyle = grey(128); h.fillRect(0, 0, w, hh); speckle(h, w, hh, r, 14000, '255,255,255', 0.5, 2); speckle(h, w, hh, r, 14000, '0,0,0', 0.5, 2); h.strokeStyle = grey(30); for (let i = 0; i < 30; i++) { let px = r() * w, py = r() * hh; h.lineWidth = 1 + r(); h.beginPath(); h.moveTo(px, py); for (let k = 0; k < 9; k++) { px += (r() - 0.5) * 26; py += 6 + r() * 18; h.lineTo(px, py); } h.stroke(); } }, 1.1);
     roadMat.normalMap = asphalt.normalMap; roadMat.normalScale.set(0.45, 0.45); roadMat.envMapIntensity = 0.25; roadMat.metalness = 0.1; walkMat.roughness = 0.42; walkMat.envMapIntensity = 0.4;
@@ -506,67 +491,6 @@ function buildWorld(scene, renderer, quality) {
     CY.refl.apply(roadMat, 0.95, 'asphalt'); CY.refl.apply(walkMat, 0.4, 'paving');
     W.reflective = scene.children.filter(o => o.material === roadMat || o.material === walkMat); // must not sample their own target
   }
-}
-
-// ---------- map dressing ----------
-function buildHighway(scene, addMesh) {
-  const steel = new THREE.MeshStandardMaterial({ color: C(0xaeb4ba), metalness: 0.85, roughness: 0.4, side: THREE.DoubleSide });
-  ENV_MATS.push(steel);
-  for (const sg of [-1, 1]) {
-    const at = sg * (ROAD_HALF + 1.15);
-    for (const [lo, hi] of [[0.5, 0.64], [0.7, 0.84]]) addMesh(ribbon(at, at + 0.0001, lo, hi, 0, 1, 4), steel, { cull: false });
-  }
-  const o = new THREE.Object3D(), place = (geo, mat, list) => {
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((p, i) => { o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.a, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.frustumCulled = false; m.castShadow = true; scene.add(m);
-  };
-  const posts = [], gantries = [];
-  for (let s = 0; s < W.L; s += 3.8) for (const sg of [-1, 1]) { const q = posAt(s, sg * (ROAD_HALF + 1.25)); posts.push({ x: q.x, z: q.z, a: Math.atan2(q.tx, q.tz) }); }
-  place(new THREE.BoxGeometry(0.09, 0.84, 0.09).translate(0, 0.42, 0), steel, posts);
-  const signs = [['NORTH  9', 'Harbor City  4'], ['EXIT 14', 'Coast Road  1'], ['SOUTH  9', 'Frostline Pass  38'], ['EXIT 22', 'Neon District  2']];
-  const frame = mergeGeos([new THREE.BoxGeometry(0.35, 7.4, 0.35).translate(-(ROAD_HALF + 1.8), 3.7, 0), new THREE.BoxGeometry(0.35, 7.4, 0.35).translate(ROAD_HALF + 1.8, 3.7, 0), new THREE.BoxGeometry(ROAD_HALF * 2 + 3.9, 0.22, 0.22).translate(0, 7.3, 0), new THREE.BoxGeometry(ROAD_HALF * 2 + 3.9, 0.22, 0.22).translate(0, 6.5, 0)], [C(0x7d848a), C(0x7d848a), C(0x7d848a), C(0x7d848a)]);
-  const mats = signs.map(t => new THREE.MeshStandardMaterial({ roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.22, map: canvasTex(512, 192, (x, w, h) => { x.fillStyle = '#0d6b3f'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 7; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 62px sans-serif'; x.fillText(t[0], w / 2, 86); x.font = '44px sans-serif'; x.fillText(t[1], w / 2, 150); }, { repeat: false }) }));
-  mats.forEach(m => { m.emissiveMap = m.map; });
-  for (let s = 180, k = 0; s < W.L - 100; s += 420, k++) {
-    const q = posAt(s, 0), a = Math.atan2(q.tx, q.tz); gantries.push({ x: q.x, z: q.z, a });
-    for (const lat of [-3.7, 3.7]) { const p = posAt(s - 0.3, lat), m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.1), mats[(k + (lat > 0 ? 1 : 0)) % mats.length]); m.position.set(p.x, 6.9, p.z); m.rotation.y = a + Math.PI; scene.add(m); }
-  }
-  place(frame, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.45 }), gantries);
-}
-
-function buildFuture(scene, addMesh) {
-  const bright = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), side: THREE.DoubleSide });
-  const cyan = bright(0.1, 1.7, 2.4), pink = bright(2.2, 0.2, 1.3);
-  for (const [sg, m] of [[-1, cyan], [1, pink]]) {
-    const at = sg * (ROAD_HALF + 0.35);
-    addMesh(ribbon(at - 0.09, at + 0.09, 0.17, 0.17, 0, 1, 4), m, { recv: false, cull: false });
-    addMesh(ribbon(sg * (WALK - 0.1), sg * (WALK - 0.1) + 0.0001, 0.2, 0.55, 0, 1, 4), m, { recv: false, cull: false });
-  }
-  const o = new THREE.Object3D(), ring = new THREE.TorusGeometry(ROAD_HALF + 3.5, 0.14, 8, 40, Math.PI);
-  [cyan, pink].forEach((m, k) => {
-    const list = []; for (let s = 40 + k * 70; s < W.L - 30; s += 140) list.push(posAt(s, 0));
-    const inst = new THREE.InstancedMesh(ring, m, list.length);
-    list.forEach((q, i) => { o.position.set(q.x, 0, q.z); o.rotation.set(0, Math.atan2(q.tx, q.tz), 0); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
-    inst.frustumCulled = false; scene.add(inst);
-  });
-  // sky lanes: three heights of flying traffic following the road
-  const N = 90, r = localRand(2099);
-  const hullMat = new THREE.MeshStandardMaterial({ color: C(0x3a4260), metalness: 0.9, roughness: 0.25 }); ENV_MATS.push(hullMat);
-  const hull = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10).scale(1.15, 0.42, 2.6), hullMat, N);
-  const jets = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 0.1, 0.16).translate(0, 0, -2.5), pink, N);
-  const belly = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.05, 2.2).translate(0, -0.43, 0), cyan, N);
-  const cars = Array.from({ length: N }, (_, i) => ({ s: r() * W.L, lat: (i % 2 ? 1 : -1) * (4 + r() * 16), y: 13 + (i % 3) * 8 + r() * 3, v: (i % 2 ? 1 : -1) * (22 + r() * 30) }));
-  [hull, jets, belly].forEach(m => { m.frustumCulled = false; scene.add(m); });
-  W.animate = dt => {
-    cars.forEach((c, i) => {
-      c.s += c.v * dt; const q = posAt(c.s, c.lat), back = c.v < 0 ? Math.PI : 0;
-      o.position.set(q.x, c.y + Math.sin(c.s * 0.02 + i) * 0.6, q.z); o.rotation.set(0, Math.atan2(q.tx, q.tz) + back, 0); o.updateMatrix();
-      hull.setMatrixAt(i, o.matrix); jets.setMatrixAt(i, o.matrix); belly.setMatrixAt(i, o.matrix);
-    });
-    hull.instanceMatrix.needsUpdate = jets.instanceMatrix.needsUpdate = belly.instanceMatrix.needsUpdate = true;
-  };
-  W.animate(0);
 }
 
 // manholes, drains, crossings in town; stones and dry tufts on rural verges. Own generator: layout is untouched.

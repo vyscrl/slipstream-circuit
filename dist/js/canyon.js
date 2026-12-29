@@ -117,6 +117,7 @@ function kitBuilder(scene) {
   const kit = {}, chunks = new Map(), o = new THREE.Object3D();
   return {
     def(key, geo, mat, opts = {}) { kit[key] = { geo, mat, opts }; },
+    mat: key => kit[key].mat,
     put(s, key, x, y, z, ry, sx, sy, sz, color) {
       const c = Math.floor((((s % W.L) + W.L) % W.L) / CHUNK); let ch = chunks.get(c); if (!ch) chunks.set(c, ch = {});
       o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); (ch[key] || (ch[key] = [])).push({ m: o.matrix.clone(), c: color });
@@ -268,6 +269,10 @@ function buildCanyon(scene) {
   b.def('spill', new THREE.CylinderGeometry(0.1, 1, 1, 14, 1, true), beam([0.45, 0.85, 0.8]), { order: 7, fx: true });
   W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.86, l.hz, 0, 0.6, 0.08, 0.6); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
   b.finish();
+  CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
+  for (let k = 0; k < 8; k++) CY.neon.s.push(b.mat('sign' + k));
+  for (let k = 0; k < 6; k++) CY.neon.s.push(b.mat('board' + k));
+  CY.neon.s.forEach(m => { m.userData.base = m.color.clone(); });
 
   CY.key = new THREE.PointLight(0xffd9a0, 1.5, 11, 1.4); scene.add(CY.key);
   CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffb86a, 1.3, 26, 1.6); scene.add(p); return p; });
@@ -277,8 +282,61 @@ function buildCanyon(scene) {
     t.encoding = THREE.sRGBEncoding; const pm = new THREE.PMREMGenerator(W.renderer); CY.envRT = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); regenEnv();
   });
   CY.refl = new PlanarMirror();
+  buildDressing(scene);
   // glowing panels for the car's environment reflections
   W.envExtras = [[[5, 3, 1.4], 30, 8, -20], [[0.4, 2.6, 2.4], -30, 12, 5], [[1.3, 0.35, 0.2], 18, 3, 28], [[3, 2.4, 1.6], -8, 30, -12]].map(([c, x, y, z]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0], c[1], c[2]), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); return m; });
+}
+
+// ---------- themes: one street kit, four nights, and a slow fade between them ----------
+const THEMES = {
+  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], rain: 0.34, arch: 0, palm: 0, grade: 1 },
+  neon: { tod: 10, a: [4.8, 0.2, 2.8], b: [0.2, 1.8, 5.0], s: [1.3, 0.75, 1.6], rain: 0.14, arch: 0, palm: 0, grade: 0.3 },
+  sunset: { tod: 11, a: [5.0, 1.6, 0.3], b: [4.2, 0.5, 1.5], s: [1.45, 0.95, 0.65], rain: 0, arch: 0, palm: 1, grade: 0.25 },
+  future: { tod: 12, a: [1.6, 0.5, 5.0], b: [0.2, 4.0, 4.6], s: [0.55, 1.25, 1.85], rain: 0, arch: 1, palm: 0, grade: 0.3 },
+};
+const CYCLE = ['rain', 'neon', 'sunset', 'future'], HOLD = 20, FADE = 14;
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+function buildDressing(scene) {
+  const glow = () => new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true });
+  const arch = [glow(), glow()]; arch[0].color.setRGB(0.1, 1.7, 2.4); arch[1].color.setRGB(2.2, 0.2, 1.4);
+  const o = new THREE.Object3D(), ring = new THREE.TorusGeometry(ROAD_HALF + 3.5, 0.14, 8, 40, Math.PI), groups = { arch: [], palm: [] };
+  const place = (geo, mat, list, key) => {
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((p, i) => { o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.a, 0); o.scale.setScalar(p.k || 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.frustumCulled = false; m.userData.mat = mat; scene.add(m); groups[key].push(m);
+  };
+  arch.forEach((mat, k) => {
+    const list = []; for (let s = 40 + k * 70; s < W.L - 30; s += 140) { const q = posAt(s, 0); list.push({ x: q.x, z: q.z, a: Math.atan2(q.tx, q.tz) }); }
+    place(ring, mat, list, 'arch');
+    const strip = ribbon((k ? 1 : -1) * (ROAD_HALF + 0.35) - 0.09, (k ? 1 : -1) * (ROAD_HALF + 0.35) + 0.09, 0.17, 0.17, 0, 1, 4);
+    const m = new THREE.Mesh(strip, mat); m.frustumCulled = false; m.userData.mat = mat; scene.add(m); groups.arch.push(m);
+  });
+  const palm = makePalm(), pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, transparent: true }), spots = [];
+  const r = localRand(808);
+  for (let s = 12; s < W.L - 6; s += 26) for (const sg of [-1, 1]) { const q = posAt(s + r() * 5, sg * (ROAD_HALF + 1.9)); spots.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.85 + r() * 0.3 }); }
+  place(palm, pm, spots, 'palm');
+  CY.dress = groups;
+}
+function setTheme(from, to, t) {
+  const A = THEMES[from], Bt = THEMES[to], N = CY.neon;
+  const mix = (key, out) => out.setRGB(lerp(A[key][0], Bt[key][0], t), lerp(A[key][1], Bt[key][1], t), lerp(A[key][2], Bt[key][2], t));
+  mix('a', _ca); mix('b', _cb);
+  N.a.forEach(m => m.color.copy(_ca)); N.b.forEach(m => m.color.copy(_cb));
+  N.beamA.uniforms.uCol.value.copy(_ca).multiplyScalar(0.22); N.beamB.uniforms.uCol.value.copy(_cb).multiplyScalar(0.26);
+  CY.lights.forEach(p => p.color.copy(_ca).multiplyScalar(1 / Math.max(_ca.r, _ca.g, _ca.b)));
+  mix('s', _ca); N.s.forEach(m => m.color.copy(m.userData.base).multiply(_ca));
+  CY.grade = lerp(A.grade, Bt.grade, t); CY.rain = lerp(A.rain, Bt.rain, t);
+  for (const key of ['arch', 'palm']) { const v = lerp(A[key], Bt[key], t); CY.dress[key].forEach(m => { m.visible = v > 0.01; m.userData.mat.opacity = v; m.userData.mat.depthWrite = v > 0.99; }); }
+}
+let themeClock = 0, themeDone = false;
+function updateTheme(dt) {
+  const fixed = W.map.theme;
+  if (fixed !== 'drift') { if (!themeDone) { setTheme(fixed, fixed, 0); themeDone = true; } return; }
+  themeClock += dt;
+  const span = HOLD + FADE, i = Math.floor(themeClock / span) % CYCLE.length, t = sstep(HOLD, span, themeClock % span);
+  const from = CYCLE[i], to = CYCLE[(i + 1) % CYCLE.length];
+  setTheme(from, to, t);
+  if (t > 0 || !themeDone) { W.tod = mixTod(todCopy(TODS[THEMES[from].tod]), todCopy(TODS[THEMES[to].tod]), t); W.todIdx = THEMES[t > 0.5 ? to : from].tod; W.todTarget = null; applyTod(); themeDone = true; }
 }
 
 // ---------- flying, hovering and parked vehicles ----------

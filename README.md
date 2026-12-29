@@ -1,6 +1,6 @@
-# Slipstream Circuit
+# Visceral's Race
 
-A browser driving game built with three.js: seven maps, ten times of day, 45 cars, cockpit, hood and chase views, and a rain-soaked hover-city called Rain Canyon.
+A browser highway racer built with three.js: 44 cars, four neon-city maps plus All Nights (which slowly fades between them), arcade lane-cutting handling, and cockpit, hood and chase views.
 
 **Play:** https://vyscrl.github.io/slipstream-circuit/
 

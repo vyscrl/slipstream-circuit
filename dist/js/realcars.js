@@ -31,8 +31,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
     paints: [paint('Carmine', 0x8c0a12), paint('Graphite', 0x2b2e33), paint('Pearl', 0xd8d6d0), paint('Lagoon', 0x0d6a70)],
     phys: phys(base, { mass: 1520, kw: 520, tq: 760, mu: 1.66, topKmh: 335 }), model: concept, credit: 'Model by Eric Chadwick / DGG (CC BY 4.0)',
   }));
-  const volt = specOf('volt');
-  Object.assign(volt, { model: concept, eye: volt.eye.slice(), hood: volt.hood.slice(), tag: 'Hover conversion  |  twin ion jets', credit: 'Model by Eric Chadwick / DGG (CC BY 4.0)' });
+  CAR_SPECS.splice(CAR_SPECS.indexOf(specOf('volt')), 1); // its folded-wheel hover conversion looked broken
 })();
 
 // every downloaded car (tools/make-carlist.py) replaces the code-built line-up
@@ -49,7 +48,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
       eye: m.id === 'c8' ? [0.36, roof - 0.16, -0.22] : base.eye.slice(), hood: [0, roof * 0.7, half * 0.55],
       paints: [paint('Factory', hex(m.paint || [0.8, 0.8, 0.8]))].concat(m.textured || !m.paint ? [] : EXTRA),
       phys: phys(base, { mass: m.mass, kw: m.kw, tq: m.tq, redline: m.redline, mu: m.mu, topKmh: m.top, cyl: m.cyl, turbo: m.turbo }),
-      model: { id: m.id, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
+      model: { id: m.id, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: m.flip ? ['wheel_rr', 'wheel_rl', 'wheel_fr', 'wheel_fl'] : ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
     }));
   }
   for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model) CAR_SPECS.splice(i, 1);
@@ -81,8 +80,8 @@ function attachModel(car, S) {
         m = o.material.clone();
         if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.65, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
         else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(0x0b141a), metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
-        else if (/^tail_|brakelight|taillight|lights_red/i.test(name)) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 1.1; }
-        else if (/^head_|headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 0.55; }
+        else if (/^tail_|brakelight|taillight|lights_red/i.test(name) && !m.map) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 1.1; }
+        else if (/^head_|headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 0.25; }
         else if (/chrome|metal|rim/i.test(name)) { m.metalness = 1; m.roughness = Math.min(m.roughness, 0.3); m.envMapIntensity = 1.5; }
         ENV_MATS.push(m); mats.set(o.material, m);
         if (W.envRT) m.envMap = W.envRT.texture;

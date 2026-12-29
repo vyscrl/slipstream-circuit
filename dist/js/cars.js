@@ -227,6 +227,7 @@ function setCockpitMode(car, fp) {
   car.interior.group.visible = true; car.interior.wheelRim.visible = true;
   if (car.holder && !car.spec.model.own) { // first person uses the built cockpit and hood, outside views the model
     car.holder.visible = !fp; car.wheels.forEach(w => { w.root.visible = !fp; }); car.shell.forEach(o => { o.visible = fp; });
+    car.interior.group.visible = fp;
   }
 }
 

@@ -55,6 +55,8 @@ CARS = {
     'urus': ('Lamborghini Urus', '4.0L V8 turbo  |  AWD SUV', 641, 850, 2200, 305, 1.58, 6800, 8, 1),
 }
 MAKERS = ['toyota', 'bmw', 'mercedes', 'corvette', 'mclaren', 'lamborghini', 'porsche', 'nissan', 'mazda', 'ford', 'dodge', 'chevrolet', 'aston', 'audi', 'ferrari']
+# these face backwards in the source model
+FLIP = {'m340i', 'm3f80', 'huracanf', 'countach', 'urus', 'kenmeri', 'camaro', 'db11', 'f488'}
 LICENCE = {'by': 'CC BY 4.0', 'by-sa': 'CC BY-SA 4.0', 'cc0': 'CC0'}
 
 (root / 'dist/models').mkdir(exist_ok=True)
@@ -69,7 +71,7 @@ for cid, row in CARS.items():
     shutil.copy(built / (cid + '.js'), root / 'dist/models' / (cid + '.js'))
     lic = LICENCE[p['lic']]
     cars.append(dict(id=cid, name=name, tag=f'{engine}  |  {hp} hp', kw=round(hp * 0.7457), tq=tq, mass=mass, top=top, mu=mu, redline=redline,
-                     cyl=cyl, turbo=turbo, wb=m['wb'], size=m['size'], paint=m['paint'], textured=m['textured'], steer=m['steer'] is not None,
+                     cyl=cyl, turbo=turbo, wb=m['wb'], size=m['size'], paint=m['paint'], textured=m['textured'], steer=m['steer'] is not None, flip=cid in FLIP,
                      credit=f"Model by {p['user']} ({lic})"))
     credits.append(f"| {name} | [{p['name']}](https://sketchfab.com/3d-models/{p['uid']}) | {p['user']} | {lic} |")
 cars.sort(key=lambda c: MAKERS.index(next(k for k in MAKERS if k in c['name'].lower())))
