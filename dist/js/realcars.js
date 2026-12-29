@@ -22,16 +22,39 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
     id: 'f458', name: 'Ferrari 458 Spider', tag: '4.5L V8  |  RWD  |  562 hp  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.325,
     paints: [paint('Rosso Corsa', 0xb00610), paint('Giallo Modena', 0xf2c200), paint('Blu Tour de France', 0x0a2a6a), paint('Nero', 0x0a0a0c), paint('Bianco Avus', 0xe8e9ea)],
     phys: phys(base, { mass: 1485, kw: 419, tq: 540, redline: 9000, mu: 1.64, topKmh: 325, g1: 82, cyl: 4, turbo: 0 }),
-    model: { id: 'f458', draco: true, wb: 2.65, paint: ['Body_Color'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: ['steering_wheel'], credit: 'Ferrari 458 by vicent091036 (CC BY)' },
+    model: { id: 'f458', draco: true, wb: 2.65, paint: ['Body_Color'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: ['steering_wheel'], own: true, credit: 'Ferrari 458 by vicent091036 (CC BY)' },
+    credit: 'Model by vicent091036 (CC BY 4.0)',
   }));
-  const concept = { id: 'concept', draco: false, wb: 2.75, eye: [0.37, -0.46], paint: ['Paint_1_Carmine', 'Paint 1 Carmine'], wheels: ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'], steer: ['InteriorSteeringCylinder'], credit: 'Car Concept by Eric Chadwick / DGG (CC BY 4.0)' };
+  const concept = { id: 'concept', draco: false, wb: 2.75, eye: [0.37, -0.46], paint: ['Paint_1_Carmine', 'Paint 1 Carmine'], wheels: ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'], steer: ['InteriorSteeringCylinder'], own: true, credit: 'Car Concept by Eric Chadwick / DGG (CC BY 4.0)' };
   CAR_SPECS.push(Object.assign({}, base, {
     id: 'concept', name: 'Concept GT', tag: 'Twin-turbo V8  |  RWD  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.375,
     paints: [paint('Carmine', 0x8c0a12), paint('Graphite', 0x2b2e33), paint('Pearl', 0xd8d6d0), paint('Lagoon', 0x0d6a70)],
-    phys: phys(base, { mass: 1520, kw: 520, tq: 760, mu: 1.66, topKmh: 335 }), model: concept,
+    phys: phys(base, { mass: 1520, kw: 520, tq: 760, mu: 1.66, topKmh: 335 }), model: concept, credit: 'Model by Eric Chadwick / DGG (CC BY 4.0)',
   }));
   const volt = specOf('volt');
-  Object.assign(volt, { model: concept, eye: volt.eye.slice(), hood: volt.hood.slice(), tag: 'Hover conversion  |  twin ion jets  |  artist-made body' });
+  Object.assign(volt, { model: concept, eye: volt.eye.slice(), hood: volt.hood.slice(), tag: 'Hover conversion  |  twin ion jets', credit: 'Model by Eric Chadwick / DGG (CC BY 4.0)' });
+})();
+
+// every downloaded car (tools/make-carlist.py) replaces the code-built line-up
+(() => {
+  const base = specOf('artura');
+  const hex = c => new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB().getHex();
+  const EXTRA = [paint('Ruby', 0x9a0a12), paint('Sunburst', 0xf2b400), paint('Marina Blue', 0x0c3f8c), paint('Obsidian', 0x0b0c0e), paint('Chalk', 0xdedcd6)];
+  for (const m of MODEL_CARS) {
+    const half = (m.wb || 2.65) / 2, roof = m.size[2];
+    CAR_SPECS.push(Object.assign({}, base, {
+      id: m.id, name: m.name, tag: m.tag, credit: m.credit, wbHalf: half,
+      brand: /BMW M/.test(m.name) ? 'm' : /AMG/.test(m.name) ? 'amg' : /Corvette/.test(m.name) ? 'vette' : /McLaren/.test(m.name) ? 'mclaren' : /Lamborghini/.test(m.name) ? 'lambo' : /Toyota/.test(m.name) ? 'gr' : 'other',
+      hub: m.name.split(' ')[0].toUpperCase().slice(0, 5),
+      eye: m.id === 'c8' ? [0.36, roof - 0.16, -0.22] : base.eye.slice(), hood: [0, roof * 0.7, half * 0.55],
+      paints: [paint('Factory', hex(m.paint || [0.8, 0.8, 0.8]))].concat(m.textured || !m.paint ? [] : EXTRA),
+      phys: phys(base, { mass: m.mass, kw: m.kw, tq: m.tq, redline: m.redline, mu: m.mu, topKmh: m.top, cyl: m.cyl, turbo: m.turbo }),
+      model: { id: m.id, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
+    }));
+  }
+  // M340i and C43 have no licensed model, so they stay code-built
+  for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model && !/m340|c43/i.test(CAR_SPECS[i].id)) CAR_SPECS.splice(i, 1);
+  for (const s of CAR_SPECS.filter(s => !s.model)) { CAR_SPECS.splice(CAR_SPECS.indexOf(s), 1); s.tag += '  ·  simple built-in body'; CAR_SPECS.push(s); }
 })();
 
 function attachModel(car, S) {
@@ -59,9 +82,9 @@ function attachModel(car, S) {
         const name = o.material.name || '';
         m = o.material.clone();
         if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.65, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
-        else if (/glass|windshield/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(0x0b141a), metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
-        else if (/brakelight|taillight|lights_red/i.test(name)) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 2.6; }
-        else if (/headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 2.2; }
+        else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(0x0b141a), metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
+        else if (/^tail_|brakelight|taillight|lights_red/i.test(name)) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 1.1; }
+        else if (/^head_|headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 0.55; }
         else if (/chrome|metal|rim/i.test(name)) { m.metalness = 1; m.roughness = Math.min(m.roughness, 0.3); m.envMapIntensity = 1.5; }
         ENV_MATS.push(m); mats.set(o.material, m);
         if (W.envRT) m.envMap = W.envRT.texture;
@@ -82,11 +105,13 @@ function attachModel(car, S) {
       return { root, steer: hover ? new THREE.Group() : steer, spin: hover ? new THREE.Group() : spin, front: i < 2, side: 1, R: c.y };
     });
     // hand the whole shell to the body group so it pitches and rolls
-    car.body.visible = true; car.body.children.forEach(o => { if (o !== car.interior.group) o.visible = false; });
+    car.body.visible = true; car.shell = car.body.children.filter(o => o !== car.interior.group && o !== car.parts.cab);
+    car.body.children.forEach(o => { if (o !== car.interior.group) o.visible = false; });
+    car.holder = holder;
     car.body.position.y = 0; car.body.rotation.set(0, 0, 0); car.root.updateMatrixWorld(true); car.body.attach(holder);
-    car.interior.group.traverse(o => { if (o.isMesh) o.visible = false; });
+    if (M_.own) car.interior.group.traverse(o => { if (o.isMesh) o.visible = false; });
     // steering wheel turns about its column; the driver's eye sits behind it
-    const parts = M_.steer.map(find).filter(Boolean);
+    const parts = M_.own ? M_.steer.map(find).filter(Boolean) : [];
     if (parts.length) {
       const c = car.body.worldToLocal(centre(parts[0])), pivot = new THREE.Group(), rim = new THREE.Group();
       pivot.position.copy(c); pivot.rotation.x = 0.38; car.body.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true);
@@ -96,5 +121,6 @@ function attachModel(car, S) {
     car.parts.cab = new THREE.Group();
     setPaint(car, car.paintIdx || 0);
     car.ready = true;
+    setCockpitMode(car, !!car.fp);
   }).catch(err => { console.error(err.message || err); });
 }

@@ -331,7 +331,7 @@ function cockpitDetail(car, S) {
     put(rbox(0.028, 0.085, 0.012), brand === 'mclaren' || brand === 'lambo' ? carbon : alu, sg * 0.135, 0.02, 0.04, 0, 0, sg * -0.15, w);
     put(new THREE.TorusGeometry(0.17, 0.0235, 10, 14, 0.7), leather, 0, 0, 0, 0, 0, sg > 0 ? -0.35 : Math.PI - 0.35, w);
   }
-  const emblem = canvasTex(128, 64, x => { x.clearRect(0, 0, 128, 64); x.fillStyle = '#d7dbe0'; x.font = 'italic bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText({ m: 'M', amg: 'AMG', gr: 'GR', vette: 'C8', mclaren: 'MCL', lambo: 'LP' }[brand] || '', 64, 34); }, { repeat: false });
+  const emblem = canvasTex(128, 64, x => { x.clearRect(0, 0, 128, 64); x.fillStyle = '#d7dbe0'; x.font = 'italic bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText({ m: 'M', amg: 'AMG', gr: 'GR', vette: 'C8', mclaren: 'MCL', lambo: 'LP' }[brand] || S.hub || '', 64, 34); }, { repeat: false });
   put(new THREE.PlaneGeometry(0.08, 0.04), new THREE.MeshBasicMaterial({ map: emblem, transparent: true }), 0, 0, -0.028, 0, Math.PI, 0, w);
   // first person only: header, visors and A pillars framing the windscreen
   const top = car.interior.mirrorAssembly, ry = S.eye[1] + 0.34, hz = S.eye[2] + 0.5, pw = cb.wc(fz) * 0.99;

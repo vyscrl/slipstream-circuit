@@ -57,7 +57,7 @@ let surf = surfDefs[0];
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1700); }
 function updateMenu() {
   const s = cur.spec, p = s.phys;
-  $('carName').textContent = s.name; $('carCount').textContent = `${carIdx + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.tag;
+  $('carName').textContent = s.name; $('carCount').textContent = `${carIdx + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.credit ? `${s.tag}  ·  ${s.credit}` : s.tag;
   const stat = (id, v) => { $(id).style.width = Math.round(clamp(v, 0, 1) * 100) + '%'; };
   stat('stPow', p.kw / 1200); stat('stTop', p.topKmh / 430); stat('stGrip', (p.mu - 1.2) / 0.5); stat('stAcc', (p.kw / p.mass) / 0.65);
   $('paintRow').innerHTML = ''; s.paints.forEach((pt, i) => { const b = document.createElement('button'); b.className = 'sw' + (i === cur.paintIdx ? ' on' : ''); b.style.background = '#' + pt.c.toString(16).padStart(6, '0'); b.title = pt.n; b.onclick = () => { setPaint(cur, i); updateMenu(); }; $('paintRow').appendChild(b); });

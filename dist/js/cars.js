@@ -204,7 +204,7 @@ function buildCar(S) {
     m.position.copy(p0).add(p1).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), p1.clone().sub(p0).normalize()); car.body.add(m);
   }
   car.interior = buildInterior(car, S); car.body.add(car.interior.group);
-  if (S.model) attachModel(car, S); else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
+  if (S.model) { if (!S.model.own) cockpitDetail(car, S); attachModel(car, S); } else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
   setPaint(car, 0);
   return car;
 }
@@ -221,9 +221,13 @@ function setPaint(car, i) {
 }
 
 function setCockpitMode(car, fp) {
+  car.fp = fp;
   car.parts.cab.visible = !fp;
   car.interior.mirrorAssembly.visible = fp;
   car.interior.group.visible = true; car.interior.wheelRim.visible = true;
+  if (car.holder && !car.spec.model.own) { // first person uses the built cockpit and hood, outside views the model
+    car.holder.visible = !fp; car.wheels.forEach(w => { w.root.visible = !fp; }); car.shell.forEach(o => { o.visible = fp; });
+  }
 }
 
 // ---------- interior ----------
