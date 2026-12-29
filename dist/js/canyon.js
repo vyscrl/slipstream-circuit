@@ -189,6 +189,18 @@ function buildCanyon(scene) {
   b.def('tubeA', box, basic({ color: new THREE.Color(4.5, 2.6, 0.9) }));
   const arrow = canvasTex(128, 128, x => { x.fillStyle = '#03100a'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#5dffb0'; x.beginPath(); [[64, 112], [20, 62], [46, 62], [46, 16], [82, 16], [82, 62], [108, 62]].forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.fill(); }, { repeat: false });
   b.def('arrow', plane, basic({ map: arrow, color: new THREE.Color(1.8, 1.8, 1.8), side: THREE.DoubleSide }));
+  b.def('edgeA', box, basic({ color: new THREE.Color(4.5, 1.5, 0.45) })); b.def('edgeB', box, basic({ color: new THREE.Color(0.25, 3.2, 3.0) }));
+  b.def('beacon', box, basic({ color: new THREE.Color(4, 0.15, 0.1) }));
+  { const slab = new THREE.BoxGeometry(2.7, 0.14, 1.0).translate(0, 0, 0.5), bars = [slab, new THREE.BoxGeometry(2.7, 0.06, 0.06).translate(0, 1.0, 0.97)];
+    for (let x = -1.3; x <= 1.31; x += 0.325) bars.push(new THREE.BoxGeometry(0.035, 1.0, 0.035).translate(x, 0.5, 0.97));
+    b.def('balcony', mergeSurf(bars), std({ color: C(0x2c2f34), roughness: 0.5, metalness: 0.7 }), { fx: true }); }
+  [['VISCERAL', 'NIGHT LEAGUE', '#ff2f6d', '#ffb02e'], ['NOVA COLA', 'ZERO GRAVITY', '#35d6ff', '#1a2aff'], ['KAIJU MOTORS', 'BUILT TO MOVE', '#ff5a1f', '#7a0a30'], ['SKYLINE AIR', 'LEVEL 90 DOCK', '#8a5aff', '#12e0b0']].forEach((ad, k) => {
+    const map = canvasTex(512, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, ad[2]); g.addColorStop(1, ad[3]); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(0,0,0,.35)'; for (let y = 0; y < h; y += 6) x.fillRect(0, y, w, 2);
+      x.beginPath(); x.arc(w * 0.82, h * 0.3, 90, 0, TAU); x.fillStyle = 'rgba(255,255,255,.22)'; x.fill(); x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = 'italic 900 62px sans-serif'; x.fillText(ad[0], 26, h * 0.58); x.font = '700 28px sans-serif'; x.fillText(ad[1], 30, h * 0.78); }, { repeat: false });
+    b.def('screen' + k, plane, basic({ map, color: new THREE.Color(1.5, 1.5, 1.5) }));
+  });
+  { const grid = canvasTex(256, 512, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); const q = localRand(19); for (let j = 0; j < 40; j++) for (let i = 0; i < 12; i++) { if (q() < 0.62) continue; x.fillStyle = ['#ffd9a0', '#bfe8ff', '#ffffff', '#ff9ad0'][q() * 4 | 0]; x.globalAlpha = 0.25 + q() * 0.75; x.fillRect(i * 21 + 3, j * 12.8 + 2, 16, 8); } x.globalAlpha = 1; }, { repeat: false });
+    b.def('glass', box, std({ color: C(0x0c121c), roughness: 0.12, metalness: 0.85, envMapIntensity: 1.3, emissive: 0xffffff, emissiveMap: grid, emissiveIntensity: 0.9 })); }
 
   const tints = ['#ffffff', '#d8d2c6', '#aebbc0', '#d6b8a4', '#b4c4b8', '#e6d4b2'].map(c => new THREE.Color(c));
   const BW = 3.2, FH = 3.4, BASE = 3.8;
@@ -205,6 +217,13 @@ function buildCanyon(scene) {
         put('pane', u + (o[0] + o[1]) / 2, y + (o[2] + o[3]) / 2, out - DEPTH, o[1] - o[0], o[3] - o[2], 1);
       };
       put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
+      // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
+      if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
+      else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
+      if (r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
+      if (r() < 0.16 && floors > 7) { const sw = Math.min(width - 1, R(6, 10)); put('screen' + (r() * 4 | 0), 0, R(11, Math.min(top - 4, 22)), 0.95, sw, sw * 0.5, 1); put('metal', 0, 4, 0.3, 0.2, 0.2, 0.2); }
+      if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
+      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put('glass', R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
       const cloth = C(pick(['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'])), bare = r() < 0.3;
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
       for (let f = 0; f < floors; f++) {
@@ -272,6 +291,8 @@ function buildCanyon(scene) {
   CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
   for (let k = 0; k < 8; k++) CY.neon.s.push(b.mat('sign' + k));
   for (let k = 0; k < 6; k++) CY.neon.s.push(b.mat('board' + k));
+  for (let k = 0; k < 4; k++) CY.neon.s.push(b.mat('screen' + k));
+  CY.neon.a.push(b.mat('edgeA')); CY.neon.b.push(b.mat('edgeB'));
   CY.neon.s.forEach(m => { m.userData.base = m.color.clone(); });
 
   CY.key = new THREE.PointLight(0xffd9a0, 1.5, 11, 1.4); scene.add(CY.key);
@@ -433,12 +454,18 @@ float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mi
   }
 }
 
-function updateCanyon(dt, cam, ps) {
-  CY.time += dt; CY.refl.u.uReflT.value = CY.time;
-  for (const c of CY.chunks) { // fog hides the rest; small hardware only nearby
-    const d2 = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2; c.g.visible = d2 < 330 * 330;
-    if (c.g.visible) for (const m of c.g.children) if (m.userData.fx && m.material.type !== 'ShaderMaterial') m.visible = d2 < 180 * 180;
+const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere(new THREE.Vector3(), 100);
+function cullChunks(view, far, detail) { // only the blocks this camera can see; small hardware only nearby
+  view.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
+  const p = view.position;
+  for (const c of CY.chunks) {
+    const d2 = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; _sph.center.set(c.x, 30, c.z); c.g.visible = d2 < far * far && (d2 < 90 * 90 || _fr.intersectsSphere(_sph));
+    if (c.g.visible) for (const m of c.g.children) if (m.userData.fx && m.material.type !== 'ShaderMaterial') m.visible = d2 < detail * detail;
   }
+}
+function updateCanyon(dt, view, ps) {
+  CY.time += dt; CY.refl.u.uReflT.value = CY.time;
+  const cam = view.position; cullChunks(view, 310, 110);
   W.camX = cam.x; W.camZ = cam.z; drawFlyers(dt, ps);
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;
   const i = Math.floor((((ps - 10) % W.L) + W.L) % W.L / 42);

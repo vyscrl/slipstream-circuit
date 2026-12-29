@@ -204,7 +204,10 @@ function buildCar(S) {
     m.position.copy(p0).add(p1).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), p1.clone().sub(p0).normalize()); car.body.add(m);
   }
   car.interior = buildInterior(car, S); car.body.add(car.interior.group);
-  if (S.model) { if (!S.model.own) cockpitDetail(car, S); attachModel(car, S); } else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
+  { // soft contact shadow: grounds the car even where the neon night gives the sun almost nothing to cast
+    if (!M.contact) M.contact = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: canvasTex(128, 256, (x, w, h) => { x.clearRect(0, 0, w, h); x.filter = 'blur(12px)'; x.fillStyle = 'rgba(0,0,0,.72)'; x.beginPath(); x.roundRect ? x.roundRect(24, 30, w - 48, h - 60, 30) : x.rect(24, 30, w - 48, h - 60); x.fill(); x.fillStyle = 'rgba(0,0,0,.85)'; for (const [px, py] of [[30, 56], [98, 56], [30, 198], [98, 198]]) { x.beginPath(); x.ellipse(px, py, 13, 24, 0, 0, TAU); x.fill(); } }, { repeat: false }) });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.55, S.zMax - S.zMin + 0.9).rotateX(-Math.PI / 2), M.contact); m.position.set(0, 0.015, (S.zMax + S.zMin) / 2); m.renderOrder = 1; car.root.add(m); }
+  if (S.model) { if (!S.model.own) cockpitDetail(car, S); attachModel(car, S); if (S.id !== 'concept') attachCockpit(car, S); } else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
   setPaint(car, 0);
   return car;
 }
@@ -225,6 +228,13 @@ function setCockpitMode(car, fp) {
   car.parts.cab.visible = !fp;
   car.interior.mirrorAssembly.visible = fp;
   car.interior.group.visible = true; car.interior.wheelRim.visible = true;
+  if (car.donor) { // first person is the shared modelled interior; outside views the car's own model
+    car.interior.group.visible = false; car.shell && car.shell.forEach(o => { o.visible = false; });
+    car.donor.visible = fp; // after the shell: the donor group can be listed in it
+    if (car.holder) car.holder.visible = !fp;
+    car.wheels.forEach(w => { w.root.visible = !fp && !!car.holder; });
+    return;
+  }
   if (car.holder && !car.spec.model.own) { // first person uses the built cockpit and hood, outside views the model
     car.holder.visible = !fp; car.wheels.forEach(w => { w.root.visible = !fp; }); car.shell.forEach(o => { o.visible = fp; });
     car.interior.group.visible = fp;
@@ -314,48 +324,6 @@ function buildInterior(car, S) {
   mirrorAssembly.add(bx(0.22, 0.08, 0.025, mat(0x070708, 0.5), I.mirror[0], I.mirror[1], I.mirror[2] + 0.018));
   mirrorAssembly.add(bx(0.02, 0.12, 0.02, mat(0x070708, 0.5), I.mirror[0] + 0.06, I.mirror[1] + 0.07, I.mirror[2] + 0.01));
   return { group: g, wheelPivot, wheelRim, clusterCanvas: cc, clusterTex: ctex, mirror: mir, mirrorMat, mirrorAssembly, screen };
-}
-
-// ---------- instrument cluster drawing ----------
-function drawCluster(car, s) {
-  const x = car.interior.clusterCanvas.getContext('2d'), w = 512, h = 256, style = car.spec.cluster;
-  x.fillStyle = '#05070a'; x.fillRect(0, 0, w, h);
-  const dial = (cx, cy, r, v, max, labelStep, col, red) => {
-    x.lineWidth = 4; x.strokeStyle = '#1b2430'; x.beginPath(); x.arc(cx, cy, r, 0.75 * Math.PI, 2.25 * Math.PI); x.stroke();
-    for (let i = 0; i <= max / labelStep; i++) {
-      const a = 0.75 * Math.PI + 1.5 * Math.PI * (i * labelStep / max), len = i % 2 ? 6 : 12;
-      x.strokeStyle = red && i * labelStep >= red ? '#ff3030' : '#d9e4f0'; x.lineWidth = 2;
-      x.beginPath(); x.moveTo(cx + Math.cos(a) * (r - len), cy + Math.sin(a) * (r - len)); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.stroke();
-      if (!(i % 2) || labelStep >= 40) { x.fillStyle = '#c8d6e6'; x.font = '15px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(Math.round(i * labelStep * (style === 'rpm' ? 1 : 1))), cx + Math.cos(a) * (r - 28), cy + Math.sin(a) * (r - 28)); }
-    }
-    const a = 0.75 * Math.PI + 1.5 * Math.PI * clamp(v / max, 0, 1);
-    x.strokeStyle = col; x.lineWidth = 4; x.beginPath(); x.moveTo(cx - Math.cos(a) * 12, cy - Math.sin(a) * 12); x.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)); x.stroke();
-    x.fillStyle = '#10161e'; x.beginPath(); x.arc(cx, cy, 9, 0, TAU); x.fill();
-  };
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  if (style === 'bugatti') {
-    dial(150, 128, 112, s.rpm / 1000, 8, 1, '#ff7a1a', 7);
-    dial(362, 128, 112, s.kmh, 500, 50, '#ff7a1a');
-    x.fillStyle = '#fff'; x.font = 'bold 44px sans-serif'; x.fillText(String(Math.round(s.kmh)), 256, 112);
-    x.fillStyle = '#7aa0c0'; x.font = '15px sans-serif'; x.fillText('km/h', 256, 142);
-    x.fillStyle = '#ffa84a'; x.font = 'bold 40px sans-serif'; x.fillText(s.gearLabel, 256, 192);
-  } else if (style === 'tft') {
-    const f = clamp(s.rpm / s.redline, 0, 1);
-    x.lineWidth = 16; x.strokeStyle = '#141a24'; x.beginPath(); x.arc(256, 210, 170, Math.PI * 1.08, Math.PI * 1.92); x.stroke();
-    x.strokeStyle = f > 0.88 ? '#ff2a2a' : '#ffb000'; x.beginPath(); x.arc(256, 210, 170, Math.PI * 1.08, Math.PI * (1.08 + 0.84 * f)); x.stroke();
-    x.fillStyle = '#fff'; x.font = 'bold 84px sans-serif'; x.fillText(String(Math.round(s.kmh)), 256, 118);
-    x.fillStyle = '#ffb000'; x.font = '18px sans-serif'; x.fillText('KM/H', 256, 166);
-    x.fillStyle = '#fff'; x.font = 'bold 60px sans-serif'; x.fillText(s.gearLabel, 90, 150); x.fillText(String(Math.round(s.rpm / 100) / 10), 430, 150);
-    x.font = '16px sans-serif'; x.fillStyle = '#7f9'; x.fillText('x1000 rpm', 430, 190);
-  } else {
-    dial(130, 128, 108, s.rpm / 1000, 8, 1, '#ff4a4a', 7);
-    dial(382, 128, 108, s.kmh, 320, 40, '#ff4a4a');
-    x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.fillText(s.gearLabel, 256, 100);
-    x.fillStyle = '#4af'; x.fillRect(236, 140, 40, 3); x.fillRect(244, 148, 24, 3);
-    x.fillStyle = '#9ab'; x.font = '16px sans-serif'; x.fillText(Math.round(s.kmh) + ' km/h', 256, 190);
-  }
-  if (s.hb) { x.fillStyle = '#f33'; x.font = 'bold 16px sans-serif'; x.fillText('(P)', 256, 230); }
-  car.interior.clusterTex.needsUpdate = true;
 }
 
 // ---------- three specs ----------

@@ -15,6 +15,7 @@ It also runs offline: open `dist/index.html`.
 | V / C | change view / look back |
 | T / L / M | time of day / lights / radio |
 | Tab / R | swap car / respawn |
+| U | mph or km/h |
 
 ## Credits
 Every downloaded car model, its author and licence: [CREDITS.md](CREDITS.md).

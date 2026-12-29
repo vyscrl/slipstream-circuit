@@ -10,7 +10,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3600); scene.add(camera);
 W.scene = scene; W.renderer = renderer;
 const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
-let prMax = Math.min(window.devicePixelRatio || 1, 1.35), pr = prMax;
+let prMax = Math.min(window.devicePixelRatio || 1, 1.25), pr = prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * pr, innerHeight * pr); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -23,7 +23,18 @@ const traffic = new Traffic(scene, +QS.get('traffic') || 60);
 post = QS.get('post') === '0' ? null : new Post(renderer); if (post && !post.ok) post = null; if (post) renderer.toneMapping = THREE.NoToneMapping; if (post) post.size(innerWidth * pr, innerHeight * pr);
 const precip = W.map.precip ? new Precip(scene, W.map.precip) : null;
 const skids = new Skids(scene), fx = new Particles(scene), snd = new Sound();
-const mirrorRT = new THREE.WebGLRenderTarget(320, 96); const mirrorCam = new THREE.PerspectiveCamera(38, 320 / 96, 0.3, 700);
+// live street reflections on the car's paint: one face of a small cube map per frame
+const cubeRT = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const cubeCam = new THREE.CubeCamera(0.6, 130, cubeRT);
+let cubeFace = 0, cubeReady = 0;
+function renderPaintReflection() {
+  cubeCam.position.set(veh.x, 1.0, veh.z); cubeCam.updateMatrixWorld();
+  const view = cubeCam.children[cubeFace]; cullChunks(view, 120, 60);
+  cur.root.visible = false; const old = renderer.getRenderTarget(); renderer.setRenderTarget(cubeRT, cubeFace); renderer.render(scene, view); renderer.setRenderTarget(old); cur.root.visible = true;
+  cubeFace = (cubeFace + 1) % 6; if (++cubeReady < 6) return;
+  for (const m of cur.modelPaint || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = 2.6; m.needsUpdate = true; }
+}
+const mirrorRT = new THREE.WebGLRenderTarget(320, 96); const mirrorCam = new THREE.PerspectiveCamera(38, 320 / 96, 0.3, 180);
 const carsBuilt = []; let carIdx = QS.has('car') ? +QS.get('car') : CAR_SPECS.findIndex(s => s.id === 'enzo'), cur = null, veh = null;
 const headL = new THREE.SpotLight(0xfff0d8, 0, 90, 0.5, 0.65, 1); headL.position.set(0, 0.7, 2); const headT = new THREE.Object3D(); headT.position.set(0, 0.4, 30); headL.target = headT;
 const cabinL = new THREE.PointLight(0xffd9b0, 0, 4.2, 1.6); scene.add(cabinL);
@@ -35,7 +46,7 @@ function selectCar(i, paint) {
   carIdx = (i + CAR_SPECS.length) % CAR_SPECS.length; cur = getCar(carIdx); scene.add(cur.root);
   if (paint != null) setPaint(cur, paint);
   cur.body.add(headL, headR, headT); cur.mirrorTarget = null;
-  cur.interior.mirrorMat.map = mirrorRT.texture; cur.interior.mirrorMat.color.set(0xffffff); cur.interior.mirrorMat.needsUpdate = true;
+  cur.interior.mirrorMat.map = mirrorRT.texture; if (cur.interior.mirror) cur.interior.mirror.material = cur.interior.mirrorMat; cur.interior.mirrorMat.color.set(0xffffff); cur.interior.mirrorMat.needsUpdate = true;
   mirrorRT.texture.wrapS = THREE.RepeatWrapping; mirrorRT.texture.repeat.x = -1; mirrorRT.texture.offset.x = 1;
   if (!veh) veh = new Vehicle(cur.spec); else { const o = { x: veh.x, z: veh.z, yaw: veh.yaw }; veh.setSpec(cur.spec); veh.reset(o.x, o.z, o.yaw); }
   setCockpitMode(cur, camMode === 0 && state === 'drive');
@@ -45,7 +56,7 @@ function selectCar(i, paint) {
 // ---------- state ----------
 let state = 'menu', camMode = QS.has('view') ? +QS.get('view') : W.map.canyon ? 2 : 0, paused = false;
 const keys = {}, look = { yaw: 0, pitch: 0, drag: null }, rq = { i: 0 };
-let showroomA = 0.8, roadHint = -1, lastS = 0, wanted = 0, units = 0, lightsOn = true, fpsOn = QS.has('fps'), dsm = 0, toastT = 0;
+let showroomA = 0.8, roadHint = -1, lastS = 0, wanted = 0, units = 1, lightsOn = true, fpsOn = QS.has('fps'), dsm = 0, toastT = 0;
 const camState = { yaw: 0, shake: 0 };
 let hornHeld = false, gpad = null, shotAuto = QS.has('auto');
 const surfDefs = [
@@ -348,6 +359,7 @@ let mirrorTick = 0;
 function renderMirror() {
   const c = cur, m = c.interior.mirror; m.getWorldPosition(mirrorCam.position);
   mirrorCam.position.y += 0.03; mirrorCam.rotation.set(0, veh.yaw, 0, 'YXZ'); mirrorCam.rotation.x = 0.02; mirrorCam.updateMatrixWorld();
+  mirrorCam.updateMatrixWorld(); cullChunks(mirrorCam, 180, 60);
   c.root.visible = false; const old = renderer.getRenderTarget(); renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(old); c.root.visible = true;
 }
 function updateSun() {
@@ -418,7 +430,7 @@ function frame(now) {
     const ms = adaptSum / adaptT * 1000;
     adaptT = 0;
     adaptSum = 0;
-    if (ms > 20 && pr > 0.6) {
+    if (ms > 17.8 && pr > 0.6) {
       pr = Math.max(0.6, pr - 0.15);
       resize();
     } else if (ms < 11.5 && pr < prMax) {
@@ -434,17 +446,19 @@ function frame(now) {
   if (precip) { precip.mat.opacity = CY.rain; precip.mesh.visible = CY.rain > 0.01; }
   updateCar(dt); updateCamera(dt);
   if (state === 'drive') { updateFx(dt); snd.update(veh, cur.spec, camMode); drawHud(dt); if ((clusterT += dt) > 0.04) { clusterT = 0; drawMiniFixed(); } }
-  cur.interior.group.visible = !cur.holder || !!cur.spec.model.own || (camMode === 0 && state === 'drive');
+  cur.interior.group.visible = !cur.donor && (!cur.holder || !!cur.spec.model.own || (camMode === 0 && state === 'drive'));
   if (camMode === 0 && state === 'drive') {
     gearLabel = veh.reverse ? 'R' : String(veh.gear);
-    if (frames % 2 === 0) drawCluster(cur, { kmh: veh.speed * 3.6, rpm: veh.rpm, redline: veh.p.redline, gearLabel, hb: veh.hb > 0.5 });
-    if (frames % 2 === 1) renderMirror();
+    if (frames % 2 === 0) drawCluster(cur, { kmh: veh.speed * 3.6, rpm: veh.rpm, redline: veh.p.redline, gearLabel, hb: veh.hb > 0.5, nitro: veh.nitro, boost: veh.boosting, lights: lightsOn });
+    if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
+    if (frames % 3 === 1) renderMirror();
   }
   updateSun(); frames++;
+  if (camMode >= 2 || state === 'menu') renderPaintReflection();
   renderer.shadowMap.needsUpdate = true;
   traffic.render(W.night);
   if (W.map.canyon) {
-    roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera.position, rq.s);
+    roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
     traffic.cars.length && CY.moving.types.forEach(set => hide.push(set[5]));
     CY.refl.render(renderer, scene, camera, hide);

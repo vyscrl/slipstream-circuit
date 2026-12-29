@@ -338,18 +338,6 @@ function cockpitDetail(car, S) {
   grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping; grainTex.repeat.set(5, 3); grainTex.encoding = THREE.LinearEncoding;
   for (const m of [leather, soft]) { m.bumpMap = grainTex; m.bumpScale = 0.0025; m.roughnessMap = null; }
   put(new THREE.CylinderGeometry(0.115, 0.115, 0.4, 28, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1), new THREE.MeshStandardMaterial({ color: C(0x141418), roughness: 0.55, bumpMap: grainTex, bumpScale: 0.002, side: THREE.DoubleSide }), I.wheel[0], I.wheel[1] + 0.12, I.wheel[2] + 0.17);
-  // driver: gloved hands at nine and three, jacket sleeves down to the lap
-  const glove = new THREE.MeshStandardMaterial({ color: C(0x14141a), roughness: 0.42, bumpMap: grainTex, bumpScale: 0.0015 }), cloth = new THREE.MeshStandardMaterial({ color: C(0x26344a), roughness: 0.9, bumpMap: grainTex, bumpScale: 0.004 });
-  const limb = (pts, r, mat, parent) => { const m = new THREE.Mesh(tube(pts, r, 14), mat); parent.add(m); for (const p of [pts[0], pts[pts.length - 1]]) put(new THREE.SphereGeometry(r, 12, 10), mat, p[0], p[1], p[2], 0, 0, 0, parent); };
-  for (const sg of [-1, 1]) {
-    const hand = car.interior.wheelRim, hx = sg * 0.168;
-    put(new THREE.SphereGeometry(0.034, 16, 12).scale(0.85, 1.25, 0.8), glove, hx + sg * 0.012, 0.025, -0.022, 0, 0, sg * 0.25, hand);
-    for (let f = 0; f < 4; f++) { const y = 0.052 - f * 0.019; limb([[hx + sg * 0.022, y, -0.026], [hx + sg * 0.006, y, 0.028], [hx - sg * 0.022, y - 0.004, 0.022]], 0.0092, glove, hand); }
-    limb([[hx + sg * 0.004, 0.045, -0.036], [hx - sg * 0.024, 0.062, -0.026], [hx - sg * 0.036, 0.07, -0.002]], 0.0105, glove, hand);
-    limb([[hx + sg * 0.014, 0, -0.035], [hx + sg * 0.028, -0.035, -0.075]], 0.028, glove, hand);
-    const wx = I.wheel[0] + hx + sg * 0.03, wy = I.wheel[1] - 0.012, wz = I.wheel[2] - 0.045;
-    limb([[wx, wy, wz], [wx + sg * 0.07, wy - 0.13, wz - 0.14], [wx + sg * 0.09, wy - 0.24, wz - 0.3]], 0.044, cloth, g);
-  }
   // first person only: header, visors and A pillars framing the windscreen
   const top = car.interior.mirrorAssembly, ry = S.eye[1] + 0.34, hz = S.eye[2] + 0.5, pw = cb.wc(fz) * 0.99;
   put(rbox(wcm * 2.1, 0.09, 0.1), soft, 0, ry, hz, 0, 0, 0, top);

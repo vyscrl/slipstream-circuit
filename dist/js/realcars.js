@@ -54,6 +54,17 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
   for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model) CAR_SPECS.splice(i, 1);
 })();
 
+// face +z, match the real wheelbase, tyres on the ground
+function alignCar(holder, wheels, wb) {
+  const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+  holder.updateMatrixWorld(true);
+  let f = centre(wheels[0]), r = centre(wheels[2]);
+  holder.rotation.y = -Math.atan2(f.x - r.x, f.z - r.z); holder.updateMatrixWorld(true);
+  f = centre(wheels[0]); r = centre(wheels[2]); holder.scale.setScalar(wb / Math.abs(f.z - r.z)); holder.updateMatrixWorld(true);
+  f = centre(wheels[0]); r = centre(wheels[2]); const f2 = centre(wheels[1]);
+  holder.position.set(-(f.x + f2.x) / 2, -new THREE.Box3().setFromObject(wheels[0]).min.y, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
+}
+
 function attachModel(car, S) {
   const M_ = S.model;
   loadModel(M_.id, M_.draco).then(scene => {
@@ -62,15 +73,10 @@ function attachModel(car, S) {
     const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
     holder.updateMatrixWorld(true);
     let wheels = M_.wheels.map(find);
-    // face +z, match the real wheelbase, tyres on the ground
-    let f = centre(wheels[0]), r = centre(wheels[2]);
-    holder.rotation.y = -Math.atan2(f.x - r.x, f.z - r.z); holder.updateMatrixWorld(true);
-    f = centre(wheels[0]); r = centre(wheels[2]); holder.scale.setScalar(M_.wb / Math.abs(f.z - r.z)); holder.updateMatrixWorld(true);
-    f = centre(wheels[0]); r = centre(wheels[2]); const f2 = centre(wheels[1]);
-    holder.position.set(-(f.x + f2.x) / 2, -new THREE.Box3().setFromObject(wheels[0]).min.y, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
+    alignCar(holder, wheels, M_.wb);
 
     car.wheels.forEach(w => { w.root.visible = false; });
-    const mats = new Map(); car.modelPaint = [];
+    const mats = new Map(); car.modelPaint = car.modelPaint || [];
     src.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
@@ -82,7 +88,8 @@ function attachModel(car, S) {
         else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(0x0b141a), metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
         else if (/^tail_|brakelight|taillight|lights_red/i.test(name) && !m.map) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 1.1; }
         else if (/^head_|headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 0.25; }
-        else if (/chrome|metal|rim/i.test(name)) { m.metalness = 1; m.roughness = Math.min(m.roughness, 0.3); m.envMapIntensity = 1.5; }
+        else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }
+        else if (/chrome|metal|rim|alloy|jante|alum/i.test(name)) { m.metalness = 1; m.roughness = Math.min(m.roughness, 0.24); m.envMapIntensity = 1.9; }
         ENV_MATS.push(m); mats.set(o.material, m);
         if (W.envRT) m.envMap = W.envRT.texture;
       }

@@ -471,7 +471,7 @@ function buildWorld(scene, renderer, quality) {
   // lights
   W.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6); scene.add(W.hemi);
   W.sun = new THREE.DirectionalLight(0xffffff, 2); W.sun.castShadow = true;
-  const sz = quality.shadow; W.sun.shadow.mapSize.set(sz, sz); const sc = W.sun.shadow.camera; sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 1; sc.far = 260; W.sun.shadow.bias = -0.0004; W.sun.shadow.normalBias = 0.05;
+  const sz = quality.shadow; W.sun.shadow.mapSize.set(sz, sz); const sc = W.sun.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 260; W.sun.shadow.bias = -0.0004; W.sun.shadow.normalBias = 0.05;
   scene.add(W.sun); scene.add(W.sun.target);
   scene.fog = new THREE.FogExp2(0xffffff, 0.001);
   // distant hills ring
