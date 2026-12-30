@@ -6,13 +6,36 @@ function softbox(scene, color, w, h, x, y, z) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.DoubleSide }));
   m.position.set(x, y, z); m.lookAt(0, 0.6, 0); scene.add(m); return m;
 }
+// the hall takes on each maker's colours: [main, partner]
+const HALL = [[/BMW/, 0x2f7dff, 0xff2f4a], [/Mercedes/, 0x2ff0e0, 0xd8e8ff], [/Porsche/, 0xffb02e, 0xff4a2a], [/Ferrari/, 0xff2030, 0xffd21e], [/Lamborghini/, 0xffd21e, 0x39ff88], [/McLaren/, 0xff7a10, 0x2fd8ff], [/Toyota|Nissan|Mazda/, 0xff2a3a, 0xf4f4ff], [/Corvette|Ford|Dodge|Chevrolet/, 0x3a6bff, 0xff3a2a], [/./, 0xff2f8a, 0x35d8ff]];
+function hexGrid(scene, y, radius, cell, mat) { // a honeycomb of light tubes, the look of a detailing bay
+  const geo = new THREE.TorusGeometry(cell, 0.028, 4, 6).rotateX(Math.PI / 2), spots = [];
+  const dx = cell * 1.5, dz = cell * Math.sqrt(3);
+  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { const x = i * dx, z = j * dz + (i & 1 ? dz / 2 : 0); if (Math.hypot(x, z) < radius) spots.push([x, z]); }
+  const m = new THREE.InstancedMesh(geo, mat, spots.length), o = new THREE.Object3D();
+  spots.forEach(([x, z], i) => { o.position.set(x, y, z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+  m.frustumCulled = false; scene.add(m); return m;
+}
+function hallName(maker, model) {
+  const c = SHOW.name.image, x = c.getContext('2d'), w = c.width, h = c.height;
+  x.clearRect(0, 0, w, h); x.textBaseline = 'middle'; x.textAlign = 'center';
+  for (let k = 0; k < 4; k++) {
+    const cx = (k + 0.5) * w / 4; let size = 150;
+    do x.font = `italic 900 ${size -= 4}px "Avenir Next", sans-serif`; while (x.measureText(model.toUpperCase()).width > w / 4 - 70);
+    x.shadowColor = '#fff'; x.shadowBlur = 24; x.lineWidth = 3; x.strokeStyle = '#fff'; x.strokeText(model.toUpperCase(), cx, h * 0.6);
+    x.shadowBlur = 0; x.fillStyle = 'rgba(255,255,255,.16)'; x.fillText(model.toUpperCase(), cx, h * 0.6);
+    x.font = '700 38px "Avenir Next", sans-serif'; x.fillStyle = '#fff'; x.fillText(maker.toUpperCase().split('').join('  '), cx, h * 0.13);
+  }
+  SHOW.name.needsUpdate = true;
+}
 function initShowroom(renderer) {
   const scene = SHOW.scene = new THREE.Scene(); scene.background = new THREE.Color(0x05040b);
   SHOW.cam = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.2, 120); SHOW.renderer = renderer;
   { // studio reflections for paint and glass
     const env = new THREE.Scene(); env.background = new THREE.Color(0x0b0a16);
-    softbox(env, [5, 5, 5.4], 9, 1.3, 0, 6, 0); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, 6); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, -6);
+    softbox(env, [2.6, 2.6, 2.8], 9, 1.3, 0, 8, 0); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, 6); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, -6);
     softbox(env, [4.5, 0.5, 1.6], 1.2, 7, -7, 2.5, 2); softbox(env, [0.3, 2.6, 4], 1.2, 7, 7, 2.5, -2); softbox(env, [0.5, 0.45, 0.6], 30, 3, 0, -0.5, -12);
+    hexGrid(env, 7, 9, 1.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.7, 3) }));
     const pm = new THREE.PMREMGenerator(renderer); SHOW.env = pm.fromScene(env, 0.015).texture; pm.dispose();
   }
   const back = canvasTex(64, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#030208'); g.addColorStop(0.55, '#120a26'); g.addColorStop(0.82, '#3a1246'); g.addColorStop(1, '#0a0610'); x.fillStyle = g; x.fillRect(0, 0, w, h); }, { repeat: false });
@@ -23,14 +46,38 @@ function initShowroom(renderer) {
   const floor = SHOW.floor = new THREE.Mesh(new THREE.CircleGeometry(26, 72).rotateX(-Math.PI / 2), floorMat); floor.receiveShadow = true; scene.add(floor);
   const neon = (r, t, col) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) })); m.position.y = 0.012; scene.add(m); return m; };
   SHOW.rings = [neon(3.3, 0.022, [3.2, 0.35, 1.1]), neon(3.55, 0.009, [3.2, 1.6, 0.4]), neon(7.5, 0.035, [0.2, 1.5, 2.6]), neon(12.5, 0.05, [2.2, 0.25, 1.4])];
+  SHOW.blades = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
   for (let i = 0; i < 26; i++) { // standing light blades round the hall
-    const a = TAU * i / 26, h = 3 + (i * 7 % 5) * 1.1, col = i % 2 ? [3, 0.35, 1.2] : [0.25, 1.8, 3];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, h, 0.09), new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) })); m.position.set(Math.cos(a) * 17, h / 2, Math.sin(a) * 17); scene.add(m);
+    const a = TAU * i / 26, h = 1.4 + (i * 7 % 5) * 0.45;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, h, 0.09), SHOW.blades[i % 2]); m.position.set(Math.cos(a) * 17, h / 2, Math.sin(a) * 17); scene.add(m);
   }
-  for (const z of [-2.6, 0, 2.6]) softbox(scene, [2.4, 2.4, 2.6], 5.5, 0.22, 0, 6.6, z).rotation.set(Math.PI / 2, 0, 0);
-  scene.add(new THREE.HemisphereLight(0xb8c4ff, 0x140c1c, 0.45));
+  SHOW.hex = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 2.2, 2.5) }); hexGrid(scene, 4.7, 18, 1.15, SHOW.hex);
+  { // the car's name runs round the back wall
+    const c = document.createElement('canvas'); c.width = 4096; c.height = 256; SHOW.name = new THREE.CanvasTexture(c); SHOW.name.encoding = THREE.sRGBEncoding; SHOW.name.anisotropy = 8;
+    const sign = SHOW.sign = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 4, 96, 1, true), new THREE.MeshBasicMaterial({ map: SHOW.name, transparent: true, depthWrite: false, side: THREE.BackSide })); sign.position.y = 2.2;
+    SHOW.name.wrapS = THREE.RepeatWrapping; SHOW.name.repeat.x = -2; scene.add(sign); // seen from inside, so run the texture backwards
+  }
+  // turntable ticks that chase round the car
+  SHOW.ticks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.012, 0.035), new THREE.MeshBasicMaterial(), 96); SHOW.ticks.frustumCulled = false;
+  { const o = new THREE.Object3D(); for (let i = 0; i < 96; i++) { const a = TAU * i / 96; o.position.set(Math.cos(a) * 3.9, 0.01, Math.sin(a) * 3.9); o.rotation.y = -a; o.updateMatrix(); SHOW.ticks.setMatrixAt(i, o.matrix); SHOW.ticks.setColorAt(i, new THREE.Color(1, 1, 1)); } }
+  scene.add(SHOW.ticks);
+  // shafts of light through the haze
+  const cone = new THREE.CylinderGeometry(0.14, 1.4, 4.7, 28, 1, true).translate(0, -2.35, 0);
+  SHOW.beams = [0, 1, 2, 3, 4, 5].map(i => {
+    const a = TAU * i / 6 + 0.3, mat = new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Color(1, 1, 1) }, uInt: { value: 0.2 } } });
+    const m = new THREE.Mesh(cone, mat); m.position.set(Math.cos(a) * 6.2, 4.7, Math.sin(a) * 6.2); m.rotation.set(Math.sin(a) * 0.32, 0, -Math.cos(a) * 0.32); m.renderOrder = 7; scene.add(m); return m;
+  });
+  // dust turning slowly in the beams
+  const n = 420, pos = new Float32Array(n * 3), q = localRand(321);
+  for (let i = 0; i < n; i++) { const a = q() * TAU, d = 1 + Math.sqrt(q()) * 9; pos.set([Math.cos(a) * d, q() * 5.5, Math.sin(a) * d], i * 3); }
+  const dust = new THREE.BufferGeometry(); dust.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  SHOW.dust = new THREE.Points(dust, new THREE.PointsMaterial({ size: 0.028, map: W.tex.glowTex, color: 0xbfd0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); scene.add(SHOW.dust);
+  // a strip of light that rakes across each new car
+  SHOW.sweep = new THREE.PointLight(0xffffff, 0, 9, 1.4); scene.add(SHOW.sweep);
+  SHOW.colA = new THREE.Color(0xff2f8a); SHOW.colB = new THREE.Color(0x35d8ff); SHOW.goalA = SHOW.colA.clone(); SHOW.goalB = SHOW.colB.clone(); SHOW.clock = 0;
+  scene.add(new THREE.HemisphereLight(0xb8c4ff, 0x140c1c, 0.3));
   const key = new THREE.SpotLight(0xfff2e6, 2.1, 30, 0.62, 0.8, 1); key.position.set(3.5, 8, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.radius = 4; scene.add(key);
-  for (const [col, x, z] of [[0xff3d8b, -7, -3], [0x3fd8ff, 7, -4]]) { const l = new THREE.DirectionalLight(col, 0.55); l.position.set(x, 4.5, z); scene.add(l); }
+  SHOW.rim = [[0xff3d8b, -7, -3], [0x3fd8ff, 7, -4]].map(([col, x, z]) => { const l = new THREE.DirectionalLight(col, 0.75); l.position.set(x, 3.2, z); scene.add(l); return l; });
 }
 
 // cars carry street reflections when driving and studio reflections here
@@ -39,7 +86,7 @@ function dress(car, env) {
   car.root.traverse(o => {
     for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial && m.envMap !== env) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; }
   });
-  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 1.2;
+  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 0.95;
 }
 const carReady = car => !car.spec.model || car.ready;
 
@@ -57,7 +104,9 @@ function updateShowroom(dt) {
   if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want) && SHOW.t >= 0.6) {
     if (SHOW.out) SHOW.scene.remove(SHOW.out.root);
     SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.45; SHOW.pulse = 1;
-    const c = SHOW.car; c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env); SHOW.renderer.compile(SHOW.scene, cam);
+    const c = SHOW.car, s = c.spec; hallName(makerOf(s), modelOf(s));
+    const hall = HALL.find(h => h[0].test(s.name)); SHOW.goalA.setHex(hall[1]).convertSRGBToLinear(); SHOW.goalB.setHex(hall[2]).convertSRGBToLinear();
+    c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env); SHOW.renderer.compile(SHOW.scene, cam);
   }
   $('spin').classList.toggle('hide', !SHOW.want || carReady(SHOW.want));
   SHOW.t = Math.min(1, SHOW.t + Math.min(dt, 0.033) / 0.75);
@@ -72,11 +121,21 @@ function updateShowroom(dt) {
   if (SHOW.car) slide(SHOW.car, SHOW.dir * 12 * (1 - e), -12 * (1 - e));
   if (SHOW.out) { slide(SHOW.out, -SHOW.dir * 12 * e, 12 * e); if (SHOW.t >= 1) { SHOW.scene.remove(SHOW.out.root); SHOW.out = null; } }
   SHOW.pulse = Math.max(0, SHOW.pulse - dt * 1.6);
-  SHOW.rings[0].material.color.setRGB(3.2, 0.35, 1.1).multiplyScalar(1 + SHOW.pulse * 1.8); SHOW.rings[0].scale.setScalar(1 + SHOW.pulse * 0.05);
+  const t = SHOW.clock += dt, k = Math.min(1, dt * 3.5), A = SHOW.colA.lerp(SHOW.goalA, k), B = SHOW.colB.lerp(SHOW.goalB, k);
+  SHOW.rings[0].material.color.copy(A).multiplyScalar(3.4 + SHOW.pulse * 6); SHOW.rings[0].scale.setScalar(1 + SHOW.pulse * 0.06);
+  SHOW.rings[1].material.color.copy(B).multiplyScalar(2.2); SHOW.rings[2].material.color.copy(B).multiplyScalar(2.4); SHOW.rings[3].material.color.copy(A).multiplyScalar(2.2);
+  SHOW.blades[0].color.copy(A).multiplyScalar(2.6); SHOW.blades[1].color.copy(B).multiplyScalar(2.6);
+  SHOW.rim[0].color.copy(A); SHOW.rim[1].color.copy(B); SHOW.sign.material.color.copy(A).lerp(_white, 0.25).multiplyScalar(1.1 + SHOW.pulse * 1.4); SHOW.sign.rotation.y = t * 0.035;
+  SHOW.beams.forEach((b, i) => { b.material.uniforms.uCol.value.copy(i % 2 ? B : A).lerp(_white, 0.35); b.material.uniforms.uInt.value = 0.2 + Math.sin(t * 0.8 + i * 2.1) * 0.05 + SHOW.pulse * 0.14; });
+  const tick = SHOW.ticks.instanceColor;
+  for (let i = 0; i < 96; i++) { const run = Math.pow(0.5 + 0.5 * Math.cos(TAU * (i / 96 * 3 - t * 0.45)), 6); _ca.copy(A).multiplyScalar(0.25 + run * 3.5 + SHOW.pulse * 2); tick.setXYZ(i, _ca.r, _ca.g, _ca.b); }
+  tick.needsUpdate = true; SHOW.dust.rotation.y = t * 0.02; SHOW.dust.position.y = Math.sin(t * 0.23) * 0.12;
+  SHOW.sweep.intensity = Math.sin(Math.PI * Math.min(1, SHOW.t)) * 1.7; SHOW.sweep.position.set(rx * SHOW.dir * (5 - 10 * SHOW.t), 2.2, rz * SHOW.dir * (5 - 10 * SHOW.t)).add(_tn.set(Math.sin(SHOW.yaw) * 2.6, 0, Math.cos(SHOW.yaw) * 2.6));
   // framing: keep the car clear of the info panel and the card strip
   const w = innerWidth, h = innerHeight, narrow = w < 860, r = Math.max(9, 8 * h / w); // step back on tall screens so the whole car fits
   cam.aspect = w / h; cam.setViewOffset(w, h, narrow ? 0 : -w * 0.055, h * (narrow ? 0.02 : 0.055), w, h);
-  cam.position.set(Math.sin(SHOW.yaw) * r, 1.95 + (1 - e) * 0.15, Math.cos(SHOW.yaw) * r); cam.lookAt(0, 0.62, 0);
+  const d = r + (1 - e) * 1.9; // push in as the new car lands
+  cam.position.set(Math.sin(SHOW.yaw) * d, 1.3 + (1 - e) * 0.5 + Math.sin(SHOW.clock * 0.27) * 0.12, Math.cos(SHOW.yaw) * d); cam.lookAt(0, 0.8, 0);
   for (const k in SHOW.goal) { // figures roll to their new values
     const g = SHOW.goal[k], v = SHOW.stats[k] = SHOW.stats[k] == null ? g.v : SHOW.stats[k] + (g.v - SHOW.stats[k]) * Math.min(1, dt * 9);
     const text = g.f(Math.abs(g.v - v) < 0.05 ? g.v : v), el = $(k + 'V'); if (el.textContent !== text) el.textContent = text;
@@ -87,7 +146,7 @@ function renderShowroom(post) {
   R.shadowMap.needsUpdate = true;
   const size = Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr);
   if (size !== SHOW.size) { SHOW.size = size; SHOW.mirror.size(innerWidth * pr, innerHeight * pr); }
-  SHOW.mirror.render(R, SHOW.scene, SHOW.cam, [SHOW.floor, ...SHOW.rings]);
-  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 1.2, bloom: 0.28, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
+  SHOW.mirror.render(R, SHOW.scene, SHOW.cam, [SHOW.floor, SHOW.ticks, SHOW.dust, ...SHOW.rings]);
+  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 1.45, bloom: 0.26, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
   else R.render(SHOW.scene, SHOW.cam);
 }

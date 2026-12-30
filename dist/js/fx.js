@@ -154,8 +154,27 @@ class Post {
           gl_FragColor=vec4(thr>0.0?pre(a):a,1.0); }` });
       this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 dir;
         void main(){ vec3 c=texture2D(t,vUv).rgb*0.2270270; c+=(texture2D(t,vUv+dir*1.3846).rgb+texture2D(t,vUv-dir*1.3846).rgb)*0.3162162; c+=(texture2D(t,vUv+dir*3.2308).rgb+texture2D(t,vUv-dir*3.2308).rgb)*0.0702703; gl_FragColor=vec4(c,1.0); }` });
-      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 } },
-        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade; uniform vec3 tint,lift;
+      // contact shading for the cabin: occlusion from the interior's own depth, at half size
+      this.mDepth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+      this.mAO = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { d: { value: null }, near: { value: 0.06 }, far: { value: 4 }, proj: { value: new THREE.Vector2(1, 1) }, px: { value: new THREE.Vector2() } }, fragmentShader: `varying vec2 vUv; uniform sampler2D d; uniform float near, far; uniform vec2 proj, px;
+        float lin(vec2 u){ float z=texture2D(d,u).x; return near*far/(far-z*(far-near)); }
+        vec3 at(vec2 u){ float z=lin(u); return vec3((u*2.0-1.0)*z/proj, -z); }
+        void main(){
+          float raw=texture2D(d,vUv).x; if(raw>=0.9999){ gl_FragColor=vec4(1.0); return; }
+          vec3 p=at(vUv);
+          vec3 ax=at(vUv+vec2(px.x,0.0))-p, bx=p-at(vUv-vec2(px.x,0.0)), ay=at(vUv+vec2(0.0,px.y))-p, by=p-at(vUv-vec2(0.0,px.y));
+          vec3 n=normalize(cross(abs(ax.z)<abs(bx.z)?ax:bx, abs(ay.z)<abs(by.z)?ay:by));
+          float spin=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))*6.2832, occ=0.0;
+          for(float i=0.0;i<16.0;i++){
+            float k=(i+0.5)/16.0, a=spin+i*2.39996, rad=0.075*sqrt(k);
+            vec2 u=vUv+vec2(cos(a),sin(a))*rad*proj*0.5/(-p.z);
+            vec3 v=at(u)-p; float l=length(v);
+            occ+=max(dot(v/max(l,1e-4),n)-0.08,0.0)*(1.0-smoothstep(0.05,0.16,l));
+          }
+          gl_FragColor=vec4(vec3(clamp(1.0-occ/16.0*2.6,0.0,1.0)),1.0);
+        }` });
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, ao: { value: null }, aoAmt: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade; uniform vec3 tint,lift; uniform sampler2D ao; uniform float aoAmt;
         vec3 rrt(vec3 v){ vec3 a=v*(v+0.0245786)-0.000090537; vec3 b=v*(0.983729*v+0.4329510)+0.238081; return a/b; }
         vec3 aces(vec3 c){ const mat3 mIn=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777); const mat3 mOut=mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602); c*=exposure/0.6; return clamp(mOut*rrt(mIn*c),0.0,1.0); }
         float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
@@ -165,6 +184,7 @@ class Post {
           vec2 off=d*blur*0.045; vec2 cav=d*ca*(0.4+r2*3.0);
           for(float i=0.0;i<8.0;i++){ float k=i/N-0.5; vec2 u=vUv-off*k; c.r+=texture2D(t,u+cav).r; c.g+=texture2D(t,u).g; c.b+=texture2D(t,u-cav).b; }
           c/=N;
+          if(aoAmt>0.0) c*=mix(1.0, texture2D(ao,vUv).r, aoAmt);
           if(wet>0.0 && vUv.y<horizon){
             float dy=horizon-vUv.y; vec3 rf=vec3(0.0); float rw=0.0;
             for(float i=0.0;i<10.0;i++){ float k=1.0+i*0.2; float ry=horizon+dy*k; float wob=sin(vUv.x*90.0+i*2.0+time*6.0)*0.0012*(1.0+dy*6.0); if(ry>0.995) continue; rf+=texture2D(t,vec2(vUv.x+wob,ry)).rgb; rw+=1.0; }
@@ -206,10 +226,26 @@ class Post {
     const o2 = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
     for (let i = 0; i < 4; i++) { const bw = Math.max(2, w >> (i + 1)), bh = Math.max(2, h >> (i + 1)); this.bA.push(new THREE.WebGLRenderTarget(bw, bh, o2)); this.bB.push(new THREE.WebGLRenderTarget(bw, bh, o2)); }
   }
+  occlusion(scene, camera, layer) {
+    const r = this.r, w = Math.max(2, Math.min(960, this.w >> 1)), h = Math.max(2, Math.round(w * this.h / this.w));
+    if (!this.dRT || this.dRT.width !== w || this.dRT.height !== h) {
+      for (const k of ['dRT', 'aoA', 'aoB']) if (this[k]) this[k].dispose();
+      const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
+      this.dRT = new THREE.WebGLRenderTarget(w, h, o); this.dRT.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      this.aoA = new THREE.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: false }, o)); this.aoB = this.aoA.clone();
+      this.dCam = new THREE.PerspectiveCamera();
+    }
+    const c = this.dCam; camera.updateMatrixWorld(); c.position.copy(camera.position); c.quaternion.copy(camera.quaternion); c.fov = camera.fov; c.aspect = camera.aspect; c.near = 0.06; c.far = 4; c.updateProjectionMatrix(); c.layers.set(layer);
+    const old = scene.overrideMaterial; scene.overrideMaterial = this.mDepth; r.setRenderTarget(this.dRT); r.clear(); r.render(scene, c); scene.overrideMaterial = old;
+    const u = this.mAO.uniforms; u.d.value = this.dRT.depthTexture; u.proj.value.set(c.projectionMatrix.elements[0], c.projectionMatrix.elements[5]); u.px.value.set(1 / w, 1 / h); this.pass(this.mAO, this.aoA);
+    this.mBlur.uniforms.t.value = this.aoA.texture; this.mBlur.uniforms.dir.value.set(1 / w, 0); this.pass(this.mBlur, this.aoB);
+    this.mBlur.uniforms.t.value = this.aoB.texture; this.mBlur.uniforms.dir.value.set(0, 1 / h); this.pass(this.mBlur, this.aoA);
+  }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scn, this.cam); }
   render(scene, camera, p) {
     const r = this.r;
     if (!this.ok || !this.rt) { r.render(scene, camera); return; }
+    if (p.aoLayer) this.occlusion(scene, camera, p.aoLayer);
     r.setRenderTarget(this.rt); r.render(scene, camera);
     let src = this.rt.texture;
     for (let i = 0; i < 4; i++) {
@@ -222,6 +258,7 @@ class Post {
     }
     const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.b1.value = this.bA[0].texture; u.b2.value = this.bA[1].texture; u.b3.value = this.bA[2].texture; u.b4.value = this.bA[3].texture;
     u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0;
+    u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
     this.pass(this.mComp, null);
   }
 }

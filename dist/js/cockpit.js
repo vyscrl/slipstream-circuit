@@ -6,20 +6,45 @@ const TRIM = { // seat/dash leather, second leather, accent, badge
   ferrari: [0x5a0b0e, 0x1a1a1c, 0xffd21e, 'F'], porsche: [0x3a2415, 0x1c1410, 0xffb45a, 'PORSCHE'], other: [0x16161a, 0x24242a, 0x4fe6ff, ''] };
 const trimOf = S => TRIM[/Ferrari/.test(S.name) ? 'ferrari' : /Porsche/.test(S.name) ? 'porsche' : TRIM[S.brand] ? S.brand : 'other'];
 
-function driverHands(rim, body, centre) {
-  const grain = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#808080'; x.fillRect(0, 0, w, h); const r = localRand(77); for (let i = 0; i < 2600; i++) { const v = 70 + r() * 120 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(r() * w, r() * h, 1.5, 1.5); } });
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.encoding = THREE.LinearEncoding;
-  const glove = new THREE.MeshStandardMaterial({ color: C(0x141418), roughness: 0.45, bumpMap: grain, bumpScale: 0.0015 }), cloth = new THREE.MeshStandardMaterial({ color: C(0x1e2636), roughness: 0.92, bumpMap: grain, bumpScale: 0.004 });
-  const put = (geo, mat, p, parent, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(p[0], p[1], p[2]); m.rotation.z = rz; parent.add(m); return m; };
-  const limb = (pts, r, mat, parent) => { parent.add(new THREE.Mesh(tube(pts, r, 14), mat)); for (const p of [pts[0], pts[pts.length - 1]]) put(new THREE.SphereGeometry(r, 10, 8), mat, p, parent); };
+// gloved hands at nine and three, fingers wrapped round the rim, arms running back to the driver
+function driverHands(rim, body, centre, wheel, accent) {
+  const tx = cabinTextures().leather;
+  const glove = new THREE.MeshStandardMaterial({ color: C(0x59361f), roughness: 0.46, normalMap: tx.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
+  const knit = new THREE.MeshStandardMaterial({ color: C(0x2a3244), roughness: 0.95, normalMap: tx.normalMap, normalScale: new THREE.Vector2(1.4, 1.4) });
+  const skin = new THREE.MeshStandardMaterial({ color: C(0x9a6a52), roughness: 0.7 });
+  const stitch = new THREE.MeshStandardMaterial({ color: C(0xe8d9bc), roughness: 0.6 });
+  // where the rim really is: the wheel's outermost points level with its hub
+  rim.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(rim.matrixWorld).invert(), v = new THREE.Vector3(), m = new THREE.Matrix4(), side = { '-1': [], 1: [] };
+  wheel.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position; m.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); if (Math.abs(v.y) < 0.025 && Math.abs(v.x) > 0.13) side[Math.sign(v.x)].push([v.x, v.z]); } });
+  const add = (geo, mat, parent) => { const o = new THREE.Mesh(geo, mat); parent.add(o); return o; };
+  const ball = (p, r, mat, parent) => add(new THREE.SphereGeometry(r, 12, 10), mat, parent).position.set(p[0], p[1], p[2]);
+  const limb = (pts, radii, mat, parent) => { // a tapering run of capsules
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = V3(...pts[i]), b = V3(...pts[i + 1]), d = b.clone().sub(a), seg = add(new THREE.CylinderGeometry(radii[i + 1], radii[i], d.length(), 12, 1, true), mat, parent);
+      seg.position.copy(a).addScaledVector(d, 0.5); seg.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
+    }
+    pts.forEach((p, i) => ball(p, radii[i], mat, parent));
+  };
   for (const sg of [-1, 1]) {
-    const hx = sg * 0.165;
-    put(new THREE.SphereGeometry(0.03, 16, 12).scale(0.85, 1.25, 0.8), glove, [hx + sg * 0.01, 0.022, -0.022], rim, sg * 0.25);
-    for (let f = 0; f < 4; f++) { const y = 0.046 - f * 0.017; limb([[hx + sg * 0.02, y, -0.025], [hx + sg * 0.005, y, 0.026], [hx - sg * 0.02, y - 0.004, 0.02]], 0.0082, glove, rim); }
-    limb([[hx + sg * 0.004, 0.04, -0.034], [hx - sg * 0.022, 0.056, -0.024], [hx - sg * 0.032, 0.063, -0.002]], 0.0095, glove, rim);
-    limb([[hx + sg * 0.012, 0, -0.033], [hx + sg * 0.026, -0.032, -0.07]], 0.025, glove, rim);
-    const wx = centre.x + hx + sg * 0.028, wy = centre.y - 0.012, wz = centre.z - 0.05;
-    limb([[wx, wy, wz], [wx + sg * 0.065, wy - 0.12, wz - 0.13], [wx + sg * 0.085, wy - 0.23, wz - 0.28]], 0.038, cloth, body);
+    const pts = side[sg]; let lo = 0.15, hi = 0.175, zc = 0;
+    if (pts.length > 8) { const xs = pts.map(p => Math.abs(p[0])); hi = Math.max(...xs); lo = Math.max(0.13, hi - 0.036); const zs = pts.filter(p => Math.abs(p[0]) > lo).map(p => p[1]); zc = (Math.min(...zs) + Math.max(...zs)) / 2; }
+    const cx = sg * (lo + hi) / 2, R = (hi - lo) / 2 + 0.006;
+    const ring = (deg, y, r = R) => { const a = deg * Math.PI / 180; return [cx + sg * Math.cos(a) * r, y, zc + Math.sin(a) * r]; };
+    for (let f = 0; f < 4; f++) { // index at the top, little finger lowest
+      const y = 0.027 - f * 0.0185, k = f === 3 ? 0.86 : 1;
+      limb([ring(-65, y, R + 0.006), ring(-5, y - 0.001, R + 0.005), ring(60, y - 0.003), ring(125, y - 0.006), ring(168 - f * 6, y - 0.009)], [0.0092, 0.0088, 0.0081, 0.0074, 0.0064].map(x => x * k), glove, rim);
+      add(tube([ring(-52, y, R + 0.0148), ring(-30, y, R + 0.0138), ring(-8, y, R + 0.0128)], 0.0007, 8), stitch, rim);
+      ball(ring(5, y - 0.001, R + 0.0128), 0.0042 * k, skin, rim); // knuckle opening
+    }
+    const heel = ring(-105, -0.014, R + 0.012);
+    const palm = add(new THREE.SphereGeometry(0.027, 18, 14), glove, rim); palm.scale.set(0.8, 1.4, 0.55); palm.position.set(...ring(-78, -0.004, R + 0.01)); palm.rotation.set(0, sg * 0.45, sg * 0.12);
+    limb([heel, ring(-135, 0.026, R + 0.016), [cx - sg * 0.022, 0.054, zc - 0.008], [cx - sg * 0.016, 0.072, zc + 0.008]], [0.0125, 0.0096, 0.0078, 0.0064], glove, rim); // thumb hooked over the spoke
+    const wrist = [centre.x + heel[0] + sg * 0.012, centre.y + heel[1] - 0.032, centre.z + heel[2] - 0.03], palmBase = [centre.x + heel[0], centre.y + heel[1], centre.z + heel[2]];
+    const cuff = [wrist[0] + sg * 0.022, wrist[1] - 0.038, wrist[2] - 0.038], elbow = [wrist[0] + sg * 0.095, wrist[1] - 0.2, wrist[2] - 0.22];
+    limb([palmBase, wrist], [0.0215, 0.0235], glove, body); limb([wrist, cuff], [0.022, 0.0245], skin, body); limb([cuff, elbow], [0.031, 0.047], knit, body);
+    const strap = add(new THREE.TorusGeometry(0.0238, 0.0042, 8, 24), glove, body); strap.position.set(...wrist); strap.lookAt(body.localToWorld(V3(...cuff)));
+    const band = add(new THREE.TorusGeometry(0.0305, 0.004, 6, 24), stitch, body); band.position.set(...cuff); band.lookAt(body.localToWorld(V3(...elbow)));
   }
 }
 
@@ -30,6 +55,7 @@ function facing(map, w, h, p, parent, tilt = -0.2) {
 }
 
 // ---------- cabin materials, mirror, lights and wet glass ----------
+const AO_LAYER = 3;
 let CABIN_TEX = null;
 function cabinTextures() { // leather grain and carbon weave, built once
   if (CABIN_TEX) return CABIN_TEX;
@@ -186,8 +212,8 @@ function attachCockpit(car, S) {
     });
     car.body.add(group); car.body.updateMatrixWorld(true);
     const c = car.body.worldToLocal(centre(find('steering_wheel'))), pivot = new THREE.Group(), rim = new THREE.Group();
-    pivot.position.copy(c); pivot.rotation.x = 0.38; group.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true); rim.attach(find('steering_wheel'));
-    driverHands(rim, group, c);
+    pivot.position.copy(c); pivot.rotation.x = 0.38; group.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true); const wheel = find('steering_wheel'); rim.attach(wheel);
+    driverHands(rim, group, c, wheel, accent);
     const eye = V3(c.x, c.y + 0.285, c.z - 0.34);
     { // twelve-o'clock stripe in the trim colour
       const mark = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.022, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(0.8) })); mark.position.set(0, 0.164, -0.006); rim.add(mark);
@@ -199,9 +225,10 @@ function attachCockpit(car, S) {
     // the donor dash carries its own model lettering: cover it with this car's nameplate
     facing(canvasTex(512, 112, (x, w, h) => { x.fillStyle = '#0b0c10'; x.fillRect(0, 0, w, h); x.fillStyle = '#cfd5de'; x.textAlign = 'center'; x.textBaseline = 'middle'; let size = 52; do x.font = `italic 700 ${size--}px sans-serif`; while (x.measureText(S.name.toUpperCase()).width > w - 24); x.fillText(S.name.toUpperCase(), w / 2, h / 2); }, { repeat: false }), 0.17, 0.037, at(c.x - 0.8, 0.008, 0.175), group, -0.3);
     { // housings, so the screens read as part of the dash
-      const shell = new THREE.MeshStandardMaterial({ color: C(0x0d0d10), roughness: 0.5, envMapIntensity: 0.35 });
+      const shell = new THREE.MeshStandardMaterial({ color: C(0x0d0d10), roughness: 0.3, metalness: 0.5, envMapIntensity: 0.6 });
       const house = (w, h, p, tilt) => { const g = new THREE.Group(); g.position.copy(p); g.rotation.set(tilt, Math.PI, 0, 'YXZ'); group.add(g);
-        for (const [geo, y, z] of [[rbox(w + 0.012, h + 0.012, 0.022), 0, -0.015], [rbox(w + 0.018, 0.008, 0.045), h / 2 + 0.009, -0.006]]) { const m = new THREE.Mesh(geo, shell); m.position.set(0, y, z); m.castShadow = m.receiveShadow = true; g.add(m); } };
+        const bezel = new THREE.Mesh(new THREE.ExtrudeGeometry(pill(w + 0.012, h + 0.012, 0.022), { depth: 0.018, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 10 }), shell); bezel.position.z = -0.024; bezel.castShadow = bezel.receiveShadow = true; g.add(bezel);
+        const sheet = new THREE.Mesh(new THREE.ShapeGeometry(pill(w, h, 0.016), 8), new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); sheet.material.userData.glass = true; sheet.position.z = 0.002; sheet.renderOrder = 9; g.add(sheet); };
       house(0.235, 0.092, at(c.x, 0.19, 0.05), -0.14);
       I.leds = shiftLights(group, at(c.x, 0.248, 0.04)); house(0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), -0.22);
     }
@@ -213,6 +240,15 @@ function attachCockpit(car, S) {
     I.mirrorMat.side = THREE.DoubleSide; I.mirrorMat.toneMapped = false; I.mirror = rearMirror(group, eye, I.mirrorMat);
     ambientStrips(group, holder, eye, accent); I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
     S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
+    // how strongly each surface mirrors the street; contact shading reads the solid parts
+    const gloss = n => /chrome/i.test(n) ? 2.4 : /Carbon|plastic_gray|Interior_dark/.test(n) ? 1.3 : /metal/i.test(n) ? 1.5 : /Body/.test(n) ? 2.4 : /Leather/.test(n) ? 0.7 : 0.6;
+    car.cabinMats = [];
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      const m = o.material;
+      if (!m.transparent) o.layers.enable(AO_LAYER);
+      if (m.isMeshStandardMaterial && !car.cabinMats.includes(m)) { car.cabinMats.push(m); m.userData.street = m.userData.glass ? 1.6 : gloss(m.name || ''); }
+    });
     car.donor = group; setCockpitMode(car, !!car.fp);
   }).catch(err => console.error(err.message || err));
 }
