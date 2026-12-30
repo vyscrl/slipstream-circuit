@@ -59,3 +59,9 @@ with new material masks and separate procedural wheels. Licences: [CC BY 4.0](ht
 ## Road materials
 
 - [Asphalt Track](https://polyhaven.com/a/asphalt_track) by Dimitrios Savva, via Poly Haven (CC0). Diffuse, OpenGL normal and roughness maps.
+
+# Photographs
+
+Facades from [ambientCG](https://ambientcg.com) (CC0 1.0): Facade001, 002, 018A, 018B, 019A, 019B, 020A, 020B.
+Skies from [Poly Haven](https://polyhaven.com/hdris) (CC0): Kloofendal 48d Partly Cloudy, Belfast Sunset, Qwantani Dusk 2,
+Qwantani Night and Kloofendal Overcast (pure sky versions). `tools/make-photo-world.sh` packs them into `dist/js/photo-world.js`.

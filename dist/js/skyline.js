@@ -36,7 +36,8 @@ void main(){
   vInfo = info;
   gl_Position = projectionMatrix*viewMatrix*w;
 }`;
-const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime;
+const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto;
+uniform sampler2D uC0,uC1,uC2,uC3,uN0,uN1,uN2,uN3;
 varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -82,6 +83,17 @@ void main(){
   alb*=1.0-0.22*smoothstep(0.55,0.85,vn(vec2(u*0.55,y*0.035)+seed*9.0))*(1.0-glassTower);
   alb*=1.0-0.18*(1.0-py)*(1.0-px)*deco*fine;
 
+  // ---- photographed facade: one picture per style, its own lit windows and glass (photo-world.js) ----
+  vec4 sw=vec4(glassTower,deco,resi,corp);
+  vec2 tile=glassTower*vec2(27.0,39.0)+deco*vec2(18.0,21.0)+resi*vec2(18.0,19.0)+corp*vec2(19.0,22.0); // metres
+  vec2 bays=glassTower*vec2(16.0,10.0)+(1.0-glassTower)*vec2(6.0,6.0);
+  vec2 puv=vec2(u,y)/tile+floor(vec2(s2,s3)*16.0)/bays;
+  vec3 ph=texture2D(uC0,puv).rgb*sw.x+texture2D(uC1,puv).rgb*sw.y+texture2D(uC2,puv).rgb*sw.z+texture2D(uC3,puv).rgb*sw.w;
+  vec3 nm=texture2D(uN0,puv).rgb*sw.x+texture2D(uN1,puv).rgb*sw.y+texture2D(uN2,puv).rgb*sw.z+texture2D(uN3,puv).rgb*sw.w;
+  ph=pow(ph,vec3(2.2))*mix(vec3(0.85,0.9,1.0),vec3(1.55,1.4,1.2),s2*s2)*(0.85+0.3*s4);
+  alb=mix(alb,ph*(0.85+0.3*vn(vec2(u*0.06,y*0.028)+seed*50.0))*(1.0-0.4*mech),uPhoto);
+  pane=mix(pane,nm.b*(1.0-mech),uPhoto);
+
   // ---- light ----
   float day=1.0-uNight*0.92;
   float diff=max(dot(n,uSunDir),0.0)*(1.0+0.5*(1.0-smoothstep(0.1,0.5,uSunDir.y)));
@@ -92,7 +104,8 @@ void main(){
   // piers and reveals catch the sun on one edge and shade the other
   vec3 tg=normalize(vec3(n.z,0.0,-n.x)+vec3(1e-5,0.0,0.0));
   float edge=(pulse(cx/PB,0.0,0.05,wx/PB)-pulse(cx/PB,0.06,0.11,wx/PB))*sign(dot(uSunDir,tg))*(1.0-glassTower);
-  float lintel=pulse(cy,0.5+gh*0.5-0.14,0.5+gh*0.5,wy)*pane;
+  float lintel=pulse(cy,0.5+gh*0.5-0.14,0.5+gh*0.5,wy)*pane*(1.0-uPhoto);
+  edge*=1.0-uPhoto;
   vec3 c=alb*(sunL*max(diff+edge*0.5*step(0.02,diff),0.0)+amb)*ao;
 
   // ---- glass: sky, the city opposite and the sun, each pane sitting a little differently ----
@@ -112,6 +125,7 @@ void main(){
   float spec=pow(max(dot(r,uSunDir),0.0),90.0)*4.0+pow(max(dot(r,uSunDir),0.0),9.0)*0.28;
   refl+=sunL*spec*mix(vec3(1.0),tintG,0.4)*step(0.001,diff);
   vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.10,0.09,0.075)*step(0.8,h21(id*1.3+seed))*near; // blinds
+  interior=mix(interior,ph*0.6,uPhoto);
   c=mix(c,(interior*(sunL*diff+amb*2.0)+refl)*mix(0.75,1.0,ao)*(1.0-0.5*lintel),pane*(1.0-roof));
   // curtain walls still mirror faintly across their frames
   c+=refl*0.18*glassTower*(1.0-pane)*(1.0-mech);
@@ -130,6 +144,13 @@ void main(){
   vec3 lights=lampC*pane*on*win*(0.55+0.75*h21(id*1.7+seed))*(1.0-roof);
   float bay=mix(0.2+0.8*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.6,clamp(wx*2.0-0.4,0.0,1.0));
   lights*=bay*1.25*(1.0-0.4*office)*(1.0-0.7*pulse(cx/PB,0.0,0.14,wx/PB));
+  // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
+  vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
+  float keep=glassTower>0.5?1.0:share*1.7;
+  float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.4*office));
+  gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
+  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.7,0.42),vec3(0.82,0.92,1.0),step(1.0-0.25-0.4*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
+  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.5:1.9)*(1.0-roof)*(1.0-mech),uPhoto);
   // lobby and shopfronts at the foot
   float lobby=(1.0-smoothstep(6.0,8.0,y))*(1.0-roof);
   lights+=vec3(1.0,0.7,0.4)*lobby*pulse(u/4.0,0.1,0.9,fwidth(u/4.0))*(0.15+uNight);
