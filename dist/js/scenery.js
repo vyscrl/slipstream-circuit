@@ -116,9 +116,15 @@ function buildScenery(scene) {
   const N = PED_MAX;
   SC.bodies = inst(pedestrianGeometry(), pedestrianMaterial(), N); SC.walk = SC.bodies.geometry.attributes.aWalk;
   SC.umbrellas = inst(mergeSurf([new THREE.ConeGeometry(0.62, 0.26, 9, 1, true).translate(0, 2.16, 0), cylY(0.012, 0.012, 0.75, 0.05, 1.76, 0, 5)]), basic({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), N); // lit umbrellas
-  const coats = ['#1d222c', '#5a2a30', '#2c4a52', '#8a7a5a', '#d8d4cc', '#33283e', '#b3542a', '#1f3a2a'];
+  const coats = ['#1d222c', '#5a2a30', '#2c4a52', '#8a7a5a', '#d8d4cc', '#33283e', '#b3542a', '#1f3a2a', '#c9a24a', '#8c2f3c', '#3a6ea8', '#e8a0a8', '#101114', '#6a7078'];
   const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0'];
-  for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) SC.people.push({ s, side, lat: R(9.2, 10.1), away: placeHeadlands(s), v: (r() < 0.25 ? 0 : R(0.8, 1.7)) * (r() < 0.5 ? -1 : 1), k: R(0.9, 1.1), umbrella: r() < 0.7, coat: C(pick(coats)), shade: C(pick(shades)), ph: r() * TAU });
+  // walkers, joggers, people standing about on their phones, and pairs side by side
+  for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) {
+    const kind = r(), dir = r() < 0.5 ? -1 : 1, v = (kind < 0.25 ? 0 : kind > 0.94 ? R(2.6, 3.4) : R(0.8, 1.7)) * dir;
+    const one = () => ({ s, side, lat: R(9.2, 10.1), away: placeHeadlands(s), v, k: R(0.88, 1.1), wide: R(0.88, 1.16), umbrella: r() < 0.7, coat: C(pick(coats)), shade: C(pick(shades)), ph: r() * TAU });
+    SC.people.push(one());
+    if (r() < 0.22 && Math.abs(v) < 2) { const mate = one(); mate.lat = SC.people[SC.people.length - 1].lat + 0.62; SC.people.push(mate); }
+  }
   for (const m of [SC.bodies, SC.umbrellas]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
 
   // monorail trains: four cars with lit windows
@@ -166,8 +172,8 @@ function updateScenery(dt, view, ps) {
     p.s = (p.s + p.v * dt + W.L) % W.L;
     if (p.away || i >= SC.bodies.instanceMatrix.count || !near(p.s, 40, 190)) continue;
     const q = posAt(p.s, p.side * p.lat), bob = p.v ? Math.abs(Math.sin(t * 5.5 * Math.abs(p.v) * 0.8 + p.ph)) * 0.05 : 0;
-    _po.position.set(q.x, 0.15 + bob, q.z); _po.rotation.set(0, Math.atan2(q.tx * (p.v < 0 ? -1 : 1), q.tz * (p.v < 0 ? -1 : 1)), p.v ? Math.sin(t * 4.4 + p.ph) * 0.03 : 0); _po.scale.setScalar(p.k); _po.updateMatrix();
-    SC.bodies.setMatrixAt(i, _po.matrix); SC.bodies.setColorAt(i, p.coat); SC.walk.setXYZ(i, t * 4.4 * Math.abs(p.v) + p.ph, p.v ? 0.5 : 0, p.ph / TAU); i++;
+    _po.position.set(q.x, 0.15 + bob, q.z); _po.rotation.set(0, Math.atan2(q.tx * (p.v < 0 ? -1 : 1), q.tz * (p.v < 0 ? -1 : 1)), p.v ? Math.sin(t * 4.4 + p.ph) * 0.03 : 0); _po.scale.set(p.k * p.wide, p.k, p.k * p.wide); _po.updateMatrix();
+    SC.bodies.setMatrixAt(i, _po.matrix); SC.bodies.setColorAt(i, p.coat); SC.walk.setXYZ(i, t * (Math.abs(p.v) > 2 ? 3.2 : 4.4) * Math.abs(p.v) + p.ph, Math.abs(p.v) > 2 ? 0.95 : p.v ? 0.5 : 0, p.ph / TAU); i++;
     if (rain && p.umbrella) { SC.umbrellas.setMatrixAt(u, _po.matrix); SC.umbrellas.setColorAt(u, p.shade); u++; }
   }
   SC.walk.needsUpdate = true;

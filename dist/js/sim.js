@@ -120,71 +120,103 @@ const TRAFFIC_WEIGHT = TRAFFIC_TYPES.reduce((a, t) => a + t.w, 0);
 
 const LANES = [-5.25, -1.8, 1.8, 5.25];
 const AHEAD = 800, BEHIND = 220; // traffic lives in this window around the player, metres
-const CUT = 5.4; // metres always left between two cars in a lane, so there is a slot to slip into
 const wrapS = d => ((d % W.L) + W.L * 1.5) % W.L - W.L / 2;
-// One way through, always. All traffic flows at the same pace, and a lane-wide route weaves along with it
-// that no car may sit in. Where the route changes lane, both lanes stay empty long enough to cross.
-const FLOW = 28, ROUTE = [1, 2, 3, 2, 1, 0], CROSS = 30; // m/s; lanes in order; metres kept clear each side of a change
+// No scripted gap: each lane runs at its own pace and drivers make their own decisions, so the way through keeps
+// changing. The one rule kept above them: all four lanes are never left blocked side by side.
+const LANE_PACE = [23, 27, 31.5, 36]; // m/s, slow lane on the right to fast lane on the left
+const ABREAST = 7; // a lane is "taken" this far either side of a car
 class Traffic {
-  constructor() { this.cars = []; this.lanes = [[], [], [], []]; this.centre = 40; this.flow = 0; this.period = W.L / Math.max(1, Math.round(W.L / 720)); }
-  // does a car of this length, in this lane at this road position, stick into the route?
-  inRoute(lane, s, len) {
-    const seg = this.period / ROUTE.length, x = (s - this.flow + W.L) % this.period;
-    return ROUTE.some((l, i) => { if (l !== lane) return false; const d = (x - (i + 0.5) * seg + this.period * 1.5) % this.period - this.period / 2; return Math.abs(d) < seg / 2 + CROSS + len / 2 + 2.5; });
-  }
-  // the route's lane at a road position
-  openLane(s) { return ROUTE[Math.floor(((s - this.flow + W.L) % this.period) / this.period * ROUTE.length) % ROUTE.length]; }
+  constructor() { this.cars = []; this.lanes = [[], [], [], []]; this.centre = 40; this.clock = 0; }
   pickType() { let r = rnd() * TRAFFIC_WEIGHT; return TRAFFIC_TYPES.findIndex(t => (r -= t.w) < 0); }
-  free(c, lane, s, len) { return !this.inRoute(lane, s, len) && !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + CUT); }
+  covers(o, lane, s, reach) { return !o.out && o.crash <= 0 && (o.lane === lane || o.next === lane) && Math.abs(wrapS(o.s - s)) < o.type.len / 2 + reach; }
+  // would a car in this lane at s leave no lane open beside it?
+  wouldWall(c, lane, s) {
+    for (let l = 0; l < 4; l++) if (l !== lane && !this.cars.some(o => o !== c && this.covers(o, l, s, ABREAST))) return false;
+    return true;
+  }
+  free(c, lane, s, len) { return !this.cars.some(o => o !== c && this.covers(o, lane, s, len / 2 + 14)) && !this.wouldWall(c, lane, s); }
+  pace(type, lane) { return Math.min(LANE_PACE[lane] + (rnd() - 0.5) * 5 + ((type.vk || 1) - 1) * 8, type.slow ? 26 : 44); }
   // put a car somewhere between lo and hi metres from the player, on an empty bit of road
   spawn(c, lo, hi) {
-    let ti = this.pickType(), type, lane, s;
-    let ok = false;
+    let ti = this.pickType(), type, lane, s, ok = false;
     for (let k = 0; k < 60 && !ok; k++) {
-      type = TRAFFIC_TYPES[ti]; lane = type.slow ? (rnd() * 2) | 0 : type.vk > 1.1 ? 2 + ((rnd() * 2) | 0) : (rnd() * 4) | 0; /* lorries right, quick ones left */ s = (this.centre + rng(lo, hi) + W.L) % W.L;
+      type = TRAFFIC_TYPES[ti]; lane = type.slow ? (rnd() * 2) | 0 : type.vk > 1.1 ? 2 + ((rnd() * 2) | 0) : (rnd() * 4) | 0;
+      s = (this.centre + rng(lo, hi) + W.L) % W.L;
       ok = this.free(c, lane, s, type.len);
       if (!ok && k === 6) ti = 2; // crowded: try something short
     }
-    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, home: (s - this.flow + W.L) % W.L, out: !ok, turn: 0, color: C(trafficPaint(type)), next: -1, signal: 0, blink: 0, crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
-    c.v = FLOW;
+    const want = this.pace(type, lane);
+    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, out: !ok, turn: 0, color: C(trafficPaint(type)), next: -1, signal: 0, blink: 0, crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0,
+      want, v: want, think: rnd(), nudge: 0, nudgeT: 0, swerve: 0, react: 0, flash: 0, braking: false, passed: false, rel: 0, lead: null });
     if (!ok) { c.s = (this.centre + W.L / 2) % W.L; c.out = 1; } // no room: sit this one out, far away
     this.place(c);
   }
   place(c) { const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx, q.tz) + (c.turn || 0); }
   setDensity(n) {
     this.cars = [];
-    for (let i = 0; i < n; i++) { const c = { lane: -1, s: 0, type: TRAFFIC_TYPES[0] }; this.cars.push(c); this.spawn(c, -BEHIND, AHEAD); if (Math.abs(wrapS(c.s - this.centre)) < 34) this.spawn(c, 60, AHEAD); }
+    for (let i = 0; i < n; i++) { const c = { lane: -1, next: -1, s: 0, out: 1, crash: 0, type: TRAFFIC_TYPES[0] }; this.cars.push(c); this.spawn(c, -BEHIND, AHEAD); if (Math.abs(wrapS(c.s - this.centre)) < 34) this.spawn(c, 60, AHEAD); }
   }
-  // move over when the next lane has room: nothing close ahead or behind, and not the player
+  // room to move over: a safe gap in front, more behind for whoever is closing, never across the player's nose
   clearToMove(c, to, player, ps) {
-    const near = (s, back, ahead) => { const d = wrapS(s - c.s); return d > -back && d < ahead; };
-    const half = c.type.len / 2;
-    if (this.inRoute(to, c.s, c.type.len)) return false;
-    // never cut across the player's nose: the faster they close, the earlier cars must have finished moving
-    if (near(ps, 45 + half, clamp(((player.v || 0) - c.v) * (3 + SIGNAL), 30, 170) + half) && Math.abs(player.lat - LANES[to]) < 4.5) return false;
-    return !this.cars.some(o => o !== c && !o.out && (o.lane === to || o.next === to) && near(o.s, 13 + half + o.type.len / 2, 15 + half + o.type.len / 2));
+    const half = c.type.len / 2, d = wrapS(ps - c.s);
+    const closing = Math.max(0, (player.v || 0) - c.v);
+    if (d > -(30 + closing * 2.6) && d < 14 && Math.abs(player.lat - LANES[to]) < 3) return false;
+    for (const o of this.cars) {
+      if (o === c || o.out || o.crash > 0 || (o.lane !== to && o.next !== to)) continue;
+      const gap = wrapS(o.s - c.s), room = Math.abs(gap) - half - o.type.len / 2;
+      if (room < (gap > 0 ? 5 + Math.max(0, c.v - o.v) * 1.8 : 6 + Math.max(0, o.v - c.v) * 2.2)) return false;
+    }
+    return !this.wouldWall(c, to, c.s);
   }
-  // indicate first, then move if the space is still there
-  changeLane(c, player, ps) {
-    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > (c.type.slow ? 1 : 3)) return;
-    if (this.clearToMove(c, to, player, ps)) { c.next = to; c.signal = SIGNAL; }
+  // a driver stuck behind someone slower looks left and right; now and then one moves over just because
+  decide(c, player, ps) {
+    const stuck = c.lead && c.lead.v < c.want - 2 && c.lead.rel - c.rel < 45;
+    if (!stuck && rnd() > 0.035) return;
+    const first = rnd() < 0.5 ? -1 : 1;
+    for (const step of [first, -first]) {
+      const to = c.lane + step;
+      if (to >= 0 && to <= (c.type.slow ? 1 : 3) && this.clearToMove(c, to, player, ps)) { c.next = to; c.signal = rng(0.5, 1.3); return; }
+    }
   }
   signalStep(c, dt, player, ps) {
     if (c.next >= 0 && (c.signal -= dt) <= 0) {
       const to = c.next; c.next = -1;
-      if (this.clearToMove(c, to, player, ps)) { this.lanes[to].push(c); c.lane = to; }
+      if (this.clearToMove(c, to, player, ps)) { this.lanes[to].push(c); c.lane = to; c.want = this.pace(c.type, to); }
     }
     const off = LANES[c.next >= 0 ? c.next : c.lane] - c.lat;
     c.blink = Math.abs(off) > 0.25 ? Math.sign(off) : 0; // which indicator is flashing
   }
-  update(dt, player, ps) {
-    this.centre = ps; this.flow = (this.flow + FLOW * dt) % W.L;
-    for (const l of this.lanes) l.length = 0;
-    for (const c of this.cars) {
-      c.rel = wrapS(c.s - ps);
-      if (c.crash <= 0) this.lanes[c.lane].push(c);
+  // four abreast: one driver presses on and another backs off until a lane opens
+  breakWalls(ps) {
+    const near = this.cars.filter(c => !c.out && c.crash <= 0 && wrapS(c.s - ps) > -30 && wrapS(c.s - ps) < 420);
+    for (const t of [0, 1.6, 3.2, 4.8]) for (const c of near) { // now, and where everyone is heading
+      const row = [null, null, null, null];
+      for (const o of near) if (Math.abs(wrapS(o.s + o.v * t - c.s - c.v * t)) < o.type.len / 2 + ABREAST) row[o.lane] = row[o.lane] || o;
+      if (row.some(o => !o)) continue;
+      const room = (o, dir) => Math.min(200, ...near.filter(p => p !== o && p.lane === o.lane && wrapS(p.s - o.s) * dir > 0).map(p => Math.abs(wrapS(p.s - o.s))));
+      const go = row.reduce((a, b) => (room(b, 1) > room(a, 1) ? b : a)), wait = row.filter(o => o !== go).reduce((a, b) => (room(b, -1) > room(a, -1) ? b : a));
+      go.nudge = 12; go.nudgeT = 3.5; wait.nudge = -15; wait.nudgeT = 3.5;
     }
+  }
+  // the player shaves past: a horn, a flash of the high beams, a flinch or a dab of brake
+  react(c, player) {
+    const rel = c.rel, gapLat = Math.abs(player.lat - c.lat), closing = (player.v || 0) - c.v;
+    if (rel > 6 && rel < 40) c.passed = false;
+    if (!c.passed && rel < 3 && rel > -6 && gapLat < c.type.wid / 2 + 2.3 && closing > 12) {
+      c.passed = true; const r = rnd();
+      if (r < 0.45 && typeof snd !== 'undefined') snd.honk(clamp(1 - gapLat / 5, 0.25, 0.8), c.type.len > 7 ? 180 : 330 + (c.ti % 4) * 40);
+      if (r > 0.3 && r < 0.75) c.flash = 0.9;
+      if (!c.type.slow && r > 0.55) { c.swerve = Math.sign(c.lat - player.lat) * 0.55; c.react = 0.7; }
+      if (r < 0.2) { c.nudge = -5; c.nudgeT = 0.8; }
+    }
+    if (c.rel > 8 && c.rel < 55 && gapLat < 1.6 && closing > 20 && c.flash <= 0 && rnd() < 0.004) c.flash = 0.5; // headlights filling the mirror
+  }
+  update(dt, player, ps) {
+    this.centre = ps;
+    for (const l of this.lanes) l.length = 0;
+    for (const c of this.cars) { c.rel = wrapS(c.s - ps); if (c.crash <= 0 && !c.out) this.lanes[c.lane].push(c); }
     for (const l of this.lanes) { l.sort((a, b) => a.rel - b.rel); l.forEach((c, i) => { c.lead = l[i + 1] || null; }); }
+    if ((this.clock += dt) > 0.12) { this.clock = 0; this.breakWalls(ps); }
     for (const c of this.cars) {
       if (c.crash > 0) {
         c.crash -= dt; c.x += c.vx * dt; c.z += c.vz * dt; c.yaw += c.w * dt; const k = Math.pow(0.35, dt); c.vx *= k; c.vz *= k; c.w *= k;
@@ -192,29 +224,31 @@ class Traffic {
         continue;
       }
       if (c.out) { if ((c.out -= dt) <= 0) this.spawn(c, 600, AHEAD); continue; }
-      // each car holds its place in the flow, catching up if it was held back
-      const lag = wrapS(c.home + this.flow - c.s);
-      // follow gap, bumper to bumper
-      let gap = 1e9;
-      if (c.lead) gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2 + 3;
-      if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.3 + c.type.wid / 2) gap = Math.min(gap, -c.rel - c.type.len / 2 + 2.3);
-      const cruise = FLOW + clamp(lag * 0.6, -7, 9);
-      const want = gap < 7.5 ? Math.max(0, FLOW + (gap - 6.5) * 4) : cruise;
-      c.v += clamp(Math.min(want, cruise) - c.v, -11 * dt, 5 * dt);
-      // one that drifted into the route where nobody can see it is simply moved
-      if ((c.rel < -30 || c.rel > 430) && Math.abs(lag) > 8 && this.inRoute(c.lane, c.s, 0)) { this.spawn(c, 600, AHEAD); continue; }
-      if (c.next < 0 && rnd() < dt * 0.035) this.changeLane(c, player, ps);
+      // car following: keep a time gap, brake harder the faster the gap is closing
+      let gap = 1e4, ahead = c.v;
+      if (c.lead) { gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2; ahead = c.lead.v; }
+      if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.2 + c.type.wid / 2) { const g = -c.rel - c.type.len / 2 - 2.3; if (g < gap) { gap = g; ahead = player.v || 0; } }
+      c.nudgeT = Math.max(0, c.nudgeT - dt);
+      const goal = Math.max(8, c.want + (c.nudgeT > 0 ? c.nudge : 0));
+      const safe = 3 + Math.max(0, c.v * 0.9 + c.v * (c.v - ahead) / 8.5);
+      const acc = clamp(3.2 * (1 - Math.pow(c.v / goal, 4) - Math.pow(safe / Math.max(gap, 1), 2)), -9, 3.2);
+      c.v = Math.max(0, c.v + acc * dt); if (gap < 1.2) c.v = Math.min(c.v, ahead);
+      c.braking = acc < -1.4;
+      if ((c.think -= dt) <= 0) { c.think = rng(0.4, 0.9); if (c.next < 0) this.decide(c, player, ps); }
       this.signalStep(c, dt, player, ps);
-      const rate = c.type.name === 'bike' ? 3 : c.type.slow ? 1.1 : 1.8;
-      const slide = clamp(LANES[c.lane] - c.lat, -rate * dt, rate * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
+      this.react(c, player);
+      c.flash = Math.max(0, c.flash - dt); c.react = Math.max(0, c.react - dt);
+      const rate = c.type.name === 'bike' ? 3.4 : c.type.slow ? 1.2 : 2.3, flinch = c.react > 0 ? c.swerve : 0;
+      const target = clamp(LANES[c.lane] + flinch, -ROAD_HALF + 1, ROAD_HALF - 1);
+      const slide = clamp(target - c.lat, -rate * dt, rate * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
       c.s = (c.s + c.v * dt + W.L) % W.L; this.place(c);
-      // left the window: come back at the far end
+      // left the window: come back at the other end
       const d = wrapS(c.s - ps);
       if (d < -BEHIND) this.spawn(c, 600, AHEAD); else if (d > AHEAD + 60) this.spawn(c, -BEHIND, -130);
     }
   }
   // only cars in front of the camera, or near enough to show in the mirror, are worth drawing.
-  // The list stays sparse so each car keeps its index (and so its hover phase).
+  // The list stays sparse so each car keeps its index.
   render(night) {
     const p = camera.position, e = camera.matrixWorld.elements, near = camMode === 0 ? 160 : 45, seen = [];
     this.cars.forEach((c, i) => {

@@ -161,6 +161,7 @@ function buildCanyon(scene) {
   b.def('pane', plane, roomGlass(0.24, false));
   b.def('shopPane', plane, roomGlass(0.72, true));
   defBuildingKit(b, box, plane);
+  defStreetDetail(b, plane);
   const concrete = { map: photoTex('concrete', 'map'), normalMap: photoTex('concrete', 'nor') };
   // fire escape landing with posts, rails and ladder
   { const l = [], bx = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); l.push(g.translate(x, y, z)); };
@@ -255,7 +256,7 @@ function buildCanyon(scene) {
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
       else put(FACADES[photo].trim, 0, BASE + 0.05, 0.3, width, 0.34, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
-      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
       for (let i = 0; i < bays; i++) { // ground floor
         const u = -width / 2 + BW * (i + 0.5);
         put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
@@ -276,6 +277,7 @@ function buildCanyon(scene) {
       for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // blade signs, facing traffic
         const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = pick(BLADE_POOL[city]);
         put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, BLADE_CELLS), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
+        put('glowWall', u, y, 0.45, hgt * 0.85, hgt * 1.5, 1, signColor(BLADES[k]));
       }
       if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), FASCIA_CELLS));
       if (!photo && r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
@@ -287,6 +289,7 @@ function buildCanyon(scene) {
         for (let y = top + FH; y < th - FH; y += FH) for (let i = 0; i < Math.floor(tw / BW); i++) bay(st, -tw / 2 + BW * (i + 0.5), y, -depth + 1.05, tint);
         if (r() < 0.5) put('tubeR', 0, th + 0.3, -depth - 3, 0.5, 0.5, 0.5);
       }
+      if (r() < 0.3) for (const u of [-width / 3, width / 3]) { put('metal', u, BASE + 0.3, 0.75, 0.35, 0.18, 0.3); put('glowWall', u, BASE + 4.6, 0.5, 3.2, 10, 1, C('#ffc98a')); } // architectural floodlights
       s += width + (r() < 0.12 ? R(3, 6) : 0.1);
     }
   }
@@ -419,6 +422,24 @@ function buildGlows(scene) {
 }
 
 const _rearSpill = new THREE.Color(), _frontSpill = new THREE.Color();
+const _flashSpill = new THREE.Color(0.75, 0.8, 0.9);
+// feed the wall shader the lamps nearest the camera: our own beam first, then heads and tails of close traffic
+function wallLights(cars, eye, night) {
+  const P = FAC_U.uCarP.value, C3 = FAC_U.uCarC.value, e = camera.matrixWorld.elements, k = 0.25 + 0.75 * night;
+  let n = 0;
+  const put = (x, y, z, r, g, b) => { P[n].set(x, y, z); C3[n++].set(r * k, g * k, b * k); };
+  put(eye.x - e[8] * 14, 0.9, eye.z - e[10] * 14, 0.55, 0.6, 0.72);
+  const close = [];
+  cars.forEach(c => { const d = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2; if (d < 90 * 90) close.push([d, c]); });
+  close.sort((a, b) => a[0] - b[0]);
+  for (const [, c] of close) {
+    if (n > CAR_LIGHTS - 2) break;
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), L = c.type.len / 2 + 2, hi = c.flash > 0 ? 2.6 : 1, red = c.braking ? 1.8 : 0.6;
+    put(c.x + sy * L, 0.8, c.z + cy * L, 0.7 * hi, 0.76 * hi, 0.9 * hi);
+    put(c.x - sy * L, 0.9, c.z - cy * L, red, red * 0.04, red * 0.02);
+  }
+  while (n < CAR_LIGHTS) { P[n].set(0, -999, 0); C3[n++].set(0, 0, 0); }
+}
 function drawHoverTraffic(cars, now, night) {
   const F = CY.moving, road = CY.road;
   F.begin();
@@ -444,7 +465,7 @@ function drawHoverTraffic(cars, now, night) {
     const d2 = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2;
     if (d2 > 320 * 320 || n >= MAX_SEEN) return;
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), L = c.type.len / 2;
-    if (c.lastDrawSpeed - c.v > 0.025) c.brakeUntil = now + 0.36;
+    if (c.braking || c.lastDrawSpeed - c.v > 0.025) c.brakeUntil = now + 0.36;
     c.lastDrawSpeed = c.v;
     const braking = now < c.brakeUntil || c.crash > 0;
     _fo.position.set(c.x, 0, c.z);
@@ -455,13 +476,13 @@ function drawHoverTraffic(cars, now, night) {
     F.add(c.ti, _fo.matrix, c.color, false, braking, night);
     if (d2 < 85 * 85) {
       // Short red brake spill behind the bumper and a longer pool ahead.
-      _rearSpill.setRGB(0.98, 0.018, 0.005).multiplyScalar(braking ? 0.52 : 0.15 * night);
+      _rearSpill.setRGB(0.98, 0.018, 0.005).multiplyScalar(braking ? 0.75 : 0.18 * night);
       for (const sign of [-1, 1]) {
         const dz = sign > 0 ? L + 2.15 : -L - 0.56;
         _fo.position.set(c.x + sy * dz, 0.021, c.z + cy * dz);
         _fo.scale.set(c.type.wid * 1.85, 1, sign > 0 ? 7.5 : 3.1);
         _fo.updateMatrix();
-        CY.spill.setColorAt(u, sign > 0 ? _frontSpill : _rearSpill);
+        CY.spill.setColorAt(u, sign > 0 ? (c.flash > 0 ? _flashSpill : _frontSpill) : _rearSpill);
         CY.spill.setMatrixAt(u++, _fo.matrix);
       }
     }
@@ -474,8 +495,8 @@ function drawHoverTraffic(cars, now, night) {
       for (const side of [-1, 1]) {
         const x = c.x + sy * offset + cy * side * c.type.wid * 0.32;
         const z = c.z + cy * offset - sy * side * c.type.wid * 0.32;
-        if (rear) halo(x, y, z, braking ? 1.6 : 0.68, 0.035, 0.013, braking ? 13 : 8);
-        else halo(x, y - 0.1, z, 0.8, 0.88, 1, 13);
+        if (rear) halo(x, y, z, braking ? 1.9 : 0.8, 0.035, 0.013, braking ? 19 : 9);
+        else halo(x, y - 0.1, z, 0.8, 0.88, 1, c.flash > 0 && (now * 4) % 1 < 0.6 ? 46 : 14);
       }
     }
     if (c.blink && (now * 1.8) % 1 < 0.55) { // amber indicator, front and rear corners
@@ -488,6 +509,7 @@ function drawHoverTraffic(cars, now, night) {
   });
   road.end();
   F.end();
+  wallLights(cars, eye, night);
   CY.spill.count = u;
   if (u) {
     CY.spill.instanceMatrix.needsUpdate = true;
@@ -564,6 +586,8 @@ function cullChunks(view, far, detail) { // only the blocks this camera can see;
 }
 function updateCanyon(dt, view, ps) {
   CY.time += dt; CY.refl.u.uReflT.value = CY.time;
+  SIGN_SPILL.opacity = 0.05 + 0.45 * (W.tod ? W.tod.night : 1);
+  FAC_U.uTime.value = CY.time; FAC_U.uWin.value = 0.12 + (W.tod ? W.tod.win : 1) * 0.95;
   const cam = view.position; cullChunks(view, 310, 130); cullPlaces(cam.x, cam.z); updateScenery(dt, view, ps);
   W.camX = cam.x; W.camZ = cam.z; updateBillboards(dt); updateHeadBeams();
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;

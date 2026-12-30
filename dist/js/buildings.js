@@ -160,6 +160,51 @@ function defBuildingKit(b, box, plane) {
     b.def('waterTank', mergeSurf(parts), trim(0x6a4c36, 'rust')); }
 }
 const cityAt = () => W.map.city || 'any';
+let SIGN_SPILL = null; // additive glow on walls and pavement around anything lit; canyon.js fades it with the daylight
+const signColor = e => { const bg = C(e[1]), hsl = {}; bg.getHSL(hsl); return hsl.s > 0.5 && hsl.l > 0.2 ? bg : C(e[2]); };
+function defStreetDetail(b, plane) {
+  const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#777'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
+  SIGN_SPILL = new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+  b.def('glowWall', plane, SIGN_SPILL, { order: 3 });
+  b.def('glowFloor', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), SIGN_SPILL, { order: 3 });
+  // a slate roof with sloped sides
+  const roof = new THREE.BoxGeometry(1, 1, 1), p = roof.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.9); p.setZ(i, p.getZ(i) * 0.74); }
+  roof.computeVertexNormals();
+  b.def('mansard', roof, new THREE.MeshStandardMaterial({ color: C(0x3d4654), roughness: 0.42, metalness: 0.55, envMapIntensity: 1.1 }));
+}
+
+// what a roof and a wall collect: plant, ducts, chimneys, dormers, crowns, conduit and cameras
+function dressBuilding(put, o) { // { key, width, city, r, y, inset, floors, front, base }
+  const { key, width, city, r, y, inset, floors, front, base } = o, f = FACADES[key], R = (a, c) => a + (c - a) * r(), half = width / 2;
+  for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // roof plant and its duct
+    const u = R(-half + 1.2, half - 1.2), z = -inset - R(1.6, 8), w = R(1.2, 2.6);
+    put('ac', u, y + 0.95, z, w, 0.9, 1.4); put('trimDark', u, y + 1.5, z, w * 0.7, 0.2, 1); put('pipe', u + w * 0.6, y + 1.1, z, 0.35, 1.2, 0.35);
+  }
+  if (!inset) for (let x = -half + 0.2; x < half; x += 1.6) put('metal', x, y + 1.1, -0.1, 0.05, 1.0, 0.05); // roof rail
+  if (!inset) put('metal', 0, y + 1.6, -0.1, width - 0.3, 0.05, 0.05);
+  if (['london', 'paris', 'nyc', 'sydney', 'sf'].includes(city) && f.wall) for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) {
+    const u = R(-half + 0.8, half - 0.8), z = -inset - R(2, 7), top = y + (city === 'paris' ? 2.6 : 1.4);
+    put('trimBrick', u, top, z, 1.3, 1.6, 0.6); put('trimStone', u, top + 0.86, z, 1.5, 0.14, 0.8);
+    for (const d of [-0.35, 0.35]) put('pipe', u + d, top + 1.2, z, 0.26, 0.55, 0.26);
+  }
+  if (city === 'paris') {
+    put('mansard', 0, y + 1.55, -inset - 4.6, width - 0.1, 2.5, 9.6);
+    for (let x = -half + 1.6; x < half - 1; x += f.bw) { put('trimLime', x, y + 1.3, -inset - 0.55, 1.15, 1.5, 0.9); put('trimDark', x, y + 1.25, -inset - 0.08, 0.72, 1.05, 0.06); put('mansard', x, y + 2.2, -inset - 0.55, 1.4, 0.34, 1.1); }
+  }
+  if (!f.wall && floors > 8) { // lit crown on a glass tower
+    const c = r() < 0.5 ? 'tubeC' : 'tubeA';
+    put('metal', 0, y + 2.2, -inset - 4, width * 0.66, 3.4, 0.2); put(c, 0, y + 3.95, -inset - 3.85, width * 0.66, 0.12, 0.12); put(c, 0, y + 0.55, -inset + 0.3, width, 0.09, 0.09);
+  }
+  if ((city === 'hongkong' || city === 'tokyo') && r() < 0.4) { // rooftop neon on a frame
+    const h = R(5, 8), u = R(-half / 2, half / 2);
+    put('blade', u, y + h / 2 + 1, -inset - 0.6, h / 4, h, 1, atlasId(BLADE_POOL[city][(r() * BLADE_POOL[city].length) | 0], BLADE_CELLS));
+    for (const d of [-h / 9, h / 9]) put('metal', u + d, y + h / 2, -inset - 0.75, 0.1, h + 1, 0.1);
+  }
+  const run = Math.min(front - base, 30); // conduit up the wall with its junction boxes, and a camera over the door
+  if (r() < 0.7) { const x = (r() < 0.5 ? -1 : 1) * (half - R(0.45, 0.7)); put('pipe', x, base + run / 2, 0.09, 0.09, run, 0.09); put('pipe', x + 0.16, base + run * 0.3, 0.09, 0.06, run * 0.6, 0.06); for (let h = 1.6; h < run; h += R(5, 9)) put('ac', x, base + h, 0.12, 0.34, 0.44, 0.16); }
+  if (r() < 0.6) { const x = R(-half + 0.6, half - 0.6); put('metal', x, base - 0.12, 0.62, 0.07, 0.07, 0.5); put('trimDark', x, base - 0.26, 0.9, 0.2, 0.18, 0.32); put('beacon', x + 0.05, base - 0.24, 1.07, 0.04, 0.04, 0.02); }
+}
 function pickFacade(city, r) { return CITY_FACADES[city][(r() * CITY_FACADES[city].length) | 0]; }
 
 // A tower in one to three stepped tiers, dressed for its style. Returns the height of the front wall.
@@ -195,17 +240,18 @@ function raiseFacade(put, key, o) { // o: { width, base, city, r, tint }
   // roof: plant room, tank or mast
   const inset = tiers[tiers.length - 1][1];
   put('trimDark', R(-width / 6, width / 6), y + 1.9, -inset - 6, R(3.5, 6), 3, 4);
-  if (city === 'paris') put('trimDark', 0, y + 1.2, -6, width - 0.8, 1.9, 9); // mansard
-  else if (floors > 12 && r() < 0.4) { put('helipad', 0, y + 0.85, -6, 8, 0.3, 8); for (const u of [-3.7, 3.7]) put('beacon', u, y + 1.1, -2.4, 0.3, 0.3, 0.3); }
-  else if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1);
+  if (city !== 'paris') { if (floors > 12 && r() < 0.4) { put('helipad', 0, y + 0.85, -6, 8, 0.3, 8); for (const u of [-3.7, 3.7]) put('beacon', u, y + 1.1, -2.4, 0.3, 0.3, 0.3); }
+  else if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1); }
   if (floors > 16 && r() < 0.6) { const h = R(8, 20); put('pipe', 0, y + 3 + h / 2, -inset - 6, 0.3, h, 0.3); put('beacon', 0, y + 3 + h, -inset - 6, 0.4, 0.4, 0.4); }
+  dressBuilding(put, { key, width, city, r, y, inset, floors, front, base });
   return front;
 }
 
 // ---------- pedestrians: tapered bodies in coats, with skin, hair, trousers and shoes, and a real walking gait ----------
 const PED_MAX = 260;
 function pedestrianGeometry() {
-  // part: 0 coat (tinted per person), 1 skin, 2 hair, 3 trousers, 4 shoes, 5 bag; swing: -1 / +1 for limbs, pivot height
+  // part: 0 coat (tinted per person), 1 skin, 2 hair, 3 trousers, 4 shoes, 5 bag, 6 hat, 7 backpack, 8 phone, 9 long coat hem
+  // swing: ±1 upper limb, ±2 forearm or shin (bends at elbow or knee); then the hip or shoulder height
   const list = [], P = [], N = [], A = [];
   const add = (geo, part, swing = 0, pivot = 0) => list.push([geo.index ? geo.toNonIndexed() : geo, part, swing, pivot]);
   const lathe = (pts, sx, sz, seg = 10) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg).scale(sx, 1, sz); return g; };
@@ -215,12 +261,18 @@ function pedestrianGeometry() {
   add(new THREE.SphereGeometry(0.1, 10, 8).scale(0.92, 1.2, 1.02).translate(0, 1.66, 0.012), 1);
   add(new THREE.SphereGeometry(0.108, 10, 6, 0, TAU, 0, 1.75).scale(0.97, 1.16, 1.06).rotateX(-0.42).translate(0, 1.675, -0.006), 2);
   for (const x of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.082, 0.058, 0.68, 8).translate(x * 0.092, 0.42, 0), 3, x, 0.78);
-    add(new THREE.BoxGeometry(0.095, 0.075, 0.25).translate(x * 0.092, 0.045, 0.045), 4, x, 0.78);
-    add(new THREE.CylinderGeometry(0.058, 0.043, 0.56, 7).rotateZ(x * 0.09).translate(x * 0.255, 1.13, 0), 0, -x, 1.4);
-    add(new THREE.SphereGeometry(0.044, 6, 5).translate(x * 0.283, 0.83, 0.005), 1, -x, 1.4);
+    add(new THREE.CylinderGeometry(0.084, 0.064, 0.36, 8).translate(x * 0.092, 0.6, 0), 3, x, 0.8);
+    add(new THREE.CylinderGeometry(0.064, 0.048, 0.38, 8).translate(x * 0.092, 0.25, 0), 3, 2 * x, 0.8);
+    add(new THREE.BoxGeometry(0.095, 0.075, 0.25).translate(x * 0.092, 0.045, 0.045), 4, 2 * x, 0.8);
+    add(new THREE.CylinderGeometry(0.06, 0.05, 0.3, 7).rotateZ(x * 0.09).translate(x * 0.243, 1.26, 0), 0, -x, 1.4);
+    add(new THREE.CylinderGeometry(0.048, 0.04, 0.28, 7).rotateZ(x * 0.09).translate(x * 0.268, 0.98, 0), 0, -2 * x, 1.4);
+    add(new THREE.SphereGeometry(0.044, 6, 5).translate(x * 0.283, 0.82, 0.005), 1, -2 * x, 1.4);
   }
-  add(new THREE.BoxGeometry(0.1, 0.24, 0.3).translate(0.27, 0.93, -0.03), 5);
+  add(new THREE.BoxGeometry(0.1, 0.24, 0.3).translate(0.3, 0.93, -0.03), 5);
+  add(new THREE.CylinderGeometry(0.095, 0.125, 0.1, 10).translate(0, 1.775, 0), 6);
+  add(new THREE.BoxGeometry(0.3, 0.38, 0.15).translate(0, 1.22, -0.2), 7);
+  add(new THREE.BoxGeometry(0.07, 0.13, 0.018).translate(0.283, 0.79, 0.04), 8, -2, 1.4);
+  add(new THREE.CylinderGeometry(0.22, 0.27, 0.34, 10, 1, true).scale(1, 1, 0.7).translate(0, 0.58, 0), 9);
   for (const [g, part, swing, pivot] of list) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) A.push(part, swing, pivot); }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); out.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 3));
@@ -228,18 +280,30 @@ function pedestrianGeometry() {
   return out;
 }
 function pedestrianMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, emissive: C(0x10131a) });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, emissive: C(0x10131a), side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'attribute vec3 aPart, aWalk;\n' + sh.vertexShader
       .replace('#include <color_vertex>', `
   { float look = aWalk.z, p = aPart.x;
     vec3 skin = mix(vec3(0.62,0.38,0.26), vec3(0.13,0.065,0.04), fract(look*3.7)), hair = mix(vec3(0.012,0.01,0.01), vec3(0.24,0.13,0.05), step(0.72, fract(look*5.1)));
-    vec3 trousers = fract(look*7.3) < 0.5 ? vec3(0.02,0.028,0.05) : vec3(0.05,0.045,0.04);
-    vColor = p < 0.5 ? instanceColor : p < 1.5 ? skin : p < 2.5 ? hair : p < 3.5 ? trousers : p < 4.5 ? vec3(0.015) : vec3(0.09,0.05,0.03); }`)
+    vec3 trousers = fract(look*7.3) < 0.4 ? vec3(0.02,0.028,0.05) : fract(look*7.3) < 0.7 ? vec3(0.05,0.045,0.04) : fract(look*7.3) < 0.85 ? vec3(0.04,0.09,0.2) : vec3(0.2,0.16,0.1);
+    vec3 extra = 0.04 + 0.3 * abs(sin(look * vec3(23.0, 41.0, 67.0)));
+    vColor = p < 0.5 || p > 8.5 ? instanceColor : p < 1.5 ? skin : p < 2.5 ? hair : p < 3.5 ? trousers : p < 4.5 ? vec3(0.015) : p < 5.5 ? vec3(0.09,0.05,0.03) : p < 7.5 ? extra * 0.6 : vec3(0.5,0.65,0.9); }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-  { float a = sin(aWalk.x) * aWalk.y * aPart.y, k = aPart.z - transformed.y; // limbs swing from hip and shoulder
-    if (aPart.y != 0.0) { transformed.z += sin(a) * k; transformed.y += (1.0 - cos(a)) * k; }
-    if (aPart.x > 4.5 && aWalk.z < 0.55) transformed = vec3(0.0, 1.0, 0.0); }`);
+  { float look = aWalk.z, p = aPart.x, side = sign(aPart.y), lower = step(1.5, abs(aPart.y));
+    bool arm = aPart.z > 1.0, phone = aWalk.y == 0.0 && fract(look * 11.0) < 0.55 && side < 0.0 && arm;
+    float a = sin(aWalk.x) * aWalk.y * side;
+    if (lower > 0.5) { // knees fold on the forward swing, elbows stay a little bent
+      float joint = arm ? 1.12 : 0.43;
+      float bend = arm ? 0.2 + aWalk.y * 0.7 * max(0.0, sin(aWalk.x) * side) + (phone ? 1.5 : 0.0) : -aWalk.y * 1.7 * max(0.0, cos(aWalk.x) * side);
+      float dy = transformed.y - joint, z = transformed.z;
+      transformed.y = joint + z * sin(bend) + dy * cos(bend); transformed.z = z * cos(bend) - dy * sin(bend);
+    }
+    if (aPart.y != 0.0) { if (phone) a = 0.25; float dy = transformed.y - aPart.z, z = transformed.z;
+      transformed.y = aPart.z + z * sin(a) + dy * cos(a); transformed.z = z * cos(a) - dy * sin(a); }
+    bool hide = (p > 4.5 && p < 5.5 && look < 0.55) || (p > 5.5 && p < 6.5 && fract(look * 13.0) > 0.28) || (p > 6.5 && p < 7.5 && (fract(look * 17.0) > 0.25 || look < 0.55))
+      || (p > 7.5 && p < 8.5 && !phone) || (p > 8.5 && fract(look * 19.0) > 0.35);
+    if (hide) transformed = vec3(0.0, 1.0, 0.0); }`);
   };
   m.customProgramCacheKey = () => 'pedestrian';
   return m;

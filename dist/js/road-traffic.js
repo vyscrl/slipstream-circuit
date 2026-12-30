@@ -155,7 +155,7 @@ class RoadFleet {
       body.setMatrixAt(i, this.world);
       body.setColorAt(i, c.color);
       body.geometry.attributes.lampPower.setXY(i, parked ? 0 : braking ? 4.4 : 0.33 + night * 1.6,
-        parked ? 0 : 0.35 + night * 2.3);
+        parked ? 0 : c.flash > 0 ? 7 : 0.35 + night * 2.3);
       axles = data.axles;
     }
     const wheels = this.wheels[d2 < 38 * 38 ? 0 : 1];

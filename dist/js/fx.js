@@ -77,6 +77,9 @@ class Sound {
   }
   resume() { if (this.ac && this.ac.state === 'suspended') this.ac.resume(); }
   burst(vol, f, dur) { if (!this.ok) return; const a = this.ac, s = a.createBufferSource(); s.buffer = this.noiseBuf; const fl = a.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = f; const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur); s.connect(fl); fl.connect(g); g.connect(this.out); s.start(0, Math.random()); s.stop(a.currentTime + dur + 0.05); }
+  // another driver's horn as you shave past
+  honk(vol, f) { if (!this.ok) return; const a = this.ac, t = a.currentTime, g = a.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 0.16, t + 0.02); g.gain.setValueAtTime(vol * 0.16, t + 0.22); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6); g.connect(this.out);
+    for (const k of [1, 1.26]) { const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * k * 1.03, t); o.frequency.exponentialRampToValueAtTime(f * k * 0.94, t + 0.6); o.connect(g); o.start(t); o.stop(t + 0.62); } }
   horn(on) { if (!this.ok) return; if (on && !this.hornO) { const a = this.ac; this.hornO = [a.createOscillator(), a.createOscillator()]; this.hornG = a.createGain(); this.hornG.gain.value = 0.12; this.hornO.forEach((o, i) => { o.type = 'square'; o.frequency.value = i ? 392 : 311; o.connect(this.hornG); o.start(); }); this.hornG.connect(this.out); } else if (!on && this.hornO) { this.hornO.forEach(o => o.stop()); this.hornG.disconnect(); this.hornO = null; } }
   update(v, spec, cam) {
     if (!this.ok) return; const t = this.ac.currentTime, p = v.p, x = v.rpm / p.redline, hz = v.rpm / 60 * p.cyl, load = v.thr;

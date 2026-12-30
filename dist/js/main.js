@@ -19,7 +19,7 @@ initMats();
 buildWorld(scene, renderer, QUALITY);
 const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod;
 initTod(todStart); regenEnv();
-const DENSITY = [['Light', 70], ['Medium', 130], ['Heavy', 190], ['Rush Hour', 270]]; // cars within ~1 km of you
+const DENSITY = [['Light', 40], ['Medium', 70], ['Heavy', 95], ['Rush Hour', 108]]; // cars within ~1 km of you
 let density = (() => { try { const v = localStorage.getItem('visceralTraffic'); return v === null ? 1 : clamp(+v | 0, 0, 3); } catch (e) { return 1; } })();
 const traffic = new Traffic();
 traffic.setDensity(+QS.get('traffic') || DENSITY[density][1]);
