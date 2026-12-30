@@ -4,24 +4,25 @@ const W = { N: 0, P: [], T: [], R: [], S: [], L: 0, ds: 3, inSide: 1, colliders:
 const ROAD_HALF = 7.5, WALK = 13.2;
 
 // ---------- maps ----------
-// every map is the neon street kit; they differ in loop shape and theme (see THEMES in canyon.js)
-const NEON_MAP = o => Object.assign({ canyon: 1, precip: 'rain', wet: 1, ground: '#1b1e20', lake: false, tree: 'none', k: 24, pal: ['#3a3f44'], inH: [8, 12], outH: [8, 12], tall: 0, skip: 2, skyline: 1.4, hillH: 0.1, hill: 0x10161a, bill: [] }, o);
+// every map is the neon street kit; each has its own loop shape, theme (canyon.js) and city (cities.js)
+const NEON_MAP = o => Object.assign({ canyon: 1, precip: 'rain', wet: 1, ground: '#1b1e20', lake: false, tree: 'none', k: 24, pal: ['#3a3f44'], inH: [8, 12], outH: [8, 12], tall: 0, skip: 2, skyline: 1.4, hillH: 0.1, hill: 0x10161a }, o, { landmarks: !!o.city });
 const squircle = (a, b) => th => { const c = Math.cos(th), s = Math.sin(th), r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25); return [a * r, b * r]; };
+const wavy = (a, b, k, j) => th => [a * (1 + k * Math.sin(3 * th + j) + 0.03 * Math.sin(5 * th)), b * (1 + k * Math.sin(2 * th + j))];
 const MAPS = [
-  NEON_MAP({ id: 'canyon', name: 'Rain Canyon', blurb: 'Amber and teal in the downpour', theme: 'rain', tod: 4, shape: squircle(760, 660) }),
-  NEON_MAP({ id: 'neon', name: 'Neon Nights', blurb: 'Magenta midnight, long sweepers', theme: 'neon', tod: 10,
-    shape: th => [900 * (1 + 0.09 * Math.sin(3 * th + 1) + 0.04 * Math.sin(5 * th)), 650 * (1 + 0.08 * Math.sin(2 * th + 0.5))] }),
-  NEON_MAP({ id: 'sunset', name: 'Sunset Strip', blurb: 'Palms and neon at last light', theme: 'sunset', tod: 11,
-    shape: th => [1250 * (1 + 0.05 * Math.sin(2 * th + 0.3)), 520 * (1 + 0.06 * Math.sin(3 * th))] }),
-  NEON_MAP({ id: 'future', name: 'Skyway 2099', blurb: 'Light arches under violet towers', theme: 'future', tod: 12,
-    shape: th => [950 * (1 + 0.08 * Math.sin(3 * th) + 0.03 * Math.sin(5 * th + 1)), 720 * (1 + 0.07 * Math.sin(2 * th + 0.7))] }),
-  NEON_MAP({ id: 'drift', name: 'All Nights', blurb: 'All four, slowly fading into each other', theme: 'drift', tod: 4, shape: squircle(820, 700) }),
-  NEON_MAP({ id: 'world', name: 'World Circuit', blurb: 'Manhattan, Tokyo and the Golden Gate on one loop',
-    theme: 'rain', tod: 4, landmarks: true, shape: squircle(1140, 890) }),
+  NEON_MAP({ id: 'rio', art: 'linear-gradient(160deg,#14306a,#1f7a52 55%,#ff9d55)', city: 'rio', name: 'Rio de Janeiro', blurb: 'Guanabara Bay under the Redeemer', theme: 'rio', tod: 12, shape: wavy(1050, 760, 0.08, 0.6), hillH: 1.1, hill: 0x16301f }),
+  NEON_MAP({ id: 'tokyo', art: 'linear-gradient(160deg,#0a0c2a,#5a1470 55%,#ff2f9d)', city: 'tokyo', name: 'Tokyo Shuto', blurb: 'Neon canyons and stacked expressways', theme: 'tokyo', tod: 13, shape: wavy(900, 780, 0.07, 1.9) }),
+  NEON_MAP({ id: 'nyc', art: 'linear-gradient(160deg,#071030,#2a4a8a 55%,#e0934a)', city: 'nyc', name: 'New York', blurb: 'Midtown, the river road and the bridge', theme: 'nyc', tod: 14, shape: squircle(1080, 760) }),
+  NEON_MAP({ id: 'sf', art: 'linear-gradient(160deg,#2a4470,#8a8a90 50%,#c0442c)', city: 'sf', name: 'Golden Gate', blurb: 'Bayfront, fog and the red bridge', theme: 'sf', tod: 15, shape: wavy(1150, 800, 0.05, 0.2), hillH: 0.8, hill: 0x2a3424 }),
+  NEON_MAP({ id: 'miami', art: 'linear-gradient(160deg,#1c1a5c,#d04a9e 55%,#35e6d0)', city: 'miami', name: 'Miami', blurb: 'Ocean Drive at twilight', theme: 'miami', tod: 16, shape: squircle(1200, 620), hillH: 0 }),
+  NEON_MAP({ id: 'canyon', art: 'linear-gradient(160deg,#12333a,#6b5a34 55%,#c78a3a)', name: 'Rain Canyon', blurb: 'Arcade: amber and teal in the downpour', theme: 'rain', tod: 4, shape: squircle(760, 660) }),
 ];
-const MAP_IDX = (() => { try { const q = new URLSearchParams(location.search); if (q.has('map')) return Math.max(0, Math.min(MAPS.length - 1, (+q.get('map')) | 0)); const saved = localStorage.getItem('slipstreamMap2'); return saved === null ? MAPS.length - 1 : Math.max(0, Math.min(MAPS.length - 1, (+saved) | 0)); } catch (e) { return MAPS.length - 1; } })();
+const MAP_IDX = (() => {
+  const at = v => MAPS.findIndex((m, i) => m.id === v || String(i) === v);
+  let v = new URLSearchParams(location.search).get('map');
+  if (v === null) try { v = localStorage.getItem('visceralMap'); } catch (e) {}
+  return Math.max(0, at(v));
+})();
 W.map = MAPS[MAP_IDX];
-
 
 function colliderAdd(c) {
   const r = c.kind === 'box' ? Math.hypot(c.hw, c.hd) : c.r;
@@ -235,7 +236,7 @@ void main(){
   vec3 c=mix(uHor,uMid,smoothstep(0.0,0.28,h)); c=mix(c,uTop,smoothstep(0.2,0.85,h));
   if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,-0.3,h));
   float sd=max(dot(d,uSunDir),0.0);
-  c+=uSun*(pow(sd,900.0)*18.0+pow(sd,24.0)*0.35+pow(sd,6.0)*0.18);
+  c+=uSun*(pow(sd,900.0)*5.0+pow(sd,24.0)*0.22+pow(sd,6.0)*0.14);
   if(h>0.0){
     vec2 uv=d.xz/(h+0.22)*1.4+uTime*0.004; float n=vn(uv*2.0)*0.55+vn(uv*4.3)*0.3+vn(uv*9.0)*0.15; float cl=smoothstep(0.52,0.85,n)*smoothstep(0.0,0.2,h);
     vec3 cc=mix(uHor*1.15+uSun*0.25,uMid*1.1,0.35)*(0.55+0.6*pow(sd,2.0)); c=mix(c,cc,cl*0.75*(1.0-uNight*0.8));
@@ -258,6 +259,11 @@ const TODS = [
   { name: 'Fog', tr: 1.0, tg: 1.0, tb: 0.99, lr: 0.012, lg: 0.014, lb: 0.016, con: 0.98, el: 0.3, az: 0.9, top: '#98a6ae', mid: '#b6c0c4', hor: '#cdd2d2', sun: '#fff0d8', sunI: 1.3, hemiS: '#d0dae0', hemiG: '#666a62', hemiI: 0.85, fog: '#c2c9c9', fogD: 0.0065, night: 0.15, win: 0.3, lamp: 0.5, exp: 0.78 },
   { name: 'Neon Night', tr: 1.02, tg: 0.97, tb: 1.08, lr: 0.014, lg: 0.008, lb: 0.03, con: 1.06, el: 0.55, az: 3.6, top: '#07031a', mid: '#1c0a38', hor: '#4a1450', sun: '#b08cff', sunI: 0.45, hemiS: '#7a46aa', hemiG: '#1c2030', hemiI: 0.62, fog: '#2a0f3e', fogD: 0.0045, night: 0.95, win: 1.3, lamp: 0.8, exp: 1.0 },
   { name: 'Neon Sunset', tr: 1.07, tg: 0.98, tb: 0.95, lr: 0.014, lg: 0.008, lb: 0.022, con: 1.05, el: 0.09, az: 2.6, top: '#2a1c52', mid: '#a04a78', hor: '#ff8a4a', sun: '#ffa060', sunI: 2.4, hemiS: '#e0a0a8', hemiG: '#40282c', hemiI: 0.68, fog: '#a8525c', fogD: 0.0028, night: 0.6, win: 1.1, lamp: 0.7, exp: 0.95 },
+  { name: 'Rio Dusk', tr: 1.07, tg: 1.0, tb: 0.93, lr: 0.008, lg: 0.008, lb: 0.022, con: 1.06, el: 0.09, az: 2.4, top: '#152a66', mid: '#7a4f8e', hor: '#ff9d55', sun: '#ffb46a', sunI: 2.5, hemiS: '#c8a8d0', hemiG: '#3c4038', hemiI: 0.68, fog: '#8a5a68', fogD: 0.0016, night: 0.65, win: 1.2, lamp: 0.75, exp: 0.98 },
+  { name: 'Tokyo Rain', tr: 0.99, tg: 0.98, tb: 1.08, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.08, el: 0.5, az: 3.6, top: '#060818', mid: '#151a3a', hor: '#3a2a58', sun: '#9fb0ff', sunI: 0.4, hemiS: '#5a62b0', hemiG: '#2a2430', hemiI: 0.58, fog: '#1d1a38', fogD: 0.0046, night: 1, win: 1.45, lamp: 0.85, exp: 1.05 },
+  { name: 'New York Night', tr: 1.02, tg: 1.0, tb: 1.04, lr: 0.01, lg: 0.012, lb: 0.026, con: 1.06, el: 0.14, az: 4.1, top: '#071030', mid: '#1c2e62', hor: '#b06a4a', sun: '#ffb884', sunI: 1.2, hemiS: '#6c80c0', hemiG: '#332c2a', hemiI: 0.66, fog: '#343a5c', fogD: 0.0017, night: 0.88, win: 1.4, lamp: 0.9, exp: 1.08 },
+  { name: 'Bay Fog', tr: 1.05, tg: 1.0, tb: 0.95, lr: 0.014, lg: 0.014, lb: 0.022, con: 1.02, el: 0.11, az: 2.0, top: '#2a4470', mid: '#8496ac', hor: '#f0b088', sun: '#ffc28a', sunI: 2.4, hemiS: '#c6ccd8', hemiG: '#54483c', hemiI: 0.75, fog: '#a8a0a2', fogD: 0.0033, night: 0.35, win: 0.8, lamp: 0.6, exp: 0.9 },
+  { name: 'Miami Twilight', tr: 1.04, tg: 0.98, tb: 1.06, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.05, el: 0.06, az: 2.8, top: '#1c1a5c', mid: '#8a4a9e', hor: '#ff8a8a', sun: '#ff9a7a', sunI: 1.9, hemiS: '#b090d8', hemiG: '#3a3448', hemiI: 0.72, fog: '#7a4c7a', fogD: 0.0017, night: 0.7, win: 1.25, lamp: 0.8, exp: 1.0 },
   { name: 'Skyway Blue', tr: 0.96, tg: 1.0, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.08, az: 3.9, top: '#06102e', mid: '#1c2f7a', hor: '#6a4ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.7, fog: '#1c2860', fogD: 0.0026, night: 0.85, win: 1.4, lamp: 0.85, exp: 1.1 },
 ];
 function todCopy(t) {
@@ -459,16 +465,6 @@ function buildWorld(scene, renderer, quality) {
     vertexShader: 'attribute float size; attribute vec3 color; varying vec3 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/(-mv.z); gl_Position=projectionMatrix*mv; }',
     fragmentShader: 'uniform sampler2D uTex; uniform float uInt; varying vec3 vC; void main(){ vec4 t=texture2D(uTex,gl_PointCoord); gl_FragColor=vec4(vC*t.a*uInt,t.a*uInt); }' });
   const gpts = new THREE.Points(ggeo, W.glowMat); gpts.frustumCulled = false; gpts.renderOrder = 4; scene.add(gpts);
-
-  // billboards
-  const names = W.map.bill;
-  names.forEach((nm, k) => {
-    const tex = canvasTex(512, 160, (x, w, h) => { x.fillStyle = '#0a0a12'; x.fillRect(0, 0, w, h); x.strokeStyle = nm[1]; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = nm[1]; x.shadowColor = nm[1]; x.shadowBlur = 24; x.font = 'bold 64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(nm[0], w / 2, h / 2 + 4); }, { repeat: false });
-    const q = posAt(W.L * (k + 0.5) / names.length + 100, -IN * (WALK + 4.5)), ang = Math.atan2(q.tx, q.tz) + (IN < 0 ? 0 : Math.PI) + Math.PI;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); m.position.set(q.x, 11, q.z); m.rotation.y = Math.atan2(q.tz, -q.tx) + Math.PI / 2 * (IN < 0 ? 1 : -1) * 0 + (IN > 0 ? Math.PI : 0) + Math.PI / 2; m.rotation.y = Math.atan2(IN * q.tz, -IN * q.tx) ; scene.add(m);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 11, 6), new THREE.MeshStandardMaterial({ color: C(0x222226) })); post.position.set(q.x, 5.5, q.z); scene.add(post);
-    gp.length = 0;
-  });
 
   // lights
   W.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6); scene.add(W.hemi);

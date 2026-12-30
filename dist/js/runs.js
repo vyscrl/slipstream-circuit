@@ -1,59 +1,87 @@
 'use strict';
-// ---------- runs: drive until a hard crash, see the result, go again. Score stays distance only: no near-miss or cutting-up bonus. ----------
+// ---------- runs: a crash never ends one. World Tour drives city to city. Score stays distance only: no near-miss or cutting-up bonus. ----------
 const RUN = (() => {
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const HARD = 8, GRACE = 2.5; // closing speed (m/s) that ends a run; seconds of protection after a start
+  const HARD = 8, LEG = 3 * 1609.34; // closing speed (m/s) that counts as a crash; metres driven in each tour city
+  const TOUR = ['rio', 'miami', 'nyc', 'london', 'paris', 'dubai', 'hongkong', 'tokyo', 'sydney', 'sf']; // eastward; cities without a map are skipped
   const KMH = 3.6, MPH = 2.23694, MILE = 1609.34;
   const GOALS = [
-    ['Drive 1 mile without a crash', r => r.dist / MILE], ['Reach 150 mph', r => r.top * MPH / 150], ['Stay above 100 mph for 20 seconds', r => r.fastBest / 20],
-    ['Drive 3 miles without a crash', r => r.dist / (3 * MILE)], ['Last 3 minutes', r => r.time / 180], ['Reach 180 mph', r => r.top * MPH / 180],
-    ['Finish a full lap without a crash', r => r.dist / W.L], ['Stay above 130 mph for 30 seconds', r => r.fasterBest / 30], ['Drive 8 miles without a crash', r => r.dist / (8 * MILE)],
+    ['Drive 1 mile without a crash', r => r.clean / MILE], ['Reach 150 mph', r => r.top * MPH / 150], ['Stay above 100 mph for 20 seconds', r => r.fastBest / 20],
+    ['Drive 3 miles without a crash', r => r.clean / (3 * MILE)], ['Last 3 minutes', r => r.time / 180], ['Reach 180 mph', r => r.top * MPH / 180],
+    ['Finish a full lap without a crash', r => r.clean / W.L], ['Stay above 130 mph for 30 seconds', r => r.fasterBest / 30], ['Drive 8 miles without a crash', r => r.clean / (8 * MILE)],
   ];
-  const R = { mode: load('visceralMode', 'run') === 'cruise' ? 'cruise' : 'run', over: false, r: null };
-  const fresh = () => ({ dist: 0, time: 0, top: 0, fast: 0, fastBest: 0, faster: 0, fasterBest: 0 });
-  let goal = load('visceralGoal', 0) | 0, live = false, card, bar, wait = 0;
+  const saved = load('visceralMode', 'run');
+  const R = { mode: ['cruise', 'tour'].includes(saved) ? saved : 'run', over: false, r: null };
+  const fresh = () => ({ dist: 0, clean: 0, time: 0, fast: 0, fastBest: 0, faster: 0, fasterBest: 0 });
+  let goal = load('visceralGoal', 0) | 0, live = false, card, bar, crashed = 0, savedAt = 0, record = false;
+  const tour = Object.assign({ leg: 0, lap: 0, legDist: 0, total: 0 }, load('visceralTour', {}));
   const slot = () => W.map.id + ':' + density; // bests are kept per track and traffic level
   const best = () => load('visceralRuns', {})[slot()] || 0;
-  const dist = m => (units ? (m / MILE).toFixed(2) + ' mi' : (m / 1000).toFixed(2) + ' km'), pace = v => Math.round(v * (units ? MPH : KMH)) + (units ? ' mph' : ' km/h');
-  const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-
-  R.start = () => { R.r = fresh(); R.over = false; wait = 0; live = R.mode === 'run' && (!shotAuto || QS.has('run')); card.classList.add('hide'); bar.classList.toggle('hide', !live); if (live) paintGoal(); };
-  R.stop = () => { live = false; R.over = false; card.classList.add('hide'); bar.classList.add('hide'); };
-  R.step = dt => {
-    if (R.over) { wait += dt; return; }
-    if (!live) return;
-    const r = R.r, v = Math.max(0, veh.vf); r.time += dt; if (v > 5) r.dist += v * dt; r.top = Math.max(r.top, v);
-    r.fast = v * MPH > 100 ? r.fast + dt : 0; r.fastBest = Math.max(r.fastBest, r.fast); r.faster = v * MPH > 130 ? r.faster + dt : 0; r.fasterBest = Math.max(r.fasterBest, r.faster);
-    const done = GOALS[goal % GOALS.length][1](r);
-    bar.lastChild.firstChild.style.width = Math.min(100, done * 100).toFixed(1) + '%';
-    if (done >= 1) { toast('Goal complete: ' + GOALS[goal % GOALS.length][0]); goal++; save('visceralGoal', goal); r.goals = (r.goals || 0) + 1; r.fast = r.fastBest = r.faster = r.fasterBest = 0; paintGoal(); }
-  };
-  function paintGoal() { bar.firstChild.textContent = GOALS[goal % GOALS.length][0]; }
-  R.hit = speed => { // true when this hit ended the run
-    if (!live || R.over || speed < HARD || R.r.time < GRACE) return false;
-    R.over = true; wait = 0;
-    const r = R.r, was = best(), record = r.dist > was;
-    if (record) { const all = load('visceralRuns', {}); all[slot()] = Math.round(r.dist); save('visceralRuns', all); }
-    const row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
-    card.querySelector('h2').textContent = record ? 'NEW BEST' : 'RUN OVER';
-    card.querySelector('.big').textContent = dist(r.dist);
-    card.querySelector('.rows').innerHTML = row('Best here', dist(Math.max(was, r.dist))) + row('Time', clock(r.time)) + row('Top speed', pace(r.top)) + row('Average', pace(r.dist / Math.max(r.time, 1))) + (r.goals ? row('Goals', r.goals) : '');
-    card.classList.remove('hide'); bar.classList.add('hide');
-    return true;
-  };
-  R.key = code => { // true when the key was used here
-    if (!R.over) { if (live && code === 'KeyR') { restart(); return true; } return false; }
-    if (code === 'Escape') { R.stop(); setPause(true); return true; }
-    if (wait > 0.35 && ['Enter', 'Space', 'KeyR'].includes(code)) restart();
-    return true;
-  };
-  function restart() {
-    respawn(); veh.vf = 18; veh.gear = 2; veh.nitro = 1; sc.total = 0;
-    const at = lastRunS(); for (const c of traffic.cars) { const d = wrapS(c.s - at); if (d > -30 && d < 45 && Math.abs(c.lat - 1.8) < 2) { c.s = (at + 50 + (c.s % 37)) % W.L; traffic.place(c); } }
-    $('toast').classList.remove('on'); R.start();
+  const dist = m => (units ? (m / MILE).toFixed(1) + ' mi' : (m / 1000).toFixed(1) + ' km');
+  const cities = () => MAPS.filter(m => m.city).sort((a, b) => (TOUR.indexOf(a.city) + 1 || 99) - (TOUR.indexOf(b.city) + 1 || 99));
+  const stop = () => { const c = cities(); return c[tour.leg % c.length]; };
+  const touring = () => live && R.mode === 'tour';
+  function travel() { // maps are built once per page, so a new city is a reload that drives straight off
+    save('visceralTour', tour); save('visceralMap', stop().id);
+    const q = new URLSearchParams(location.search); q.delete('map'); q.delete('tod'); q.set('car', carIdx); q.set('tour', '1'); location.search = q.toString();
   }
+
+  R.start = () => {
+    R.r = fresh(); crashed = 0; record = false; live = R.mode !== 'cruise' && (!shotAuto || QS.has('run'));
+    card.classList.add('hide'); bar.classList.toggle('hide', !live);
+    if (!live) return;
+    if (R.mode === 'tour') { if (stop().id !== W.map.id) travel(); else toast('World Tour: ' + W.map.name); }
+    paint();
+  };
+  R.stop = () => { live = false; R.over = false; card.classList.add('hide'); bar.classList.add('hide'); save('visceralTour', tour); };
+  R.step = dt => {
+    if (!live || R.over) return;
+    const r = R.r, v = Math.max(0, veh.vf), d = v > 5 ? v * dt : 0; r.time += dt; r.dist += d; r.clean += d;
+    r.fast = v * MPH > 100 ? r.fast + dt : 0; r.fastBest = Math.max(r.fastBest, r.fast); r.faster = v * MPH > 130 ? r.faster + dt : 0; r.fasterBest = Math.max(r.fasterBest, r.faster);
+    if (crashed && (crashed += dt) > 1.6) { if (stuck()) recover(); if (crashed > 4) crashed = 0; }
+    if (r.time - savedAt > 2 || r.time < savedAt) { savedAt = r.time; keep(); }
+    if (R.mode === 'tour') { tour.legDist += d; tour.total += d; if (tour.legDist >= LEG) arrive(); }
+    else if (GOALS[goal % GOALS.length][1](r) >= 1) { toast('Goal complete: ' + GOALS[goal % GOALS.length][0]); goal++; save('visceralGoal', goal); r.fast = r.fastBest = r.faster = r.fasterBest = 0; }
+    paint();
+  };
+  function keep() {
+    if (R.mode === 'tour') save('visceralTour', tour);
+    const all = load('visceralRuns', {}); if (R.r.dist <= (all[slot()] || 0)) return;
+    if (!record && all[slot()] > 500) toast('New best distance');
+    record = true; all[slot()] = Math.round(R.r.dist); save('visceralRuns', all);
+  }
+  function paint() {
+    const on = R.mode === 'tour', done = on ? tour.legDist / LEG : GOALS[goal % GOALS.length][1](R.r);
+    const text = on ? `${W.map.name.toUpperCase()}  ·  STOP ${tour.leg % cities().length + 1}/${cities().length}  ·  ${dist(Math.max(0, LEG - tour.legDist))} TO GO` : GOALS[goal % GOALS.length][0];
+    if (bar.firstChild.textContent !== text) bar.firstChild.textContent = text;
+    bar.lastChild.firstChild.style.width = Math.min(100, done * 100).toFixed(1) + '%';
+  }
+  function arrive() {
+    const from = W.map.name, n = cities().length;
+    tour.legDist = 0; tour.leg++; if (tour.leg >= n) { tour.leg = 0; tour.lap++; }
+    save('visceralTour', tour); R.over = true; // main.js coasts the car to a stop while over
+    card.querySelector('h2').textContent = tour.leg ? from.toUpperCase() + ' CLEARED' : 'AROUND THE WORLD';
+    card.querySelector('.big').textContent = stop().name;
+    card.querySelector('.rows').innerHTML = `<div><span>Stop</span><b>${tour.leg + 1} of ${n}</b></div><div><span>Tour distance</span><b>${dist(tour.total)}</b></div>` + (tour.lap ? `<div><span>World laps</span><b>${tour.lap}</b></div>` : '');
+    card.classList.remove('hide'); bar.classList.add('hide');
+  }
+  R.hit = speed => { // a crash only breaks the clean streak; the run goes on
+    if (live && !R.over && speed >= HARD) { R.r.clean = 0; crashed = crashed || 1e-3; }
+    return false;
+  };
   const lastRunS = () => { roadQuery(veh.x, veh.z, -1, rq); return rq.s; };
+  function stuck() { const d = veh.yaw - spawnPose(lastRunS(), 1.8).yaw; return Math.cos(d) < 0.6 || veh.vf < 3; }
+  function recover() { // back in lane at a rolling speed, with the road ahead cleared
+    crashed = 0; respawn(); veh.vf = 18; veh.gear = 2;
+    const at = lastRunS(); for (const c of traffic.cars) { const d = wrapS(c.s - at); if (d > -30 && d < 45 && Math.abs(c.lat - 1.8) < 2) { c.s = (at + 50 + (c.s % 37)) % W.L; traffic.place(c); } }
+  }
+  R.key = code => { // true when the key was used here
+    if (!R.over) { if (live && code === 'KeyR') { recover(); return true; } return false; }
+    if (code === 'Escape') { R.stop(); setPause(true); return true; }
+    if (['Enter', 'Space'].includes(code)) travel();
+    return true;
+  };
   function setMode(m) { R.mode = m; save('visceralMode', m); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
 
   R.init = () => {
@@ -64,16 +92,22 @@ const RUN = (() => {
 #runcard .in{width:min(360px,calc(100vw - 32px));padding:26px 30px;border-radius:16px;text-align:center}#runcard h2{font-style:italic;letter-spacing:.3em;font-size:16px;color:var(--amber)}
 #runcard .big{font-size:56px;font-weight:900;font-style:italic;line-height:1.15;font-variant-numeric:tabular-nums}#runcard .rows{margin:14px 0 20px;font-size:13px}
 #runcard .rows div{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}#runcard .rows span{color:var(--mute)}
-#mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}#mode button{padding:7px 4px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.04em;background:rgba(255,255,255,.07)}#mode button.on{background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710}
+#mode{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:8px}#mode button{padding:7px 4px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.04em;background:rgba(255,255,255,.07)}#mode button.on{background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710}
 @media (max-height:719px){.map{height:24px}.opts{gap:6px}.opts .glass{padding:7px 12px}}@media (max-width:760px){#runbar{top:128px}}`;
     document.head.appendChild(css);
     bar = document.createElement('div'); bar.id = 'runbar'; bar.className = 'hide'; bar.innerHTML = '<span></span><i><b></b></i>'; $('hud').appendChild(bar);
     card = document.createElement('div'); card.id = 'runcard'; card.className = 'hide';
-    card.innerHTML = '<div class="in glass"><h2></h2><div class="big"></div><div class="rows"></div><div class="row"><button class="b">GO AGAIN</button><button class="b g">MENU</button></div><p class="keys"><kbd>R</kbd> or <kbd>Enter</kbd> go again</p></div>';
+    card.innerHTML = '<div class="in glass"><h2></h2><div class="big"></div><div class="rows"></div><div class="row"><button class="b">FLY THERE</button><button class="b g">MENU</button></div><p class="keys"><kbd>Enter</kbd> fly there</p></div>';
     document.body.appendChild(card);
-    const [again, menu] = card.querySelectorAll('button'); again.onclick = () => { if (R.over) restart(); }; menu.onclick = () => { R.stop(); $('btnMenu').click(); };
-    const box = document.createElement('div'); box.className = 'glass'; box.innerHTML = '<span>MODE</span><div id="mode"><button data-m="run">Runs</button><button data-m="cruise">Cruise</button></div>';
+    const [go, menu] = card.querySelectorAll('button'); go.onclick = () => { if (R.over) travel(); }; menu.onclick = () => { R.stop(); $('btnMenu').click(); };
+    const box = document.createElement('div'); box.className = 'glass'; box.innerHTML = '<span>MODE</span><div id="mode"><button data-m="tour">World Tour</button><button data-m="run">Free Run</button><button data-m="cruise">Cruise</button></div>';
     document.querySelector('.opts').prepend(box); box.querySelectorAll('button').forEach(b => { b.onclick = () => setMode(b.dataset.m); }); setMode(R.mode);
+    if (QS.has('tour') && R.mode === 'tour') {
+      setTimeout(startDrive, 0);
+      const q = new URLSearchParams(location.search); q.delete('tour'); try { history.replaceState(null, '', '?' + q); } catch (e) {} // a later reload stays in the menu
+    }
+    // a tour reload starts without a click, so sound has to wait for the first input
+    for (const type of ['keydown', 'pointerdown']) addEventListener(type, () => { if (state === 'drive') snd.resume(); }, { once: true });
   };
   return R;
 })();

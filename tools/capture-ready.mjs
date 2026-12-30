@@ -46,7 +46,7 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
 function send(method, params = {}) {
   const id = ++nextId;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)); }, 45000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)); }, process.env.CAPTURE_PROBE ? 240000 : 45000);
     pending.set(id, {
       resolve: v => { clearTimeout(timer); resolve(v); },
       reject: e => { clearTimeout(timer); reject(e); },
@@ -94,7 +94,7 @@ const measure = `new Promise(resolve => {
     if (times.length < 120) return requestAnimationFrame(tick);
     const sorted = [...times].sort((a, b) => a - b), mean = times.reduce((a, b) => a + b) / times.length;
     const round = v => Math.round(v * 100) / 100;
-    resolve({ ...s, fixed, readyMs, frames: times.length, medianMs: round((sorted[59] + sorted[60]) / 2),
+    resolve({ ...s, bootMs: window.__bootMs, fixed, readyMs, frames: times.length, medianMs: round((sorted[59] + sorted[60]) / 2),
       p95Ms: round(sorted[113]), avgFps: round(1000 / mean),
       pixelRatioStart: round(startRatio), pixelRatioEnd: round(__g.renderer.getPixelRatio()) });
   };
@@ -115,8 +115,8 @@ try {
   if (errors.length && !(await evaluate('Boolean(window.__g)'))) {
     throw new Error('The game failed during startup.');
   }
-  const probe = process.env.CAPTURE_GARAGE === '1'
-    ? readFileSync(new URL('./check-garage.js', import.meta.url), 'utf8') : measure;
+  const script = process.env.CAPTURE_PROBE || (process.env.CAPTURE_GARAGE === '1' && new URL('./check-garage.js', import.meta.url));
+  const probe = script ? readFileSync(script, 'utf8') : measure;
   const report = await evaluate(probe);
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(output, Buffer.from(shot.data, 'base64'));

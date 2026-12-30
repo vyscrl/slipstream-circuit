@@ -1,0 +1,189 @@
+'use strict';
+// ---------- billboards: photographed-looking campaigns for invented brands, on real steelwork ----------
+// Loaded before canyon.js. Car campaigns use the game's own showroom renders (adphotos.js, embedded so file:// works).
+const AD_W = 1024, AD_H = 512;
+const AD_FONT = '"Helvetica Neue", "Avenir Next", Arial, sans-serif';
+let AD_ART = null;
+
+function adBase(x, top, bottom, glowX, glowY, glow) { // studio sweep with a soft key light
+  const g = x.createLinearGradient(0, 0, 0, AD_H); g.addColorStop(0, top); g.addColorStop(1, bottom); x.fillStyle = g; x.fillRect(0, 0, AD_W, AD_H);
+  const k = x.createRadialGradient(glowX, glowY, 0, glowX, glowY, 420); k.addColorStop(0, glow); k.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = k; x.fillRect(0, 0, AD_W, AD_H);
+}
+function adType(x, lines, left, color) { // [text, size, baseline, weight, tracking]
+  x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  for (const [text, size, y, weight = '800', track = 0] of lines) {
+    x.font = `${weight} ${size}px ${AD_FONT}`;
+    let px = left;
+    if (!track) x.fillText(text, left, y, AD_W - left - 30);
+    else for (const c of text) { x.fillText(c, px, y); px += x.measureText(c).width + track; }
+  }
+}
+const floorShadow = (x, cx, y, w, a = 0.55) => { x.save(); x.translate(cx, y); x.scale(1, 0.12); const g = x.createRadialGradient(0, 0, 0, 0, 0, w); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, w, 0, TAU); x.fill(); x.restore(); };
+const gloss = (x, left, right, stops) => { const g = x.createLinearGradient(left, 0, right, 0); stops.forEach(([p, c]) => g.addColorStop(p, c)); return g; };
+function roundRect(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
+
+const CAMPAIGNS = [
+  x => { // soft drink can with condensation
+    adBase(x, '#c5121f', '#4a0208', 780, 220, 'rgba(255,170,120,.55)');
+    floorShadow(x, 790, 452, 180);
+    x.fillStyle = gloss(x, 690, 890, [[0, '#57060c'], [0.18, '#e2202c'], [0.32, '#ffd7d7'], [0.42, '#d8131f'], [0.78, '#a50d17'], [1, '#3c0308']]); roundRect(x, 690, 76, 200, 372, 26); x.fill();
+    x.fillStyle = gloss(x, 700, 880, [[0, '#4a4f55'], [0.35, '#f4f6f8'], [0.7, '#8b9298'], [1, '#3a3e43']]); roundRect(x, 700, 60, 180, 24, 9); x.fill(); roundRect(x, 700, 442, 180, 14, 6); x.fill();
+    x.save(); x.translate(790, 270); x.rotate(-Math.PI / 2); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `italic 900 92px ${AD_FONT}`; x.fillText('NOVA', 0, 8); x.font = `700 30px ${AD_FONT}`; x.fillText('C  O  L  A', 0, 58); x.restore();
+    const r = localRand(31); for (let i = 0; i < 260; i++) { const px = 696 + r() * 188, py = 92 + r() * 340, s = 0.8 + r() * r() * 4.5; x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.arc(px + 1, py + 1.5, s, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(px - s * 0.3, py - s * 0.3, s * 0.45, 0, TAU); x.fill(); }
+    adType(x, [['ICE COLD.', 108, 224, '900'], ['ZERO GRAVITY.', 72, 312, '300'], ['ZERO SUGAR  ·  330 ml', 24, 430, '500', 4]], 56, '#fff');
+  },
+  x => { // wristwatch
+    adBase(x, '#0b1622', '#020408', 250, 230, 'rgba(90,140,200,.4)');
+    floorShadow(x, 268, 462, 190, 0.7);
+    x.fillStyle = gloss(x, 210, 330, [[0, '#14100c'], [0.45, '#5a3a24'], [1, '#160e08']]); roundRect(x, 214, -30, 108, 570, 26); x.fill();
+    x.strokeStyle = 'rgba(230,200,160,.45)'; x.setLineDash([7, 7]); x.lineWidth = 2; for (const l of [226, 310]) { x.beginPath(); x.moveTo(l, 0); x.lineTo(l, 512); x.stroke(); } x.setLineDash([]);
+    const ring = (rad, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(268, 256, rad, 0, TAU); x.fill(); };
+    ring(150, gloss(x, 118, 418, [[0, '#6c6458'], [0.25, '#fbf3df'], [0.5, '#8d8270'], [0.75, '#e9dcc0'], [1, '#4c463c']])); ring(132, '#20242c'); ring(124, '#0a1a30');
+    x.save(); x.translate(268, 256); for (let i = 0; i < 60; i++) { x.rotate(TAU / 60); x.fillStyle = '#e8e2d0'; x.fillRect(-1, -118, 2, i % 5 === 4 ? 20 : 8); }
+    for (const [a, len, w] of [[-1.05, 68, 9], [1.05, 102, 6], [3.5, 106, 2]]) { x.save(); x.rotate(a); x.fillStyle = w === 2 ? '#e8502c' : '#f4efe2'; x.fillRect(-w / 2, -len, w, len + 18); x.restore(); }
+    x.restore(); ring(8, '#d8c9a4');
+    x.fillStyle = '#d9cfb6'; x.textAlign = 'center'; x.font = `600 17px ${AD_FONT}`; x.fillText('AURELIAN', 268, 208); x.font = `400 12px ${AD_FONT}`; x.fillText('AUTOMATIC · 300 m', 268, 316);
+    x.save(); x.globalAlpha = 0.16; x.fillStyle = '#fff'; x.beginPath(); x.ellipse(228, 200, 74, 34, -0.7, 0, TAU); x.fill(); x.restore();
+    adType(x, [['AURELIAN', 76, 226, '300', 12], ['Time, engineered.', 40, 292, '300'], ['GENEVA  ·  SINCE 1911', 20, 420, '500', 6]], 500, '#efe6d2');
+  },
+  x => { // headphones
+    adBase(x, '#f2b21c', '#b4560a', 740, 250, 'rgba(255,240,190,.75)');
+    floorShadow(x, 750, 450, 210, 0.45);
+    x.lineCap = 'round'; x.strokeStyle = gloss(x, 600, 900, [[0, '#0c0c0e'], [0.4, '#6b6b72'], [1, '#101012']]); x.lineWidth = 34; x.beginPath(); x.arc(750, 252, 146, Math.PI, 0); x.stroke();
+    x.strokeStyle = 'rgba(255,255,255,.28)'; x.lineWidth = 5; x.beginPath(); x.arc(750, 252, 158, Math.PI * 1.08, Math.PI * 1.6); x.stroke();
+    for (const [cx, flip] of [[604, 1], [896, -1]]) { x.fillStyle = gloss(x, cx - 58, cx + 58, [[0, '#111114'], [0.35, '#55555e'], [1, '#0a0a0c']]); roundRect(x, cx - 56, 236, 112, 180, 52); x.fill(); x.fillStyle = '#1b1b1f'; roundRect(x, cx - 56 + flip * 42, 252, 70, 148, 32); x.fill(); x.strokeStyle = '#d9a25a'; x.lineWidth = 4; x.beginPath(); x.arc(cx - flip * 14, 326, 26, 0, TAU); x.stroke(); }
+    adType(x, [['HEAR', 132, 210, '900'], ['NOTHING ELSE.', 58, 280, '800'], ['SONARA  QX-9  ·  60 h', 24, 424, '600', 3]], 58, '#1a0f04');
+  },
+  x => { // fragrance
+    adBase(x, '#2a0f3c', '#050208', 700, 260, 'rgba(230,120,200,.55)');
+    floorShadow(x, 730, 456, 190, 0.6);
+    x.fillStyle = gloss(x, 640, 820, [[0, 'rgba(120,50,140,.9)'], [0.2, 'rgba(255,215,245,.95)'], [0.34, 'rgba(180,70,170,.85)'], [0.8, 'rgba(90,30,120,.9)'], [1, 'rgba(230,170,240,.9)']]); roundRect(x, 640, 168, 180, 282, 30); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 3; roundRect(x, 650, 178, 160, 262, 24); x.stroke();
+    x.fillStyle = gloss(x, 690, 770, [[0, '#7a5a20'], [0.3, '#fff0bc'], [0.65, '#b8903c'], [1, '#5a4014']]); roundRect(x, 692, 90, 76, 70, 8); x.fill(); x.fillRect(712, 156, 36, 16);
+    x.fillStyle = '#fbeaf6'; x.textAlign = 'center'; x.font = `300 34px ${AD_FONT}`; x.fillText('L U M E', 730, 316); x.font = `400 14px ${AD_FONT}`; x.fillText('EAU DE PARFUM', 730, 346);
+    adType(x, [['after', 100, 224, 'italic 200'], ['midnight', 100, 314, 'italic 200'], ['THE NEW FRAGRANCE BY LUME', 21, 420, '500', 5]], 70, '#f6dcef');
+  },
+  x => { // airline
+    adBase(x, '#0a2a66', '#e8906a', 800, 420, 'rgba(255,200,140,.7)');
+    const r = localRand(77); for (let i = 0; i < 90; i++) { const px = r() * AD_W, py = 330 + r() * 180, s = 20 + r() * 80; const g = x.createRadialGradient(px, py, 0, px, py, s); g.addColorStop(0, 'rgba(255,230,215,.28)'); g.addColorStop(1, 'rgba(255,230,215,0)'); x.fillStyle = g; x.fillRect(px - s, py - s, s * 2, s * 2); }
+    x.save(); x.translate(700, 180); x.rotate(-0.16);
+    x.fillStyle = '#aab6c8'; x.beginPath(); x.moveTo(-30, 0); x.lineTo(-150, 116); x.lineTo(-104, 120); x.lineTo(80, 6); x.fill();
+    const body = x.createLinearGradient(0, -34, 0, 34); body.addColorStop(0, '#ffffff'); body.addColorStop(0.55, '#e4e9f2'); body.addColorStop(1, '#6d7b92'); x.fillStyle = body;
+    x.beginPath(); x.moveTo(-230, -8); x.quadraticCurveTo(-60, -40, 150, -30); x.quadraticCurveTo(250, -18, 256, 2); x.quadraticCurveTo(230, 26, 120, 30); x.quadraticCurveTo(-80, 34, -230, 6); x.fill();
+    x.fillStyle = '#c4123c'; x.beginPath(); x.moveTo(-190, -10); x.lineTo(-250, -112); x.lineTo(-206, -112); x.lineTo(-118, -20); x.fill();
+    x.fillStyle = '#12284a'; for (let i = -12; i < 14; i++) x.fillRect(i * 12, -10, 5, 8);
+    x.restore();
+    adType(x, [['MERIDIAN', 84, 130, '800'], ['Tomorrow, today.', 44, 190, '300'], ['RIO · TOKYO · NEW YORK · SAN FRANCISCO · MIAMI', 22, 470, '600', 2]], 56, '#fff');
+  },
+  x => { // ramen
+    adBase(x, '#14100c', '#050302', 740, 280, 'rgba(255,150,60,.5)');
+    floorShadow(x, 740, 440, 260, 0.8);
+    x.fillStyle = gloss(x, 540, 940, [[0, '#2a0604'], [0.3, '#c22718'], [0.45, '#ff8a6a'], [0.6, '#a81a10'], [1, '#1c0302']]); x.beginPath(); x.moveTo(540, 256); x.bezierCurveTo(560, 470, 920, 470, 940, 256); x.fill();
+    x.fillStyle = '#e8c27a'; x.beginPath(); x.ellipse(740, 256, 200, 62, 0, 0, TAU); x.fill();
+    const r = localRand(5); x.lineWidth = 6; x.strokeStyle = '#f7e3a4'; for (let i = 0; i < 46; i++) { const px = 600 + r() * 260, py = 232 + r() * 44; x.beginPath(); x.moveTo(px, py); x.bezierCurveTo(px + 20, py - 24, px + 40, py + 24, px + 70, py - 4); x.stroke(); }
+    for (const [ex, ey] of [[660, 238], [824, 266]]) { x.fillStyle = '#fffaf0'; x.beginPath(); x.ellipse(ex, ey, 42, 25, 0.2, 0, TAU); x.fill(); x.fillStyle = '#ffa31a'; x.beginPath(); x.ellipse(ex, ey, 20, 13, 0.2, 0, TAU); x.fill(); }
+    x.fillStyle = '#2f7a2a'; for (let i = 0; i < 90; i++) x.fillRect(690 + r() * 130, 218 + r() * 60, 7, 4);
+    x.strokeStyle = 'rgba(255,255,255,.14)'; x.lineWidth = 16; for (let i = 0; i < 4; i++) { const px = 650 + i * 62; x.beginPath(); x.moveTo(px, 190); x.bezierCurveTo(px - 46, 140, px + 46, 100, px, 40); x.stroke(); }
+    adType(x, [['一番ラーメン', 80, 200, '900'], ['ICHIBAN RAMEN', 50, 276, '800'], ['OPEN ALL NIGHT  ·  24時間営業', 26, 420, '600']], 52, '#ffe9c4');
+  },
+];
+function carCampaign(shot, maker, model, line, tone) {
+  return x => {
+    adBase(x, tone, '#04040a', 660, 270, 'rgba(255,255,255,.14)');
+    if (shot) {
+      const { img, cols, rows, i } = shot, w = img.width / cols, h = img.height / rows;
+      x.save(); x.globalCompositeOperation = 'lighten'; x.drawImage(img, (i % cols) * w, Math.floor(i / cols) * h, w, h, 300, 28, 750, 750 * h / w); x.restore();
+    }
+    const fade = x.createLinearGradient(0, 0, 620, 0); fade.addColorStop(0, 'rgba(0,0,0,.72)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = fade; x.fillRect(0, 0, 620, AD_H);
+    adType(x, [[maker, 30, 118, '600', 9], [model, 78, 200, '900'], [line, 34, 256, '300'], ['VISCERAL MOTORS  ·  TEST DRIVE TONIGHT', 20, 446, '600', 3]], 50, '#fff');
+  };
+}
+const CAR_ADS = [['amggt', 'MERCEDES-AMG', 'GT', 'Built for the long way home.', '#3a4250'], ['f458', 'FERRARI', '458', 'Red is a feeling.', '#5a1014'], ['aventador', 'LAMBORGHINI', 'AVENTADOR', 'Wake the city.', '#4a3a08'], ['p911', 'PORSCHE', '911', 'Still the one.', '#14303a']];
+
+function paintAd(t, draw) { // repaint a campaign, with the vinyl seams and grain of a printed face
+  const x = t.image.getContext('2d');
+  x.clearRect(0, 0, AD_W, AD_H); draw(x);
+  const r = localRand(9);
+  x.fillStyle = 'rgba(0,0,0,.14)'; for (let px = AD_W / 4; px < AD_W; px += AD_W / 4) x.fillRect(px, 0, 1.5, AD_H);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.07)'; x.fillRect(r() * AD_W, r() * AD_H, 2, 2); }
+  const lamp = x.createLinearGradient(0, 0, 0, AD_H); lamp.addColorStop(0, 'rgba(255,240,210,.14)'); lamp.addColorStop(0.3, 'rgba(255,240,210,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = lamp; x.fillRect(0, 0, AD_W, AD_H);
+  t.needsUpdate = true;
+}
+
+// ten faces: four car campaigns (finished once the renders arrive) and six products
+function adArt() {
+  if (AD_ART) return AD_ART;
+  const make = draw => { const t = canvasTex(AD_W, AD_H, () => {}, { repeat: false, aniso: 8 }); paintAd(t, draw); return t; };
+  const cars = CAR_ADS.map(([, maker, model, line, tone]) => make(carCampaign(null, maker, model, line, tone)));
+  const goods = CAMPAIGNS.map(make);
+  AD_ART = [cars[0], goods[0], goods[1], cars[1], goods[2], goods[3], cars[2], goods[4], goods[5], cars[3]];
+  const tag = document.createElement('script');
+  tag.src = 'adphotos.js';
+  tag.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const T = window.AD_PHOTOS, rows = Math.ceil(T.ids.length / T.cols);
+      CAR_ADS.forEach(([id, maker, model, line, tone], k) => {
+        const i = T.ids.indexOf(id);
+        if (i >= 0) paintAd(cars[k], carCampaign({ img, cols: T.cols, rows, i }, maker, model, line, tone));
+      });
+    };
+    img.src = window.AD_PHOTOS.src;
+  };
+  document.head.appendChild(tag);
+  return AD_ART;
+}
+
+// steelwork for wall-mounted faces, placed by canyon.js through its instanced kit
+function defBillboardKit(b, box) {
+  b.def('adFrame', box, new THREE.MeshStandardMaterial({ color: C(0x15171a), roughness: 0.4, metalness: 0.8 }));
+  b.def('adLamp', box, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.9, 2.1) }), { fx: true });
+}
+function wallBillboard(put, key, y, w) {
+  const h = w / 2;
+  put('adFrame', 0, y, 0.78, w + 0.42, h + 0.42, 0.22);
+  put(key, 0, y, 0.93, w, h, 1);
+  put('adFrame', 0, y - h / 2 - 0.42, 1.25, w + 0.6, 0.07, 0.7); // service catwalk
+  for (const u of [-w / 3, 0, w / 3]) { put('adFrame', u, y + h / 2 + 0.34, 1.35, 0.06, 0.06, 0.9); put('adLamp', u, y + h / 2 + 0.3, 1.78, 0.34, 0.09, 0.16); }
+}
+
+// roadside units on open stretches, and large digital spectaculars that change campaign
+const BOARDS = { digital: [], clock: 0 };
+function buildBillboards(scene) {
+  const art = adArt(), r = localRand(515);
+  const steel = new THREE.MeshStandardMaterial({ color: C(0x23262b), roughness: 0.45, metalness: 0.8 });
+  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.9, 2.1) });
+  const faces = art.map(map => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.12, 1.12, 1.12) }));
+  const unit = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1);
+  const part = (g, mat, w, h, d, x, y, z, ry = 0) => { const m = new THREE.Mesh(unit, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
+  let k = 0;
+  const board = (s, lat, w, y, digital) => {
+    const q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group(), h = w / 2;
+    // face the oncoming driver, angled toward the road
+    g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.55, -q.tz - side * q.tx * 0.55);
+    part(g, steel, 0.55, y, 0.55, 0, y / 2, -0.45);
+    part(g, steel, w + 0.5, h + 0.5, 0.4, 0, y + h / 2, -0.25);
+    const face = new THREE.Mesh(plane, digital ? faces[k % faces.length].clone() : faces[k % faces.length]); face.scale.set(w, h, 1); face.position.set(0, y + h / 2, 0); g.add(face);
+    part(g, steel, w + 1, 0.1, 0.9, 0, y - 0.35, 0.2);
+    for (let u = -w / 3; u <= w / 3 + 0.1; u += w / 3) { part(g, steel, 0.07, 0.07, 1.3, u, y + h + 0.45, 0.4); part(g, lamp, 0.42, 0.1, 0.18, u, y + h + 0.4, 1.02); }
+    g.userData = { x: q.x, z: q.z }; scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+    colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.4 });
+    if (digital) BOARDS.digital.push({ face, k: k % faces.length });
+    k++;
+  };
+  const city = W.map.city && CITIES[W.map.city];
+  if (!city) return;
+  for (const [a, b, side] of city.open) {
+    for (let s = a * W.L + 70; s < b * W.L - 40; s += 150 + r() * 60) if (!goldenGate(s, 20)) board(s, side * (WALK + 2.6), 10, 5.5, r() < 0.3);
+  }
+  // one spectacular every few hundred metres, high above the frontage line
+  for (let s = 130; s < W.L - 100; s += 390) {
+    const side = (s / 390 | 0) % 2 ? 1 : -1;
+    if (!goldenGate(s, 60)) board(s, side * (WALK + 0.6), 13, 19 + r() * 5, true);
+  }
+}
+function updateBillboards(dt) { // digital faces rotate their campaigns
+  if ((BOARDS.clock += dt) < 7) return;
+  BOARDS.clock = 0;
+  for (const b of BOARDS.digital) { b.k = (b.k + 1) % AD_ART.length; b.face.material.map = AD_ART[b.k]; }
+}

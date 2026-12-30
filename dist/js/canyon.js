@@ -1,5 +1,5 @@
 'use strict';
-// ---------- Rain Canyon: instanced street kit, PBR bays, planar reflections, light beams, flying cars, hover kit ----------
+// ---------- Rain Canyon: instanced street kit, PBR bays, planar reflections, light beams, parked cars ----------
 const CY = { chunks: [], flyers: [], time: 0, lights: [] };
 
 // albedo + height + roughness canvases -> map, normalMap, roughnessMap
@@ -149,11 +149,6 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
   float a=edge*smoothstep(0.0,0.75,vY)*(0.35+0.65*vY)*smoothstep(3.0,16.0,d)*exp(-d*0.006);
   gl_FragColor=vec4(uCol*a*uInt,1.0); }`;
 
-// The districts occupy fixed distances along the same closed road spline.
-function goldenGate(s, margin = 0) {
-  return W.map.landmarks && Math.abs(s - W.L * 0.73) < 210 + margin;
-}
-
 function buildCanyon(scene) {
   const b = kitBuilder(scene), r = localRand(60606), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0], IN = W.inSide;
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o);
@@ -200,11 +195,8 @@ function buildCanyon(scene) {
   { const slab = new THREE.BoxGeometry(2.7, 0.14, 1.0).translate(0, 0, 0.5), bars = [slab, new THREE.BoxGeometry(2.7, 0.06, 0.06).translate(0, 1.0, 0.97)];
     for (let x = -1.3; x <= 1.31; x += 0.325) bars.push(new THREE.BoxGeometry(0.035, 1.0, 0.035).translate(x, 0.5, 0.97));
     b.def('balcony', mergeSurf(bars), std({ color: C(0x2c2f34), roughness: 0.5, metalness: 0.7 }), { fx: true }); }
-  [['VISCERAL', 'NIGHT LEAGUE', '#ff2f6d', '#ffb02e'], ['NOVA COLA', 'ZERO GRAVITY', '#35d6ff', '#1a2aff'], ['KAIJU MOTORS', 'BUILT TO MOVE', '#ff5a1f', '#7a0a30'], ['SKYLINE AIR', 'LEVEL 90 DOCK', '#8a5aff', '#12e0b0']].forEach((ad, k) => {
-    const map = canvasTex(512, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, ad[2]); g.addColorStop(1, ad[3]); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(0,0,0,.35)'; for (let y = 0; y < h; y += 6) x.fillRect(0, y, w, 2);
-      x.beginPath(); x.arc(w * 0.82, h * 0.3, 90, 0, TAU); x.fillStyle = 'rgba(255,255,255,.22)'; x.fill(); x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = 'italic 900 62px sans-serif'; x.fillText(ad[0], 26, h * 0.58); x.font = '700 28px sans-serif'; x.fillText(ad[1], 30, h * 0.78); }, { repeat: false });
-    b.def('screen' + k, plane, basic({ map, color: new THREE.Color(1.5, 1.5, 1.5) }));
-  });
+  adArt().slice(0, 4).forEach((map, k) => b.def('screen' + k, plane, basic({ map, color: new THREE.Color(1.15, 1.15, 1.15) })));
+  defBillboardKit(b, box);
   { const grid = canvasTex(256, 512, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); const q = localRand(19); for (let j = 0; j < 40; j++) for (let i = 0; i < 12; i++) { if (q() < 0.62) continue; x.fillStyle = ['#ffd9a0', '#bfe8ff', '#ffffff', '#ff9ad0'][q() * 4 | 0]; x.globalAlpha = 0.25 + q() * 0.75; x.fillRect(i * 21 + 3, j * 12.8 + 2, 16, 8); } x.globalAlpha = 1; }, { repeat: false });
     b.def('glass', box, std({ color: C(0x0c121c), roughness: 0.12, metalness: 0.85, envMapIntensity: 1.3, emissive: 0xffffff, emissiveMap: grid, emissiveIntensity: 0.9 })); }
 
@@ -217,11 +209,12 @@ function buildCanyon(scene) {
       if (goldenGate(mid, width / 2) || placeClear(mid, side, width / 2)) { s += width; continue; }
       const q = posAt(mid, side * (WALK + 0.3)), nx = -side * q.tz, nz = side * q.tx, a = Math.atan2(nx, nz), ax = nz, az = -nx;
       const phase = mid / W.L;
-      const shibuya = W.map.landmarks && phase > 0.29 && phase < 0.56;
-      const midtown = W.map.landmarks && (phase < 0.26 || phase > 0.91);
+      const shibuya = W.map.city === 'tokyo';
+      const midtown = W.map.city === 'nyc';
       const st = shibuya ? pick(['metal', 'concrete', 'plaster']) : midtown ? pick(['brick', 'concrete', 'brick']) : pick(styles);
-      const tint = pick(tints);
-      const floors = midtown ? 10 + (r() * 14 | 0) : shibuya ? 5 + (r() * 8 | 0) : 5 + (r() * r() * 18 | 0);
+      const tint = pick(W.map.city ? CITIES[W.map.city].tints.map(c => new THREE.Color(c)) : tints);
+      const low = W.map.city === 'miami' || W.map.city === 'rio';
+      const floors = midtown ? 10 + (r() * 14 | 0) : shibuya ? 5 + (r() * 8 | 0) : low ? 3 + (r() * r() * 10 | 0) : 5 + (r() * r() * 18 | 0);
       let top = BASE + floors * FH; const depth = 12, city = cityAt(mid), photo = pickFacade(city, r);
       const at = (u, out) => [q.x + ax * u + nx * out, q.z + az * u + nz * out];
       const put = (key, u, y, out, sx, sy, sz, color, turn = 0) => { const p = at(u, out); b.put(mid, key, p[0], y, p[1], a + turn, sx, sy, sz, color); };
@@ -235,7 +228,7 @@ function buildCanyon(scene) {
       if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
       else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
       if (!photo && r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
-      if (r() < (shibuya ? 0.48 : 0.16) && floors > 7) { const sw = Math.min(width - 1, R(6, 10)); put('screen' + (r() * 4 | 0), 0, R(11, Math.min(top - 4, 22)), 0.95, sw, sw * 0.5, 1); put('metal', 0, 4, 0.3, 0.2, 0.2, 0.2); }
+      if (r() < (shibuya ? 0.5 : 0.24) && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
       if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
       const cloth = C(pick(['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'])), bare = r() < 0.3;
@@ -262,7 +255,7 @@ function buildCanyon(scene) {
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
       else put(FACADES[photo].trim, 0, BASE + 0.05, 0.3, width, 0.34, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
-      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, 32)); }
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIAS.length)); }
       for (let i = 0; i < bays; i++) { // ground floor
         const u = -width / 2 + BW * (i + 0.5);
         put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
@@ -282,12 +275,12 @@ function buildCanyon(scene) {
       if (!photo && r() < 0.4) for (let f = 1; f < Math.min(floors, 7); f++) { put('metal', 0, BASE + FH * f + 0.1, 0.6, BW * 2, 0.08, 1.2); put('metal', 0, BASE + FH * f + 1.0, 1.18, BW * 2, 0.06, 0.06); }
       for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // blade signs, facing traffic
         const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = pick(BLADE_POOL[city]);
-        put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, 16), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
+        put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, BLADES.length), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
       }
-      if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), 32));
+      if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), FASCIAS.length));
       if (!photo && r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
       if (!photo && r() < 0.45) { const u = R(-width / 3, width / 3), h = R(2, 3.6); put('tank', u, top + 1 + h / 2, -2.5, R(2, 3.4), h, R(2, 3.4)); put('metal', u, top + 0.9, -2.5, 1.8, 1, 1.8); }
-      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), 16));
+      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), BLADES.length));
       if (!photo && r() < 0.4) { // setback tower
         const th = top + R(14, 55), tw = width * 0.65;
         put('core', 0, th / 2, -depth - 3.3, tw, th, 8);
@@ -318,7 +311,8 @@ function buildCanyon(scene) {
   b.def('beam', new THREE.CylinderGeometry(0.06, 1, 1, 20, 1, true), beam([1.0, 0.72, 0.38]), { order: 7, fx: true });
   b.def('spill', new THREE.CylinderGeometry(0.1, 1, 1, 14, 1, true), beam([0.45, 0.85, 0.8]), { order: 7, fx: true });
   W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.86, l.hz, 0, 0.6, 0.08, 0.6); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
-  if (W.map.landmarks) buildPlaces(scene);
+  if (W.map.city) buildPlaces(scene);
+  buildBillboards(scene);
   b.finish();
   CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
   for (let k = 0; k < 8; k++) CY.neon.s.push(b.mat('sign' + k));
@@ -332,10 +326,7 @@ function buildCanyon(scene) {
   CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffb86a, 1.3, 26, 1.6); scene.add(p); return p; });
   // Keep the airborne fleet on the futuristic routes. Ordinary traffic shares one
   // set of road batches between moving cars and the vehicles along the kerb.
-  if (W.map.theme === 'future' || W.map.theme === 'drift') {
-    CY.fleet = new Fleet(scene, 130, 6);
-    buildFlyers();
-  }
+  buildHeadBeams(scene);
   buildParked();
   const capacity = MAX_SEEN + CY.parked.length;
   CY.moving = new Fleet(scene, capacity, TRAFFIC_TYPES.length, true);
@@ -353,28 +344,21 @@ function buildCanyon(scene) {
 
 // ---------- themes: one street kit, four nights, and a slow fade between them ----------
 const THEMES = {
-  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], rain: 0.34, arch: 0, palm: 0, grade: 1 },
-  neon: { tod: 10, a: [4.8, 0.2, 2.8], b: [0.2, 1.8, 5.0], s: [1.3, 0.75, 1.6], rain: 0.14, arch: 0, palm: 0, grade: 0.3 },
-  sunset: { tod: 11, a: [5.0, 1.6, 0.3], b: [4.2, 0.5, 1.5], s: [1.45, 0.95, 0.65], rain: 0, arch: 0, palm: 1, grade: 0.25 },
-  future: { tod: 12, a: [1.6, 0.5, 5.0], b: [0.2, 4.0, 4.6], s: [0.55, 1.25, 1.85], rain: 0, arch: 1, palm: 0, grade: 0.3 },
+  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], rain: 0.34, palm: 0, grade: 1 },
+  rio: { tod: 12, a: [4.8, 2.0, 0.4], b: [0.3, 3.4, 1.8], s: [1.3, 1.1, 0.8], rain: 0, palm: 1, grade: 0.25 },
+  tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], rain: 0.3, palm: 0, grade: 0.45 },
+  nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], rain: 0.08, palm: 0, grade: 0.35 },
+  sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], rain: 0, palm: 0, grade: 0.2 },
+  miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], rain: 0, palm: 1, grade: 0.15 },
 };
-const CYCLE = ['rain', 'neon', 'sunset', 'future'], HOLD = 20, FADE = 14;
 const _ca = new THREE.Color(), _cb = new THREE.Color();
 function buildDressing(scene) {
-  const glow = () => new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true });
-  const arch = [glow(), glow()]; arch[0].color.setRGB(0.1, 1.7, 2.4); arch[1].color.setRGB(2.2, 0.2, 1.4);
-  const o = new THREE.Object3D(), ring = new THREE.TorusGeometry(ROAD_HALF + 3.5, 0.14, 8, 40, Math.PI), groups = { arch: [], palm: [] };
+  const o = new THREE.Object3D(), groups = { palm: [] };
   const place = (geo, mat, list, key) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((p, i) => { o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.a, 0); o.scale.setScalar(p.k || 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
     m.frustumCulled = false; m.userData.mat = mat; scene.add(m); groups[key].push(m);
   };
-  arch.forEach((mat, k) => {
-    const list = []; for (let s = 40 + k * 70; s < W.L - 30; s += 140) { const q = posAt(s, 0); list.push({ x: q.x, z: q.z, a: Math.atan2(q.tx, q.tz) }); }
-    place(ring, mat, list, 'arch');
-    const strip = ribbon((k ? 1 : -1) * (ROAD_HALF + 0.35) - 0.09, (k ? 1 : -1) * (ROAD_HALF + 0.35) + 0.09, 0.17, 0.17, 0, 1, 4);
-    const m = new THREE.Mesh(strip, mat); m.frustumCulled = false; m.userData.mat = mat; scene.add(m); groups.arch.push(m);
-  });
   const palm = makePalm(), pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, transparent: true }), spots = [];
   const r = localRand(808);
   for (let s = 12; s < W.L - 6; s += 26) for (const sg of [-1, 1]) { const q = posAt(s + r() * 5, sg * (ROAD_HALF + 1.9)); spots.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.85 + r() * 0.3 }); }
@@ -390,29 +374,14 @@ function setTheme(from, to, t) {
   CY.lights.forEach(p => p.color.copy(_ca).multiplyScalar(1 / Math.max(_ca.r, _ca.g, _ca.b)));
   mix('s', _ca); N.s.forEach(m => m.color.copy(m.userData.base).multiply(_ca));
   CY.grade = lerp(A.grade, Bt.grade, t); CY.rain = lerp(A.rain, Bt.rain, t);
-  for (const key of ['arch', 'palm']) { const v = lerp(A[key], Bt[key], t); CY.dress[key].forEach(m => { m.visible = v > 0.01; m.userData.mat.opacity = v; m.userData.mat.depthWrite = v > 0.99; }); }
+  for (const key of ['palm']) { const v = lerp(A[key], Bt[key], t); CY.dress[key].forEach(m => { m.visible = v > 0.01; m.userData.mat.opacity = v; m.userData.mat.depthWrite = v > 0.99; }); }
 }
-let themeClock = 0, themeDone = false;
-function updateTheme(dt) {
-  const fixed = W.map.theme;
-  if (fixed !== 'drift') { if (!themeDone) { setTheme(fixed, fixed, 0); themeDone = true; } return; }
-  themeClock += dt;
-  const span = HOLD + FADE, i = Math.floor(themeClock / span) % CYCLE.length, t = sstep(HOLD, span, themeClock % span);
-  const from = CYCLE[i], to = CYCLE[(i + 1) % CYCLE.length];
-  setTheme(from, to, t);
-  if (t > 0 || !themeDone) { W.tod = mixTod(todCopy(TODS[THEMES[from].tod]), todCopy(TODS[THEMES[to].tod]), t); W.todIdx = THEMES[t > 0.5 ? to : from].tod; W.todTarget = null; applyTod(); themeDone = true; }
-}
+let themeDone = false;
+function updateTheme() { if (!themeDone) { setTheme(W.map.theme, W.map.theme, 0); themeDone = true; } }
 
-// ---------- flying, hovering and parked vehicles ----------
+// ---------- parked and moving road vehicles ----------
 const FLEET_COLORS = ['#c8930f', '#7e221a', '#1f4452', '#a9adb0', '#17191d', '#33493a', '#8a5a2c', '#d8d4c8'];
 const _fo = new THREE.Object3D();
-function buildFlyers() {
-  const r = localRand(1234);
-  CY.flyers = Array.from({ length: 130 }, () => {
-    const dir = r() < 0.5 ? -1 : 1;
-    return { ds: -140 + r() * 640, lat: dir * (1.5 + r() * 8), y: 7.5 + (r() * 5 | 0) * 4.2 + r() * 1.6, v: dir * (16 + r() * 30), dir, ti: r() * 6 | 0, color: C(FLEET_COLORS[r() * FLEET_COLORS.length | 0]), phase: r() * 9 };
-  });
-}
 function buildParked() { // set down on the kerbs, both sides
   const r = localRand(555); CY.parked = [];
   for (let s = 30; s < W.L; s += 9 + r() * 22) {
@@ -422,21 +391,6 @@ function buildParked() { // set down on the kerbs, both sides
     CY.parked.push({ x: q.x, z: q.z, ti, m: _fo.matrix.clone(), color: C(FLEET_COLORS[r() * FLEET_COLORS.length | 0]) });
     colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 1.1 });
   }
-}
-function drawFlyers(dt, ps) {
-  if (!CY.fleet) return;
-  const F = CY.fleet; F.begin();
-  for (const f of CY.flyers) {
-    if (f.s === undefined) f.s = ps + f.ds;
-    f.s += f.v * dt;
-    const d = ((f.s - ps) % W.L + W.L * 1.5) % W.L - W.L / 2; // signed distance from player
-    if (d < -160) f.s += 640; else if (d > 500) f.s -= 640;
-    if (d < -65 || d > 240) continue;
-    const q = posAt(f.s, f.lat);
-    _fo.position.set(q.x, f.y + Math.sin(CY.time * 1.4 + f.phase) * 0.35, q.z); _fo.rotation.set(0, Math.atan2(q.tx * f.dir, q.tz * f.dir), Math.sin(CY.time + f.phase) * 0.04); _fo.scale.setScalar(1.15); _fo.updateMatrix();
-    F.add(f.ti, _fo.matrix, f.color);
-  }
-  F.end();
 }
 const MAX_SEEN = 240;
 function buildGlows(scene) {
@@ -603,7 +557,7 @@ function cullChunks(view, far, detail) { // only the blocks this camera can see;
 function updateCanyon(dt, view, ps) {
   CY.time += dt; CY.refl.u.uReflT.value = CY.time;
   const cam = view.position; cullChunks(view, 310, 130); cullPlaces(cam.x, cam.z); updateScenery(dt, view, ps);
-  W.camX = cam.x; W.camZ = cam.z; drawFlyers(dt, ps);
+  W.camX = cam.x; W.camZ = cam.z; updateBillboards(dt); updateHeadBeams();
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;
   const i = Math.floor((((ps - 10) % W.L) + W.L) % W.L / 42);
   CY.lights.forEach((p, k) => { const l = W.lamps[(i + k + W.lamps.length) % W.lamps.length]; p.position.set(l.hx, 7.5, l.hz); });

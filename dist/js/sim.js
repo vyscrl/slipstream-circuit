@@ -109,7 +109,8 @@ const TRAFFIC_COLORS = ['#d9dadc', '#1b1c20', '#8a8d93', '#a31f2a', '#2a4f8a', '
 const TRAFFIC_WEIGHT = TRAFFIC_TYPES.reduce((a, t) => a + t.w, 0);
 
 const LANES = [-5.25, -1.8, 1.8, 5.25];
-const AHEAD = 1100, BEHIND = 220; // traffic lives in this window around the player, metres
+const AHEAD = 800, BEHIND = 220; // traffic lives in this window around the player, metres
+const CUT = 5.4; // metres always left between two cars in a lane, so there is a slot to slip into
 const wrapS = d => ((d % W.L) + W.L * 1.5) % W.L - W.L / 2;
 // One way through, always. All traffic flows at the same pace, and a lane-wide route weaves along with it
 // that no car may sit in. Where the route changes lane, both lanes stay empty long enough to cross.
@@ -124,7 +125,7 @@ class Traffic {
   // the route's lane at a road position
   openLane(s) { return ROUTE[Math.floor(((s - this.flow + W.L) % this.period) / this.period * ROUTE.length) % ROUTE.length]; }
   pickType() { let r = rnd() * TRAFFIC_WEIGHT; return TRAFFIC_TYPES.findIndex(t => (r -= t.w) < 0); }
-  free(c, lane, s, len) { return !this.inRoute(lane, s, len) && !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + 3); }
+  free(c, lane, s, len) { return !this.inRoute(lane, s, len) && !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + CUT); }
   // put a car somewhere between lo and hi metres from the player, on an empty bit of road
   spawn(c, lo, hi) {
     let ti = this.pickType(), type, lane, s;
@@ -175,7 +176,7 @@ class Traffic {
       const lag = wrapS(c.home + this.flow - c.s);
       // follow gap, bumper to bumper
       let gap = 1e9;
-      if (c.lead) gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2 + 4.6;
+      if (c.lead) gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2 + 3;
       if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.3 + c.type.wid / 2) gap = Math.min(gap, -c.rel - c.type.len / 2 + 2.3);
       const cruise = FLOW + clamp(lag * 0.6, -7, 9);
       const want = gap < 7.5 ? Math.max(0, FLOW + (gap - 6.5) * 4) : cruise;

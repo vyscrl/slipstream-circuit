@@ -179,8 +179,8 @@ class Post {
           }
           gl_FragColor=vec4(vec3(clamp(1.0-occ/16.0*2.6,0.0,1.0)),1.0);
         }` });
-      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, shaft: { value: 1 }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
-        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,shaft,fxaa; uniform vec2 px; uniform vec3 tint,lift; uniform sampler2D ao; uniform float aoAmt;
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, shaft: { value: 1 }, sunPos: { value: new THREE.Vector3() }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,shaft,fxaa; uniform vec2 px; uniform vec3 tint,lift,sunPos; uniform sampler2D ao; uniform float aoAmt;
         vec3 rrt(vec3 v){ vec3 a=v*(v+0.0245786)-0.000090537; vec3 b=v*(0.983729*v+0.4329510)+0.238081; return a/b; }
         vec3 aces(vec3 c){ const mat3 mIn=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777); const mat3 mOut=mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602); c*=exposure/0.6; return clamp(mOut*rrt(mIn*c),0.0,1.0); }
         float luma(vec2 u){ float l=dot(texture2D(t,u).rgb,vec3(0.2126,0.7152,0.0722)); return l/(1.0+l); }
@@ -214,6 +214,11 @@ class Post {
             vec2 vp=vec2(0.5,horizon); vec3 sh=vec3(0.0); float jit=h(vUv*417.0);
             for(float i=0.0;i<10.0;i++){ vec2 u=mix(vUv,vp,(i+jit)/10.0*0.7); sh+=texture2D(b2,u).rgb*(1.0-i/11.5); }
             c+=sh/10.0*vec3(1.0,0.82,0.55)*0.3*grade*(1.0-smoothstep(0.1,0.8,distance(vUv,vp)));
+          }
+          if(sunPos.z>0.0){ // low sun or moon: rays break around the skyline
+            vec3 sr=vec3(0.0); float jit=h(vUv*531.0);
+            for(float i=0.0;i<12.0;i++){ vec3 s=texture2D(b1,mix(vUv,sunPos.xy,(i+jit)/12.0*0.85)).rgb; sr+=s*(1.0-i/13.0); }
+            c+=sr/12.0*vec3(1.0,0.78,0.55)*sunPos.z*(1.0-smoothstep(0.1,0.95,distance(vUv,sunPos.xy)));
           }
           if(grade>0.0){ vec2 dd=(vUv-vec2(0.5,horizon))*vec2(1.3,1.7); float m=exp(-dot(dd,dd)*16.0); c+=vec3(0.2,0.15,0.085)*m*grade; } // lit mist at the end of the street
           c=c*tint+lift; c=aces(c); c=mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,0.86); c=(c-0.5)*contrast+0.5;
@@ -275,7 +280,7 @@ class Post {
       src = tg.texture;
     }
     const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.b1.value = this.bA[0].texture; u.b2.value = this.bA[1].texture; u.b3.value = this.bA[2].texture; u.b4.value = this.bA[3].texture;
-    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.shaft.value = p.shaft == null ? 1 : p.shaft; u.fxaa.value = this.samples ? 0 : 1; u.px.value.set(1 / this.w, 1 / this.h);
+    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.shaft.value = p.shaft == null ? 1 : p.shaft; if (p.sun) u.sunPos.value.copy(p.sun); u.fxaa.value = this.samples ? 0 : 1; u.px.value.set(1 / this.w, 1 / this.h);
     u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
     this.pass(this.mComp, null);
   }

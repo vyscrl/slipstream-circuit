@@ -1,39 +1,6 @@
 'use strict';
-// ---------- World Circuit: real neighbourhoods and landmarks, compressed onto the flat closed loop ----------
+// ---------- landmark builders shared by the city maps; layout and streets live in cities.js ----------
 const PLACES = { groups: [] };
-
-// lap fractions; order follows each city's real geography (downtown drive, west to east, then over the Gate to Marin)
-const ZONES = [
-  [0.000, 'CENTRAL PARK SOUTH', 'W 59 St', 'nyc'], [0.022, 'TIMES SQUARE', '7 Av & W 45 St', 'nyc'],
-  [0.085, 'MIDTOWN EAST', 'E 42 St', 'nyc'], [0.150, 'FIFTH AVENUE', 'W 34 St', 'nyc'], [0.212, 'FLATIRON', 'Broadway & E 23 St', 'nyc'],
-  [0.290, '西新宿  NISHI-SHINJUKU', '都庁通り Tocho-dori', 'tokyo'], [0.342, '歌舞伎町  KABUKICHO', '靖国通り Yasukuni-dori', 'tokyo'],
-  [0.385, '渋谷  SHIBUYA', '道玄坂 Dogenzaka', 'tokyo'], [0.462, '芝公園  SHIBA PARK', '桜田通り Sakurada-dori', 'tokyo'],
-  [0.565, 'FINANCIAL DISTRICT', 'Montgomery St', 'sf'], [0.618, 'EMBARCADERO', 'The Embarcadero', 'sf'],
-  [0.652, 'PACIFIC HEIGHTS', 'Steiner St', 'sf'], [0.683, 'MARINA', 'Lombard St', 'sf'],
-  [0.760, 'MARIN HEADLANDS', 'US 101 North', 'sf'], [0.915, 'CENTRAL PARK SOUTH', 'W 59 St', 'nyc'],
-];
-function placeZone(s) {
-  const f = (((s / W.L) % 1) + 1) % 1; let z = ZONES[ZONES.length - 1];
-  for (const q of ZONES) if (f >= q[0]) z = q;
-  return { name: z[1], street: z[2], city: z[3] };
-}
-
-// [lap fraction, side (-1 left, 1 right), half length of frontage kept clear (m)]
-const RESERVED = [
-  [0.043, -1, 30], [0.112, -1, 42], [0.132, 1, 50], [0.172, -1, 48], [0.236, -1, 36],
-  [0.318, -1, 55], [0.412, -1, 34], [0.428, 1, 30], [0.502, -1, 62],
-  [0.592, -1, 46], [0.636, 1, 62], [0.670, -1, 44], [0.692, 1, 44],
-];
-const APPROACH = 100; // open forecourt before each landmark so it reads from the driver's seat
-const OPEN_SPANS = [[0.915, 1, -1], [0, 0.018, -1], [0.760, 0.915, -1], [0.760, 0.915, 1]]; // park and headlands
-
-function placeClear(s, side, margin = 0) { // true where a generic frontage must not be built
-  if (!W.map.landmarks) return false;
-  const f = (((s / W.L) % 1) + 1) % 1, m = margin / W.L;
-  return OPEN_SPANS.some(([a, b, k]) => k === side && f > a - m && f < b + m) ||
-    RESERVED.some(([c, k, half]) => { const d = wrapS(s - c * W.L); return k === side && d > -(half + APPROACH) - margin && d < half + margin; });
-}
-function placeHeadlands(s) { const f = (((s / W.L) % 1) + 1) % 1; return W.map.landmarks && f > 0.758 && f < 0.915; }
 
 // ----- building blocks -----
 function windowTexture(seed, wall, glass, lit, share) { // 8 bays x 8 floors
@@ -156,8 +123,8 @@ function flatiron(t) { // triangular wedge with its rounded prow toward the road
   t.add('limestone', prism(70, 0, 1)); t.add('stone', prism(1.4, 8, 1.05)); t.add('stone', prism(1.0, 54, 1.04)); t.add('stone', prism(2.6, 70, 1.1));
   t.cyl('limestone', 2.5, 2.5, 70, 0, 35, 15, 14);
 }
-function centralPark(scene, M) { // stone wall, lawn and a deep tree line on the park side of 59th Street
-  const from = W.L * 0.915, to = W.L * 1.018, r = localRand(5959);
+function centralPark(scene, M, from, to) { // stone wall, lawn and a deep tree line on the park side of 59th Street
+  const r = localRand(5959);
   for (let s = from; s < to; s += 44) {
     const t = landmark(scene, M, s + 22, -34);
     t.box('grass', 45, 0.3, 40, 0, 0.1);
@@ -262,11 +229,7 @@ function palaceOfFineArts(t) { // terracotta dome on an open colonnade
   for (const x of [-32, -26, -20, 20, 26, 32]) t.cyl('stone', 0.9, 1.0, 15, x, 7.5, -6, 10);
   for (const x of [-26, 26]) t.box('stone', 17, 2.2, 3.4, x, 16, -6);
 }
-function goldenGateBridge(scene, M) { // stepped Art Deco towers, four portal struts, sagging cables, deck truss, open water
-  const centre = W.L * 0.73;
-  const water = new THREE.MeshStandardMaterial({ color: C(0x153244), normalMap: W.waterMat.normalMap, normalScale: new THREE.Vector2(0.16, 0.16), roughness: 0.46, metalness: 0.08 });
-  const start = Math.floor((centre - 210) / W.ds), end = Math.ceil((centre + 210) / W.ds);
-  for (const [left, right] of [[-260, -WALK], [WALK, 260]]) scene.add(new THREE.Mesh(ribbon(left, right, -0.05, -0.05, 0, 5, 28, false, start, end), water));
+function goldenGateBridge(scene, M, centre) { // stepped Art Deco towers, four portal struts, sagging cables, deck truss, open water
   for (const offset of [-105, 105]) {
     const t = landmark(scene, M, centre + offset, 0);
     for (const x of [-12, 12]) {
@@ -292,9 +255,9 @@ function goldenGateBridge(scene, M) { // stepped Art Deco towers, four portal st
   }
   for (let u = -210; u < 210; u += 7) for (const side of [-1, 1]) { const q = posAt(centre + u + 3.5, side * 10.5); colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.14, hd: 3.65, c: q.tz, s: q.tx }); }
 }
-function marinHeadlands(scene, M) { // bare coastal hills either side of US 101
+function marinHeadlands(scene, M, from, to) { // bare coastal hills either side of US 101
   const r = localRand(101);
-  for (const side of [-1, 1]) for (let s = W.L * 0.766; s < W.L * 0.905; s += 60) {
+  for (const side of [-1, 1]) for (let s = from; s < to; s += 60) {
     const h = 14 + r() * 30, t = landmark(scene, M, s, side * (62 + r() * 25));
     t.add('hill', new THREE.IcosahedronGeometry(1, 2).scale(44, h, 30 + r() * 12).translate(0, -2, -8));
     for (let i = 0; i < 7; i++) t.add('leaf', new THREE.IcosahedronGeometry(1.4 + r() * 1.8, 0).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
@@ -314,29 +277,6 @@ function placeWalls(scene, M) {
     if (!placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
     t.done();
   }
-}
-
-function streetSigns(scene, M) { // green overhead guide sign where each neighbourhood begins
-  for (const [f, name, street, city] of ZONES.slice(0, -1)) {
-    const s = f * W.L + (f ? 8 : 90);
-    if (goldenGate(s)) continue;
-    const t = landmark(scene, M, s, 0);
-    for (const x of [-9.4, 9.4]) t.box('steel', 0.3, 7.4, 0.3, x, 3.7);
-    t.box('steel', 19.1, 0.3, 0.3, 0, 7.4);
-    const map = textPanel(768, 192, city === 'tokyo' ? '#14498f' : '#17603f', '#f2f7f2', [[name, 68, 0.36], [street, 46, 0.76]]);
-    t.panel(map, 8.4, 2.1, 3.4, 6.35, -0.2, Math.PI, 1.1);
-    t.done();
-  }
-}
-
-function buildPlaces(scene) {
-  const M = placeMaterials(), L = W.L;
-  const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };
-  put(timesSquare, 0.043, -23); put(chrysler, 0.112, -30); put(grandCentral, 0.132, 26); put(empireState, 0.172, -33); put(flatiron, 0.236, -30);
-  put(tocho, 0.318, -34); put(kabukichoGate, 0.358, 0); put(shibuya109, 0.412, -25); put(qfront, 0.428, 24); put(tokyoTower, 0.502, -44);
-  put(transamerica, 0.592, -34); put(ferryBuilding, 0.636, 26); put(paintedLadies, 0.670, -22); put(palaceOfFineArts, 0.692, 32);
-  scramble(scene, 0.420 * L);
-  centralPark(scene, M); marinHeadlands(scene, M); goldenGateBridge(scene, M); placeWalls(scene, M); streetSigns(scene, M);
 }
 
 function cullPlaces(x, z) { for (const p of PLACES.groups) p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < 620 * 620; }

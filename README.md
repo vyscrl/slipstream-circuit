@@ -1,10 +1,12 @@
 # Visceral's Race
 
-A browser highway racer built with three.js: 44 cars (all reach at least 150 mph, each accelerating by its own power and weight), a showroom garage, four neon-city maps plus All Nights (which slowly fades between them), four traffic levels with 16 vehicle types, and cockpit, hood and chase views.
+A browser highway racer built with three.js: 44 cars (all reach at least 150 mph, each accelerating by its own power and weight), a showroom garage, five near-future city maps (Rio de Janeiro, Tokyo, New York, Golden Gate and Miami) plus the arcade Rain Canyon, four traffic levels with 16 vehicle types, and cockpit, hood and chase views.
 
 **Play:** https://vyscrl.github.io/slipstream-circuit/
 
 It also runs offline: open `dist/index.html`.
+
+World Tour drives 3 miles per city and flies on around the world; a crash never ends a run; R puts you back in lane.
 
 ## Controls
 | Key | Action |

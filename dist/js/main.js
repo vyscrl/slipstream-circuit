@@ -19,7 +19,7 @@ initMats();
 buildWorld(scene, renderer, QUALITY);
 const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod;
 initTod(todStart); regenEnv();
-const DENSITY = [['Light', 40], ['Medium', 90], ['Heavy', 150], ['Rush Hour', 230]]; // cars within ~1.3 km of you
+const DENSITY = [['Light', 70], ['Medium', 130], ['Heavy', 190], ['Rush Hour', 270]]; // cars within ~1 km of you
 let density = (() => { try { const v = localStorage.getItem('visceralTraffic'); return v === null ? 1 : clamp(+v | 0, 0, 3); } catch (e) { return 1; } })();
 const traffic = new Traffic();
 traffic.setDensity(+QS.get('traffic') || DENSITY[density][1]);
@@ -227,10 +227,9 @@ function setPause(p) {
     hornHeld = false;
   }
   paused = p; $('pause').classList.toggle('hide', !p); if (p) { snd.ok && snd.ac.suspend(); } else { snd.resume(); } }
-function changeMap(d) { try { localStorage.setItem('slipstreamMap2', (MAP_IDX + d + MAPS.length) % MAPS.length); } catch (e) {} const q = new URLSearchParams(location.search); q.delete('map'); q.delete('tod'); q.set('car', carIdx); location.search = q.toString(); }
+function changeMap(d) { try { localStorage.setItem('visceralMap', MAPS[(MAP_IDX + d + MAPS.length) % MAPS.length].id); } catch (e) {} const q = new URLSearchParams(location.search); q.delete('map'); q.delete('tod'); q.set('car', carIdx); location.search = q.toString(); }
 $('loading') && (document.querySelector('.sub').textContent = W.map.name.toUpperCase());
-const MAP_ART = { canyon: 'linear-gradient(160deg,#12333a,#6b5a34 55%,#c78a3a)', neon: 'linear-gradient(160deg,#10042a,#6a1470 55%,#ff2f9d)', sunset: 'linear-gradient(160deg,#2a1c52,#c2506a 55%,#ff9a3c)', future: 'linear-gradient(160deg,#06102e,#3b2a9a 55%,#35d6ff)', drift: 'linear-gradient(100deg,#8a6a30,#a81d7a 34%,#e0663a 66%,#2a7ad0)' };
-MAPS.forEach((mp, i) => { const b = document.createElement('button'); b.className = 'map' + (i === MAP_IDX ? ' on' : ''); b.style.setProperty('--art', MAP_ART[mp.id]); b.innerHTML = `<b>${mp.name}</b><small>${mp.blurb}</small>`; b.onclick = () => { if (i !== MAP_IDX) changeMap(i - MAP_IDX); }; $('maps').appendChild(b); });
+MAPS.forEach((mp, i) => { const b = document.createElement('button'); b.className = 'map' + (i === MAP_IDX ? ' on' : ''); b.style.setProperty('--art', mp.art); b.innerHTML = `<b>${mp.name}</b><small>${mp.blurb}</small>`; b.onclick = () => { if (i !== MAP_IDX) changeMap(i - MAP_IDX); }; $('maps').appendChild(b); });
 function showAll(on) {
   $('allCars').classList.toggle('hide', !on); if (!on) return;
   $('allList').innerHTML = '';
@@ -465,6 +464,14 @@ const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vect
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
 let calm = 0, backoff = 4, probing = false;
+const _sun = new THREE.Vector3();
+function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
+  _sun.copy(W.sunDir).applyQuaternion(_tmpCam.copy(camera.quaternion).invert());
+  if (_sun.z > -0.2 || W.sunDir.y > 0.35) return _sun.set(0, 0, 0);
+  _sun.copy(W.sunDir).multiplyScalar(2000).add(camera.position).project(camera);
+  return _sun.set(_sun.x * 0.5 + 0.5, _sun.y * 0.5 + 0.5, 0.22 * (1 - W.night * 0.5));
+}
+const _tmpCam = new THREE.Quaternion();
 function frame(now) {
   requestAnimationFrame(frame);
   const elapsed = (now - last) / 1000;
@@ -536,12 +543,13 @@ function frame(now) {
     cullChunks(camera, 190, 75); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
   }
   renderer.shadowMap.needsUpdate = true; // drawn with the main view, so the player's car is never missing
-  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.0 + (1 - W.night) * 0.6 + (W.map.canyon ? 0.25 : 0), bloom: 0.34 + W.night * 0.22, blur: camMode === 0 ? 0 : sp * sp * 1.1 + veh.boosting * 0.8, ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
+  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.0 + (1 - W.night) * 0.6 + (W.map.canyon ? 0.25 : 0), bloom: 0.34 + W.night * 0.22, blur: camMode === 0 ? 0 : sp * sp * 1.1 + veh.boosting * 0.8, ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
 RUN.init(); resize(); selectCar(carIdx, QS.has('paint') ? +QS.get('paint') : 0);
 { const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); }
 if (shotAuto) startDrive();
 $('loading').classList.add('hide');
+window.__bootMs = Math.round(performance.now());
 window.__g = { veh, W, scene, camera, renderer, cur: () => cur, setCar: selectCar };
 requestAnimationFrame(frame);

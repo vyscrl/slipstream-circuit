@@ -1,5 +1,5 @@
 'use strict';
-// ---------- street life and skyline: people, stalls, lanterns, tunnels, monorail, blimps, searchlights, drones, holograms ----------
+// ---------- street life and skyline: people, stalls, lanterns, tunnels, monorail, blimps, searchlights, holograms ----------
 const SC = { people: [], trains: [], blimps: [], lights: [], koi: [], vents: [] };
 
 const HOLO_VS = `uniform float uTime, uSeed; varying vec3 vN, vV; varying float vZ;
@@ -91,7 +91,7 @@ function buildScenery(scene) {
   // lantern festoons across the street, a few strings at a time
   for (let s = 55; s < W.L - 40; s += R(120, 190)) for (let k = 0; k < 4; k++) {
     const ss = s + k * 7;
-    if (goldenGate(ss) || (W.map.landmarks && (ss / W.L < 0.29 || ss / W.L > 0.56))) continue;
+    if (goldenGate(ss) || (W.map.city && W.map.city !== 'tokyo')) continue;
     const p = at(ss, 0), y = 9.6 + (k % 2) * 0.6, key = k % 2 ? 'lampGold' : 'lampRed';
     b.put(s, 'string', p.x, y, p.z, p.a, 1, 1, 1);
     for (let u = -10.5; u <= 10.6; u += 2.1) { const t = 1 - (u / 13.4) ** 2; b.put(s, key, p.x + p.tz * u, y - 1.1 * t - 0.36, p.z - p.tx * u, p.a, 0.48, 0.48, 0.48); }
@@ -153,12 +153,6 @@ function buildScenery(scene) {
     const mat = new THREE.ShaderMaterial({ vertexShader: HOLO_VS, fragmentShader: HOLO_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uSeed: { value: k * 2.3 }, uCol: { value: new THREE.Color(...c1) }, uCol2: { value: new THREE.Color(...c2) } } });
     const m = new THREE.Mesh(fish, mat); m.scale.setScalar(1.9 + (k % 3) * 0.45); m.renderOrder = 8; scene.add(m); SC.koi.push({ m, s: W.L * k / 9 + 130, lat: (k % 3 - 1) * 3.4, y: 7.6 + (k % 4) * 0.9, ph: k * 1.9 });
   }
-  // drones: blinking points that wander with you
-  const n = 70, g = new THREE.BufferGeometry(), col = new Float32Array(n * 3), size = new Float32Array(n);
-  for (let i = 0; i < n; i++) { col.set([[1, 0.15, 0.1], [0.15, 0.8, 1], [1, 0.85, 0.5]][i % 3], i * 3); }
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
-  SC.drones = new THREE.Points(g, W.glowMat); SC.drones.frustumCulled = false; SC.drones.visible = !W.map.landmarks; scene.add(SC.drones);
-  SC.droneSeeds = Array.from({ length: n }, () => ({ ds: r() * 600, lat: R(-11, 11), y: R(9, 30), v: R(-9, 9), ph: r() * TAU }));
   for (let s = 45; s < W.L; s += R(55, 110)) SC.vents.push({ s, lat: (r() < 0.5 ? -1 : 1) * R(7.9, 9.2) });
 }
 
@@ -188,11 +182,5 @@ function updateScenery(dt, view, ps) {
     k.s = (k.s + 6.5 * dt) % W.L; k.m.visible = near(k.s, 60, 420); if (!k.m.visible) continue;
     const q = posAt(k.s, k.lat + Math.sin(t * 0.5 + k.ph) * 2.2); k.m.position.set(q.x, k.y + Math.sin(t * 0.9 + k.ph) * 0.8, q.z); k.m.rotation.y = Math.atan2(q.tx, q.tz) + Math.cos(t * 0.5 + k.ph) * 0.8; // weave side-on so the shape reads k.m.material.uniforms.uTime.value = t;
   }
-  const pos = SC.drones.geometry.attributes.position, size = SC.drones.geometry.attributes.size;
-  SC.droneSeeds.forEach((d, k) => {
-    d.ds += d.v * dt; const rel = ((d.ds - ps) % 600 + 600) % 600 - 80, q = posAt(ps + rel, d.lat + Math.sin(t * 0.7 + d.ph) * 2);
-    pos.setXYZ(k, q.x, d.y + Math.sin(t * 1.3 + d.ph) * 0.7, q.z); size.setX(k, Math.sin(t * 6 + d.ph * 3) > 0.2 ? 11 : 3);
-  });
-  pos.needsUpdate = size.needsUpdate = true;
   for (const v of SC.vents) if (near(v.s, 10, 90) && rnd() < dt * 5) { const q = posAt(v.s, v.lat); fx.emit(0, q.x, 0.2, q.z, rng(-0.3, 0.3), rng(0.8, 1.6), rng(-0.3, 0.3), rng(1.4, 2.4), 1.1, 0.7, 0.72, 0.78); }
 }

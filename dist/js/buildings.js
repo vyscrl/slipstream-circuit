@@ -18,13 +18,23 @@ const CITY_FACADES = {
   nyc: ['f018', 'f020', 'f022', 'f021', 'f021', 'f025', 'f002'],
   tokyo: ['f023', 'f023', 'f024', 'f019', 'f025', 'f002'],
   sf: ['f018', 'f021', 'f019', 'f002', 'f022'],
+  rio: ['f019', 'f019', 'f018', 'f020', 'f002'],
+  miami: ['f019', 'f019', 'f002', 'f025'],
   any: ['f018', 'f019', 'f020', 'f021', 'f022', 'f023', 'f024', 'f025', 'f002'],
 };
 
+const FACADE_WAIT = {}; // one script per facade, fetched only for the city being driven
+function facadeData(key) {
+  return FACADE_WAIT[key] || (FACADE_WAIT[key] = new Promise((resolve, reject) => {
+    const tag = document.createElement('script'); tag.src = `models/facades/${key}.js`;
+    tag.onload = () => resolve(window.FACADE_TEX[key]); tag.onerror = reject; document.head.appendChild(tag);
+  }));
+}
 function facadeTex(key, slot) {
-  const t = new THREE.TextureLoader().load(FACADE_TEX[key][slot]);
+  const t = new THREE.Texture();
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = slot === 'map' || slot === 'emi' ? 8 : 4;
   if (slot === 'map' || slot === 'emi') t.encoding = THREE.sRGBEncoding;
+  facadeData(key).then(d => { const img = new Image(); img.onload = () => { t.image = img; t.needsUpdate = true; }; img.src = d[slot]; });
   return t;
 }
 // one unit box, scaled per instance; texture coordinates are rebuilt in metres so windows keep their real size
@@ -33,7 +43,8 @@ function facadeMaterial(key) {
   const m = new THREE.MeshStandardMaterial({ map: facadeTex(key, 'map'), normalMap: facadeTex(key, 'nor'), roughnessMap: facadeTex(key, 'rough'), emissiveMap: facadeTex(key, 'emi'),
     emissive: 0xffffff, emissiveIntensity: f.glow, roughness: 1, metalness: f.metal || 0.05, envMapIntensity: 0.8, normalScale: new THREE.Vector2(1.3, 1.3) });
   m.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying float vId; varying float vRoof; varying vec2 vCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', `
+    sh.vertexShader = 'varying float vId; varying float vRoof; varying vec2 vCell; varying vec3 vEye, vFace;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { mat4 im = modelMatrix * instanceMatrix; vEye = (im * vec4(position, 1.0)).xyz - cameraPosition; vFace = normalize(mat3(im) * normal); }`).replace('#include <uv_vertex>', `
   { vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
     vec3 o = instanceMatrix[3].xyz;
     vId = fract(sin(dot(floor(o.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
@@ -43,7 +54,7 @@ function facadeMaterial(key) {
     vec2 metres = vec2(along, position.y * sc.y + o.y);
     vUv = metres / ${f.tile.toFixed(1)} + floor(vec2(vId * 97.0, fract(vId * 13.7) * 61.0)) / cells;
     vCell = vUv * cells; }`);
-    sh.fragmentShader = 'varying float vId; varying float vRoof; varying vec2 vCell;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying float vId; varying float vRoof; varying vec2 vCell; varying vec3 vEye, vFace;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.82 + 0.3 * fract(vId * 7.1), 0.84 + 0.22 * fract(vId * 5.3), 0.82 + 0.3 * fract(vId * 3.7)), 0.8);
   diffuseColor.rgb *= ${key === 'f023' || key === 'f024' || key === 'f025' ? '1.9' : '1.0'};
@@ -51,7 +62,16 @@ function facadeMaterial(key) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { vec2 cell = floor(vCell); float h = fract(sin(dot(cell + floor(vId * 50.0), vec2(41.3, 289.1))) * 43758.5453);
     float awake = step(h, 0.34 + 0.4 * fract(vId * 9.7));
-    totalEmissiveRadiance *= awake * (0.45 + 0.75 * fract(h * 17.0)) * (1.0 - vRoof); }`);
+    totalEmissiveRadiance *= awake * (0.45 + 0.75 * fract(h * 17.0)) * (1.0 - vRoof);
+    // interior mapping: march the view ray into a box behind the glass
+    vec3 rn = normalize(vFace), rt = normalize(vec3(rn.z, 0.0, -rn.x) + vec3(1e-4, 0.0, 0.0)), v = normalize(vEye);
+    vec3 d = vec3(dot(v, rt), v.y, max(-dot(v, rn), 0.05));
+    vec3 p = vec3(fract(vCell) * 2.0 - 1.0, 0.0);
+    vec3 tt = (vec3(sign(d.x), sign(d.y), 1.0) * vec3(1.0, 1.0, 1.6) - p) / (d + vec3(1e-4));
+    float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
+    vec3 q = p + d * t;
+    float room = q.y > 0.98 ? 1.55 : q.y < -0.98 ? 0.4 : abs(q.x) > 0.98 ? 0.62 : mix(0.9, 0.3, step(q.y, -0.25) * step(abs(q.x - (h - 0.5)), 0.45));
+    totalEmissiveRadiance *= mix(1.0, room * (1.15 - 0.3 * clamp(t * 0.4, 0.0, 1.0)), 0.75 * (1.0 - vRoof)); }`);
   };
   m.customProgramCacheKey = () => 'facade' + key;
   return m;
@@ -66,15 +86,21 @@ const FASCIAS = [
   ['ラーメン 横丁', '#8c1016', '#fff2d0', 't'], ['居酒屋 さくら', '#2a1610', '#ffcf7a', 't'], ['薬局  DRUG', '#f4f4ee', '#c4151c', 't'], ['カラオケ館', '#35106a', '#ffec5a', 't'],
   ['喫茶 ルノワール街', '#1f1a16', '#e9cf9a', 't'], ['牛丼 二十四時間', '#d8621a', '#fffdf2', 't'], ['ゲームセンター', '#0b1f66', '#6ff0ff', 't'], ['寿司 海', '#0e2a3c', '#ffffff', 't'],
   ['本  BOOKS', '#0f5a4a', '#ffffff', 't'], ['焼肉 炎', '#160c0a', '#ff6a2a', 't'], ['カメラ  CAMERA', '#f2c81e', '#16130a', 't'], ['ホテル  HOTEL', '#111a2a', '#f7e9c6', 'nst'],
-  ['VISCERAL GARAGE', '#0d0d10', '#ff2f6d', 'nst'], ['NIGHT LEAGUE', '#12091c', '#b48aff', 'nst'], ['STATION CAFE', '#3a2418', '#ffe0a8', 'nst'], ['MARKET', '#e8e4d8', '#1f5a2c', 'nst'],
+  ['VISCERAL GARAGE', '#0d0d10', '#ff2f6d', 'nstrm'], ['NIGHT LEAGUE', '#12091c', '#b48aff', 'nstrm'], ['STATION CAFE', '#3a2418', '#ffe0a8', 'nstrm'], ['MARKET', '#e8e4d8', '#1f5a2c', 'nstm'],
+  ['PADARIA DO SOL', '#7a3a10', '#fff0c8', 'r'], ['LANCHONETE CARIOCA', '#0a6a3a', '#ffe23a', 'r'], ['FARMÁCIA 24H', '#f4f6f4', '#0a7a3c', 'r'], ['AÇAÍ DA PRAIA', '#3a0f52', '#ffd4ff', 'r'],
+  ['CHURRASCARIA BRASA', '#4a0e08', '#ffb45a', 'r'], ['MERCADO ATLÂNTICO', '#0c3a6a', '#ffffff', 'r'], ['CAFÉ IPANEMA', '#1f2a24', '#f3e2bc', 'r'], ['BOSSA NOVA DISCOS', '#141018', '#5fe8d0', 'r'],
+  ['CUBAN COFFEE WINDOW', '#8a1a14', '#fff2d8', 'm'], ['OCEAN DRIVE SURF CO', '#0a4a63', '#aef4ff', 'm'], ['FLAMINGO LOUNGE', '#3a0a3a', '#ff8ad0', 'm'], ['KEY LIME KITCHEN', '#2a5a1a', '#f4ffd0', 'm'],
+  ['ART DECO GALLERY', '#101418', '#ffd9a0', 'm'], ['SUNGLASS HOUSE', '#f2ead8', '#1a5a7a', 'm'], ['STONE CRAB BAR', '#7a2a1a', '#ffe8d0', 'm'], ['PALM PHARMACY', '#0c5a52', '#eafffb', 'm'],
 ];
 const BLADES = [
   ['HOTEL', '#12060a', '#ff4a3a', 'ns'], ['BAR', '#0a0d14', '#54e0ff', 'nst'], ['PARKING', '#0c2a6a', '#ffffff', 'ns'], ['DINER', '#101010', '#ffb13d', 'ns'], ['PIZZA', '#b3161c', '#ffffff', 'n'], ['JAZZ', '#0c0a18', '#ff5ab0', 'ns'], ['LOANS', '#0f0f0f', '#ffd23a', 'n'], ['CINEMA', '#14060c', '#ffdf8a', 'ns'],
   ['居酒屋', '#8c1016', '#fff4d8', 't'], ['カラオケ', '#2a0c5a', '#ffe85a', 't'], ['ラーメン', '#f2ecdc', '#c0141a', 't'], ['薬', '#0d6a44', '#ffffff', 't'], ['ホテル', '#0a0d14', '#ff5ab0', 't'], ['焼鳥', '#1a0c08', '#ff9a3a', 't'], ['麻雀', '#0d3a2a', '#d8ffe8', 't'], ['喫茶', '#17120e', '#ffcf8a', 't'],
+  ['PRAIA', '#0a4a63', '#aef4ff', 'r'], ['SAMBA', '#5a0a3a', '#ffd23a', 'r'], ['HOTEL', '#0a3a22', '#f4ffd8', 'r'], ['SUCOS', '#a84a08', '#ffffff', 'r'],
+  ['SURF', '#0a2a4a', '#54f0e0', 'm'], ['MOTEL', '#2a0a2a', '#ff7ac8', 'm'], ['CUBANO', '#7a120c', '#ffe6a0', 'm'], ['DECO', '#101014', '#7fd8ff', 'm'],
 ];
-const poolFor = (list, city) => list.map((e, i) => (city === 'any' || e[3].includes(city[0]) ? i : -1)).filter(i => i >= 0);
+const poolFor = (list, city) => list.map((e, i) => (city === 'any' || e[3].includes(city === 'rio' ? 'r' : city[0]) ? i : -1)).filter(i => i >= 0);
 const FASCIA_POOL = {}, BLADE_POOL = {};
-for (const c of ['nyc', 'tokyo', 'sf', 'any']) { FASCIA_POOL[c] = poolFor(FASCIAS, c); BLADE_POOL[c] = poolFor(BLADES, c); }
+for (const c of ['nyc', 'tokyo', 'sf', 'rio', 'miami', 'any']) { FASCIA_POOL[c] = poolFor(FASCIAS, c); BLADE_POOL[c] = poolFor(BLADES, c); }
 
 function atlasMaterial(map, cols, rows, gain) { // instance colour red channel carries the atlas cell
   const m = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(gain, gain, gain), side: THREE.DoubleSide });
@@ -93,7 +119,7 @@ function atlasMaterial(map, cols, rows, gain) { // instance colour red channel c
 const atlasId = (i, n) => new THREE.Color(i / n, 0, 0);
 const SIGN_FONT = '"Helvetica Neue", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", Arial, sans-serif';
 function fasciaAtlas() { // 4 x 8 cells of 512 x 96
-  return canvasTex(2048, 768, x => {
+  return canvasTex(2048, 1152, x => {
     FASCIAS.forEach(([text, bg, fg], i) => {
       const cx = (i % 4) * 512, cy = (i / 4 | 0) * 96;
       x.save(); x.beginPath(); x.rect(cx, cy, 512, 96); x.clip();
@@ -105,7 +131,7 @@ function fasciaAtlas() { // 4 x 8 cells of 512 x 96
   }, { repeat: false, aniso: 8 });
 }
 function bladeAtlas() { // 8 x 2 cells of 128 x 512, letters stacked
-  return canvasTex(1024, 1024, x => {
+  return canvasTex(1024, 1536, x => {
     BLADES.forEach(([text, bg, fg], i) => {
       const cx = (i % 8) * 128, cy = (i / 8 | 0) * 512, ch = [...text], step = Math.min(118, 450 / ch.length);
       x.fillStyle = bg; x.fillRect(cx, cy, 128, 512); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(cx + 9, cy + 9, 110, 494);
@@ -182,14 +208,16 @@ vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0,
 }
 
 function defBuildingKit(b, box, plane) {
-  for (const key in FACADES) b.def(key, box, facadeMaterial(key), { recv: true });
+  for (const key of new Set(CITY_FACADES[cityAt()])) b.def(key, box, facadeMaterial(key), { recv: true });
   const trim = (hex, photo, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: C(hex), map: photoTex(photo, 'map'), normalMap: photoTex(photo, 'nor'), roughness: 0.75 }, o));
   b.def('trimBrick', box, trim(0xc9a08c, 'concrete'), { recv: true });
   b.def('trimLime', box, trim(0xf2e6c8, 'concrete'), { recv: true });
   b.def('trimStone', box, trim(0xb9bdc0, 'concrete'), { recv: true });
   b.def('trimDark', box, new THREE.MeshStandardMaterial({ color: C(0x23272c), roughness: 0.36, metalness: 0.7, envMapIntensity: 1.1 }), { recv: true });
-  b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 8, 1.3));
-  b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 2, 1.7));
+  const pad = canvasTex(256, 256, x => { x.fillStyle = '#3a3d40'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffd23a'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 96, 0, TAU); x.stroke(); x.fillStyle = '#f2f2ee'; for (const [l, t, w, h] of [[80, 72, 24, 112], [152, 72, 24, 112], [80, 116, 96, 24]]) x.fillRect(l, t, w, h); }, { repeat: false });
+  b.def('helipad', box, new THREE.MeshStandardMaterial({ map: pad, roughness: 0.7, emissive: 0xffffff, emissiveMap: pad, emissiveIntensity: 0.25 }));
+  b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 12, 1.3));
+  b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 3, 1.7));
   b.def('storefront', plane, shopGlass());
   // timber water tank with a conical lid on a steel frame
   { const parts = [new THREE.CylinderGeometry(1.5, 1.5, 3, 16).translate(0, 4, 0), new THREE.ConeGeometry(1.75, 1.1, 16).translate(0, 6.05, 0)];
@@ -197,13 +225,13 @@ function defBuildingKit(b, box, plane) {
     for (const y of [2.9, 4, 5.1]) parts.push(new THREE.TorusGeometry(1.52, 0.04, 5, 20).rotateX(Math.PI / 2).translate(0, y, 0));
     b.def('waterTank', mergeSurf(parts), trim(0x6a4c36, 'rust')); }
 }
-const cityAt = s => (W.map.landmarks ? placeZone(s).city : 'any');
+const cityAt = () => W.map.city || 'any';
 function pickFacade(city, r) { return r() < (city === 'tokyo' ? 0.62 : 0.72) ? CITY_FACADES[city][(r() * CITY_FACADES[city].length) | 0] : null; }
 
 // A tower in one to three stepped tiers. Returns the height of the front wall.
 function raiseFacade(put, key, o) { // o: { width, base, city, r }
   const { width, base, city, r } = o, f = FACADES[key], floorH = f.tile / f.ny, bayW = f.tile / f.nx, R = (a, c) => a + (c - a) * r();
-  const range = { nyc: [9, 34], tokyo: [6, 17], sf: [5, 15], any: [6, 24] }[city];
+  const range = { nyc: [9, 34], tokyo: [6, 17], sf: [5, 15], rio: [4, 14], miami: [3, 13], any: [6, 24] }[city];
   const floors = Math.round(range[0] + (range[1] - range[0]) * Math.pow(r(), 1.5)), depth = 12;
   const stepped = floors > 9 && (city === 'nyc' || r() < 0.45);
   const tiers = stepped ? [[Math.max(4, Math.round(floors * R(0.35, 0.55))), 0], [0, R(1.4, 2.6)]] : [[floors, 0]];
@@ -221,7 +249,8 @@ function raiseFacade(put, key, o) { // o: { width, base, city, r }
   // roof: plant room, tank or mast
   const inset = tiers[tiers.length - 1][1];
   put('trimDark', R(-width / 6, width / 6), y + 1.9, -inset - 6, R(3.5, 6), 3, 4);
-  if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1);
+  if (floors > 12 && r() < 0.4) { put('helipad', 0, y + 0.85, -6, 8, 0.3, 8); for (const u of [-3.7, 3.7]) put('beacon', u, y + 1.1, -2.4, 0.3, 0.3, 0.3); }
+  else if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1);
   if (floors > 16 && r() < 0.6) { const h = R(8, 20); put('pipe', 0, y + 3 + h / 2, -inset - 6, 0.3, h, 0.3); put('beacon', 0, y + 3 + h, -inset - 6, 0.4, 0.4, 0.4); }
   return front;
 }
