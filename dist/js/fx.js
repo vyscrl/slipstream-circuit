@@ -173,8 +173,8 @@ class Post {
           }
           gl_FragColor=vec4(vec3(clamp(1.0-occ/16.0*2.6,0.0,1.0)),1.0);
         }` });
-      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, ao: { value: null }, aoAmt: { value: 0 } },
-        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade; uniform vec3 tint,lift; uniform sampler2D ao; uniform float aoAmt;
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, shaft: { value: 1 }, ao: { value: null }, aoAmt: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,shaft; uniform vec3 tint,lift; uniform sampler2D ao; uniform float aoAmt;
         vec3 rrt(vec3 v){ vec3 a=v*(v+0.0245786)-0.000090537; vec3 b=v*(0.983729*v+0.4329510)+0.238081; return a/b; }
         vec3 aces(vec3 c){ const mat3 mIn=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777); const mat3 mOut=mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602); c*=exposure/0.6; return clamp(mOut*rrt(mIn*c),0.0,1.0); }
         float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
@@ -182,8 +182,8 @@ class Post {
           vec2 d=vUv-0.5; float r2=dot(d,d);
           vec3 c=vec3(0.0); float N=8.0;
           vec2 off=d*blur*0.045; vec2 cav=d*ca*(0.4+r2*3.0);
-          for(float i=0.0;i<8.0;i++){ float k=i/N-0.5; vec2 u=vUv-off*k; c.r+=texture2D(t,u+cav).r; c.g+=texture2D(t,u).g; c.b+=texture2D(t,u-cav).b; }
-          c/=N;
+          if(blur>0.001){ for(float i=0.0;i<8.0;i++){ float k=i/N-0.5; vec2 u=vUv-off*k; c.r+=texture2D(t,u+cav).r; c.g+=texture2D(t,u).g; c.b+=texture2D(t,u-cav).b; } c/=N; }
+          else c=vec3(texture2D(t,vUv+cav).r, texture2D(t,vUv).g, texture2D(t,vUv-cav).b);
           if(aoAmt>0.0) c*=mix(1.0, texture2D(ao,vUv).r, aoAmt);
           if(wet>0.0 && vUv.y<horizon){
             float dy=horizon-vUv.y; vec3 rf=vec3(0.0); float rw=0.0;
@@ -194,10 +194,10 @@ class Post {
           }
           vec3 bl=(texture2D(b1,vUv).rgb*0.45+texture2D(b2,vUv).rgb*0.7+texture2D(b3,vUv).rgb*0.9+texture2D(b4,vUv).rgb*1.1);
           c+=bl*bloom;
-          if(grade>0.0){ // light shafts streaming from the far end of the street
+          if(grade*shaft>0.0 && distance(vUv,vec2(0.5,horizon))<0.8){ // light shafts streaming from the far end of the street
             vec2 vp=vec2(0.5,horizon); vec3 sh=vec3(0.0); float jit=h(vUv*417.0);
-            for(float i=0.0;i<14.0;i++){ vec2 u=mix(vUv,vp,(i+jit)/14.0*0.7); sh+=texture2D(b2,u).rgb*(1.0-i/16.0); }
-            c+=sh/14.0*vec3(1.0,0.82,0.55)*0.3*grade*(1.0-smoothstep(0.1,0.8,distance(vUv,vp)));
+            for(float i=0.0;i<10.0;i++){ vec2 u=mix(vUv,vp,(i+jit)/10.0*0.7); sh+=texture2D(b2,u).rgb*(1.0-i/11.5); }
+            c+=sh/10.0*vec3(1.0,0.82,0.55)*0.3*grade*(1.0-smoothstep(0.1,0.8,distance(vUv,vp)));
           }
           if(grade>0.0){ vec2 dd=(vUv-vec2(0.5,horizon))*vec2(1.3,1.7); float m=exp(-dot(dd,dd)*16.0); c+=vec3(0.2,0.15,0.085)*m*grade; } // lit mist at the end of the street
           c=c*tint+lift; c=aces(c); c=mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,0.86); c=(c-0.5)*contrast+0.5;
@@ -221,7 +221,7 @@ class Post {
     ['rt', 'bA', 'bB'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
     const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false };
     this.rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, opt) : new THREE.WebGLRenderTarget(w, h, opt);
-    if (this.rt.samples !== undefined && gl2) this.rt.samples = 4;
+    if (this.rt.samples !== undefined && gl2) this.rt.samples = 2;
     this.bA = []; this.bB = [];
     const o2 = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
     for (let i = 0; i < 4; i++) { const bw = Math.max(2, w >> (i + 1)), bh = Math.max(2, h >> (i + 1)); this.bA.push(new THREE.WebGLRenderTarget(bw, bh, o2)); this.bB.push(new THREE.WebGLRenderTarget(bw, bh, o2)); }
@@ -257,7 +257,7 @@ class Post {
       src = tg.texture;
     }
     const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.b1.value = this.bA[0].texture; u.b2.value = this.bA[1].texture; u.b3.value = this.bA[2].texture; u.b4.value = this.bA[3].texture;
-    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0;
+    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.shaft.value = p.shaft == null ? 1 : p.shaft;
     u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
     this.pass(this.mComp, null);
   }

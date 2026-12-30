@@ -111,21 +111,34 @@ const TRAFFIC_WEIGHT = TRAFFIC_TYPES.reduce((a, t) => a + t.w, 0);
 const LANES = [-5.25, -1.8, 1.8, 5.25];
 const AHEAD = 1100, BEHIND = 220; // traffic lives in this window around the player, metres
 const wrapS = d => ((d % W.L) + W.L * 1.5) % W.L - W.L / 2;
+// One way through, always. All traffic flows at the same pace, and a lane-wide route weaves along with it
+// that no car may sit in. Where the route changes lane, both lanes stay empty long enough to cross.
+const FLOW = 28, ROUTE = [1, 2, 3, 2, 1, 0], CROSS = 30; // m/s; lanes in order; metres kept clear each side of a change
 class Traffic {
-  constructor() { this.cars = []; this.lanes = [[], [], [], []]; this.centre = 40; }
+  constructor() { this.cars = []; this.lanes = [[], [], [], []]; this.centre = 40; this.flow = 0; this.period = W.L / Math.max(1, Math.round(W.L / 720)); }
+  // does a car of this length, in this lane at this road position, stick into the route?
+  inRoute(lane, s, len) {
+    const seg = this.period / ROUTE.length, x = (s - this.flow + W.L) % this.period;
+    return ROUTE.some((l, i) => { if (l !== lane) return false; const d = (x - (i + 0.5) * seg + this.period * 1.5) % this.period - this.period / 2; return Math.abs(d) < seg / 2 + CROSS + len / 2 + 2.5; });
+  }
+  // the route's lane at a road position
+  openLane(s) { return ROUTE[Math.floor(((s - this.flow + W.L) % this.period) / this.period * ROUTE.length) % ROUTE.length]; }
   pickType() { let r = rnd() * TRAFFIC_WEIGHT; return TRAFFIC_TYPES.findIndex(t => (r -= t.w) < 0); }
-  free(c, lane, s, len) { return !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + 7); }
+  free(c, lane, s, len) { return !this.inRoute(lane, s, len) && !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + 3); }
   // put a car somewhere between lo and hi metres from the player, on an empty bit of road
   spawn(c, lo, hi) {
     let ti = this.pickType(), type, lane, s;
-    for (let k = 0; k < 12; k++) {
+    let ok = false;
+    for (let k = 0; k < 60 && !ok; k++) {
       type = TRAFFIC_TYPES[ti]; lane = (rnd() * (type.slow ? 2 : 4)) | 0; s = (this.centre + rng(lo, hi) + W.L) % W.L;
-      if (this.free(c, lane, s, type.len)) break;
+      ok = this.free(c, lane, s, type.len);
       if (k === 6) ti = 2; // crowded: try something short
     }
     const colors = type.colors || TRAFFIC_COLORS;
-    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, vmax: [23, 26, 29, 33][lane] * rng(0.92, 1.08) * (type.vk || 1), turn: 0, color: C(colors[(rnd() * colors.length) | 0]), crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
-    c.v = c.vmax * 0.9; this.place(c);
+    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, home: (s - this.flow + W.L) % W.L, out: !ok, turn: 0, color: C(colors[(rnd() * colors.length) | 0]), crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
+    c.v = FLOW;
+    if (!ok) { c.s = (this.centre + W.L / 2) % W.L; c.out = 1; } // no room: sit this one out, far away
+    this.place(c);
   }
   place(c) { const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx, q.tz) + (c.turn || 0); }
   setDensity(n) {
@@ -137,12 +150,14 @@ class Traffic {
     const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > (c.type.slow ? 1 : 3)) return;
     const near = (s, back, ahead) => { const d = wrapS(s - c.s); return d > -back && d < ahead; };
     const half = c.type.len / 2;
-    if (near(ps, 45 + half, 20 + half) && Math.abs(player.lat - LANES[to]) < 3) return;
+    if (this.inRoute(to, c.s, c.type.len)) return;
+    // never cut across the player's nose: the faster they close, the earlier cars must have finished moving
+    if (near(ps, 45 + half, clamp(((player.v || 0) - c.v) * 3, 30, 130) + half) && Math.abs(player.lat - LANES[to]) < 4.5) return;
     if (this.cars.some(o => o !== c && o.lane === to && near(o.s, 13 + half + o.type.len / 2, 15 + half + o.type.len / 2))) return;
     this.lanes[to].push(c); c.lane = to;
   }
   update(dt, player, ps) {
-    this.centre = ps;
+    this.centre = ps; this.flow = (this.flow + FLOW * dt) % W.L;
     for (const l of this.lanes) l.length = 0;
     for (const c of this.cars) {
       c.rel = wrapS(c.s - ps);
@@ -155,13 +170,19 @@ class Traffic {
         if (c.crash <= 0) this.spawn(c, 500, AHEAD);
         continue;
       }
+      if (c.out) { if ((c.out -= dt) <= 0) this.spawn(c, 600, AHEAD); continue; }
+      // each car holds its place in the flow, catching up if it was held back
+      const lag = wrapS(c.home + this.flow - c.s);
       // follow gap, bumper to bumper
       let gap = 1e9;
       if (c.lead) gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2 + 4.6;
       if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.3 + c.type.wid / 2) gap = Math.min(gap, -c.rel - c.type.len / 2 + 2.3);
-      const want = gap < 6 + c.v * 1.4 ? Math.max(0, (gap - 5.5) * 1.3) : c.vmax;
-      c.v += clamp(Math.min(want, c.vmax) - c.v, -11 * dt, 2.5 * dt);
-      if (rnd() < dt * (gap < 30 ? 0.2 : 0.025)) this.changeLane(c, player, ps);
+      const cruise = FLOW + clamp(lag * 0.6, -7, 9);
+      const want = gap < 7.5 ? Math.max(0, FLOW + (gap - 6.5) * 4) : cruise;
+      c.v += clamp(Math.min(want, cruise) - c.v, -11 * dt, 5 * dt);
+      // one that drifted into the route where nobody can see it is simply moved
+      if ((c.rel < -30 || c.rel > 430) && Math.abs(lag) > 8 && this.inRoute(c.lane, c.s, 0)) { this.spawn(c, 600, AHEAD); continue; }
+      if (rnd() < dt * 0.03) this.changeLane(c, player, ps);
       const rate = c.type.name === 'bike' ? 3 : c.type.slow ? 1.1 : 1.8;
       const slide = clamp(LANES[c.lane] - c.lat, -rate * dt, rate * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
       c.s = (c.s + c.v * dt + W.L) % W.L; this.place(c);
@@ -170,7 +191,17 @@ class Traffic {
       if (d < -BEHIND) this.spawn(c, 600, AHEAD); else if (d > AHEAD + 60) this.spawn(c, -BEHIND, -130);
     }
   }
-  render(night) { drawHoverTraffic(this.cars, performance.now() / 600, night); }
+  // only cars in front of the camera, or near enough to show in the mirror, are worth drawing.
+  // The list stays sparse so each car keeps its index (and so its hover phase).
+  render(night) {
+    const p = camera.position, e = camera.matrixWorld.elements, near = camMode === 0 ? 160 : 45, seen = [];
+    this.cars.forEach((c, i) => {
+      if (c.out) return;
+      const dx = c.x - p.x, dz = c.z - p.z;
+      if (-dx * e[8] - dz * e[10] > -15 || dx * dx + dz * dz < near * near) seen[i] = c;
+    });
+    drawHoverTraffic(seen, performance.now() / 600, night);
+  }
 }
 
 // ---------- collisions ----------
@@ -212,6 +243,7 @@ function collideStatic(v, onHit) {
 function collideTraffic(v, traffic, onHit) {
   const p = v.p, pc = circlesOf(v.x, v.z, v.yaw, p.len, p.halfW);
   for (const c of traffic.cars) {
+    if (c.out) continue;
     const dx = c.x - v.x, dz = c.z - v.z, reach = c.type.len / 2 + 5; if (dx * dx + dz * dz > reach * reach) continue;
     const tc = circlesOf(c.x, c.z, c.yaw, c.type.len, c.type.wid / 2);
     for (const a of pc) for (const b of tc) {

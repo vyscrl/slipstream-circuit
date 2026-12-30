@@ -391,7 +391,11 @@ function drawFlyers(dt, ps) {
     _fo.position.set(q.x, f.y + Math.sin(CY.time * 1.4 + f.phase) * 0.35, q.z); _fo.rotation.set(0, Math.atan2(q.tx * f.dir, q.tz * f.dir), Math.sin(CY.time + f.phase) * 0.04); _fo.scale.setScalar(1.15); _fo.updateMatrix();
     F.add(f.ti, _fo.matrix, f.color);
   }
-  for (const c of CY.parked) if ((c.x - W.camX) ** 2 + (c.z - W.camZ) ** 2 < 260 * 260) F.add(c.ti, c.m, c.color);
+  const e = camera.matrixWorld.elements, near = camMode === 0 ? 120 : 45;
+  for (const c of CY.parked) { // parked cars behind the camera are only drawn when the mirror could show them
+    const dx = c.x - W.camX, dz = c.z - W.camZ, d2 = dx * dx + dz * dz;
+    if (d2 < 240 * 240 && (-dx * e[8] - dz * e[10] > -15 || d2 < near * near)) F.add(c.ti, c.m, c.color);
+  }
   F.end();
 }
 const MAX_SEEN = 240;
@@ -433,7 +437,7 @@ class PlanarMirror {
     this.u = { tRefl: { value: this.rt.texture }, uReflMat: { value: this.mat }, uReflT: { value: 0 } };
     this.plane = new THREE.Plane(); this.clip = new THREE.Vector4(); this.q = new THREE.Vector4(); this.look = new THREE.Vector3(); this.up = new THREE.Vector3(); this.on = true;
   }
-  size(w, h) { this.rt.setSize(Math.max(64, w * 0.5 | 0), Math.max(64, h * 0.5 | 0)); }
+  size(w, h) { this.rt.setSize(Math.max(64, w * 0.4 | 0), Math.max(64, h * 0.4 | 0)); }
   apply(mat, strength, grain) {
     const u = this.u, k = { value: strength };
     mat.onBeforeCompile = sh => {

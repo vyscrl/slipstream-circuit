@@ -103,7 +103,7 @@ function updateShowroom(dt) {
   // swap only once the next car has arrived, so the stage is never empty
   if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want) && SHOW.t >= 0.6) {
     if (SHOW.out) SHOW.scene.remove(SHOW.out.root);
-    SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.45; SHOW.pulse = 1;
+    SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.45; SHOW.pulse = 1; SHOW.paint = -1;
     const c = SHOW.car, s = c.spec; hallName(makerOf(s), modelOf(s));
     const hall = HALL.find(h => h[0].test(s.name)); SHOW.goalA.setHex(hall[1]).convertSRGBToLinear(); SHOW.goalB.setHex(hall[2]).convertSRGBToLinear();
     c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env); SHOW.renderer.compile(SHOW.scene, cam);
@@ -115,9 +115,10 @@ function updateShowroom(dt) {
   const e = SHOW.t < 0.5 ? 4 * SHOW.t ** 3 : 1 - Math.pow(-2 * SHOW.t + 2, 3) / 2; // ease in and out
   const rx = Math.cos(SHOW.yaw), rz = -Math.sin(SHOW.yaw); // camera's right
   const slide = (car, off, roll) => {
-    car.root.position.set(rx * off, 0, rz * off); dress(car, SHOW.env);
+    car.root.position.set(rx * off, 0, rz * off);
     for (const w of car.wheels) w.spin.rotation.x = roll / Math.max(w.R || 0.34, 0.25) * (w.side > 0 ? 1 : -1);
   };
+  if (SHOW.car && SHOW.car.paintIdx !== SHOW.paint) { SHOW.paint = SHOW.car.paintIdx; dress(SHOW.car, SHOW.env); }
   if (SHOW.car) slide(SHOW.car, SHOW.dir * 12 * (1 - e), -12 * (1 - e));
   if (SHOW.out) { slide(SHOW.out, -SHOW.dir * 12 * e, 12 * e); if (SHOW.t >= 1) { SHOW.scene.remove(SHOW.out.root); SHOW.out = null; } }
   SHOW.pulse = Math.max(0, SHOW.pulse - dt * 1.6);
@@ -144,10 +145,11 @@ function updateShowroom(dt) {
 }
 function renderShowroom(post) {
   const R = SHOW.renderer, pr = R.getPixelRatio();
-  R.shadowMap.needsUpdate = true;
+  // the car only turns under a fixed lamp via the camera, so its shadow changes just while it slides in
+  if (SHOW.t < 1 || SHOW.shadowAge < 3) { R.shadowMap.needsUpdate = true; SHOW.shadowAge = SHOW.t < 1 ? 0 : SHOW.shadowAge + 1; }
   const size = Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr);
-  if (size !== SHOW.size) { SHOW.size = size; SHOW.mirror.size(innerWidth * pr, innerHeight * pr); }
+  if (size !== SHOW.size) { SHOW.size = size; SHOW.mirror.size(innerWidth * pr * 0.8, innerHeight * pr * 0.8); }
   SHOW.mirror.render(R, SHOW.scene, SHOW.cam, [SHOW.floor, SHOW.ticks, SHOW.dust, ...SHOW.rings]);
-  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 2.1, bloom: 0.22, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
+  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 2.1, bloom: 0.22, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, shaft: 0, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
   else R.render(SHOW.scene, SHOW.cam);
 }

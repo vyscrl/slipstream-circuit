@@ -242,6 +242,7 @@ function attachCockpit(car, S) {
     S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     // how strongly each surface mirrors the street; contact shading reads the solid parts
     const gloss = n => /chrome/i.test(n) ? 2.4 : /Carbon|plastic_gray|Interior_dark/.test(n) ? 1.3 : /metal/i.test(n) ? 1.5 : /Body/.test(n) ? 2.4 : /Leather/.test(n) ? 0.7 : 0.6;
+    mergeStatic(holder); mergeStatic(rim); // the gloved hands alone are dozens of small parts
     car.cabinMats = [];
     group.traverse(o => {
       if (!o.isMesh) return;

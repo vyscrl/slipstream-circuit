@@ -54,6 +54,61 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
   for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model) CAR_SPECS.splice(i, 1);
 })();
 
+// one mesh per material: a downloaded car arrives in hundreds of pieces, each a draw call in every pass
+function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map();
+  (function visit(o) {
+    if (!o.visible) return;
+    const g = o.geometry;
+    if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.children.length && !Array.isArray(o.material) && !Object.keys(g.morphAttributes).length && g.attributes.normal) {
+      const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder, Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize)].join('|');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    }
+    o.children.forEach(visit);
+  })(root);
+  const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const names = Object.keys(list[0].geometry.attributes), out = {}, index = [];
+    let verts = 0;
+    for (const o of list) verts += o.geometry.attributes.position.count;
+    for (const k of names) out[k] = new Float32Array(verts * list[0].geometry.attributes[k].itemSize);
+    let base = 0;
+    for (const o of list) {
+      const g = o.geometry, n = g.attributes.position.count;
+      m.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m);
+      for (const k of names) {
+        const a = g.attributes[k], size = a.itemSize, arr = a.isInterleavedBufferAttribute ? a.data.array : a.array, dst = out[k];
+        const max = !a.normalized ? 1 : arr instanceof Int8Array ? 127 : arr instanceof Uint8Array ? 255 : arr instanceof Int16Array ? 32767 : 65535;
+        for (let i = 0; i < n; i++) {
+          const at = (base + i) * size;
+          dst[at] = a.getX(i) / max; if (size > 1) dst[at + 1] = a.getY(i) / max; if (size > 2) dst[at + 2] = a.getZ(i) / max; if (size > 3) dst[at + 3] = a.getW(i) / max;
+          if (k === 'position' || k === 'normal' || k === 'tangent') {
+            v.fromArray(dst, at);
+            if (k === 'position') v.applyMatrix4(m); else if (k === 'normal') v.applyMatrix3(nm).normalize(); else v.transformDirection(m);
+            v.toArray(dst, at);
+          }
+        }
+      }
+      const ix = g.index, count = ix ? ix.count : n, flip = m.determinant() < 0; // mirrored parts wind backwards
+      for (let i = 0; i < count; i += 3) {
+        const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2;
+        index.push(base + a, base + (flip ? c : b), base + (flip ? b : c));
+      }
+      base += n;
+    }
+    const geo = new THREE.BufferGeometry();
+    for (const k of names) geo.setAttribute(k, new THREE.BufferAttribute(out[k], list[0].geometry.attributes[k].itemSize));
+    geo.setIndex(new THREE.BufferAttribute(verts > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
+    const mesh = new THREE.Mesh(geo, list[0].material);
+    mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.renderOrder = list[0].renderOrder;
+    for (const o of list) o.parent.remove(o);
+    root.add(mesh);
+  }
+}
+
 // face +z, match the real wheelbase, tyres on the ground
 function alignCar(holder, wheels, wb) {
   const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
@@ -122,6 +177,7 @@ function attachModel(car, S) {
       parts.forEach(p => rim.attach(p)); car.interior.wheelRim = rim;
       const [ey, ez] = M_.eye || [0.27, -0.42]; S.eye.splice(0, 3, c.x, c.y + ey, c.z + ez); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     }
+    mergeStatic(holder); wheels.forEach(mergeStatic);
     car.parts.cab = new THREE.Group();
     setPaint(car, car.paintIdx || 0);
     car.ready = true;

@@ -3,14 +3,14 @@
 const $ = id => document.getElementById(id);
 const QS = new URLSearchParams(location.search);
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: QS.get('post') === '0', powerPreference: 'high-performance' });
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3600); scene.add(camera);
 W.scene = scene; W.renderer = renderer;
 const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
-let prMax = Math.min(window.devicePixelRatio || 1, 1.25), pr = prMax;
+let prMax = Math.min(window.devicePixelRatio || 1, 1.15), pr = prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * pr, innerHeight * pr); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -46,6 +46,7 @@ const cabinL = new THREE.PointLight(0xffd9b0, 0, 4.2, 1.6); scene.add(cabinL);
 // It stays in the scene at zero intensity outside first person so shaders never recompile.
 const lampL = new THREE.SpotLight(0xffc890, 0, 8, 0.62, 0.7, 1); scene.add(lampL, lampL.target);
 lampL.castShadow = true; lampL.shadow.mapSize.set(2048, 2048); lampL.shadow.camera.near = 0.4; lampL.shadow.camera.far = 8; lampL.shadow.bias = -0.0006; lampL.shadow.normalBias = 0.012; lampL.shadow.radius = 3;
+lampL.shadow.autoUpdate = false; lampL.shadow.needsUpdate = true; // only redrawn in first person
 let lampRun = 0, neonRun = 0;
 const neonL = new THREE.PointLight(0xff3d9a, 0, 2.6, 1.4), neonR = new THREE.PointLight(0x37e6ff, 0, 2.6, 1.4); scene.add(neonL, neonR);
 function updateCockpitLight(dt) {
@@ -56,6 +57,7 @@ function updateCockpitLight(dt) {
   c.body.localToWorld(lampL.target.position.set(0.15, 0.7, 0.45)); lampL.target.updateMatrixWorld();
   const tint = CY.lights && CY.lights[0].color;
   if (tint) { lampL.color.copy(tint).lerp(_white, 0.45); cabinL.color.copy(tint).lerp(_white, 0.6); }
+  if (fp) lampL.shadow.needsUpdate = true;
   lampL.intensity = fp ? (0.3 + Math.sin(Math.PI * t) ** 2 * 2.6) * (0.45 + W.night * 0.55) : 0;
   neonRun += Math.max(v.speed, 3) * dt;
   const eye = c.spec.eye, N = CY.neon;
@@ -293,7 +295,7 @@ function simFrame(dt) {
     veh.step(h, inp, surf);
     collideStatic(veh, sp => onHit(sp)); collideTraffic(veh, traffic, sp => onHit(sp));
   }
-  traffic.update(dt, { lat: rq.lat }, rq.s); scoreStep(dt);
+  traffic.update(dt, { lat: rq.lat, v: veh.vf }, rq.s); scoreStep(dt);
   W.psLat = rq.lat;
 }
 // ---------- score: ground covered ----------
@@ -440,6 +442,8 @@ let last = performance.now(), acc = 0, fpsAvg = 60, frames = 0, adaptT = 0, adap
 let lastDt = 0.016;
 const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vector3();
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
+let mirrorAt = -Infinity, paintAt = -Infinity;
+let calm = 0, backoff = 4, probing = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const elapsed = (now - last) / 1000;
@@ -459,13 +463,18 @@ function frame(now) {
     const ms = adaptSum / adaptT * 1000;
     adaptT = 0;
     adaptSum = 0;
-    if (ms > 17.8 && pr > 0.6) {
-      pr = Math.max(0.6, pr - 0.15);
+    // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
+    // and wait twice as long after every try that did not hold
+    if (ms > 17.8 && pr > 0.75) {
+      pr = Math.max(0.75, pr - 0.15);
+      if (probing) backoff = Math.min(64, backoff * 2);
+      probing = false; calm = 0;
       resize();
-    } else if (ms < 11.5 && pr < prMax) {
+    } else if (pr < prMax && (ms < 11.5 || (ms < 17.2 && ++calm >= backoff))) {
       pr = Math.min(prMax, pr + 0.1);
+      probing = true; calm = 0;
       resize();
-    }
+    } else probing = false;
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
   simFrame(dt);
@@ -479,21 +488,27 @@ function frame(now) {
     gearLabel = veh.reverse ? 'R' : String(veh.gear);
     if (frames % 2 === 0) drawCluster(cur, { kmh: veh.speed * 3.6, rpm: veh.rpm, redline: veh.p.redline, gearLabel, hb: veh.hb > 0.5, nitro: veh.nitro, boost: veh.boosting, lights: lightsOn });
     if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
-    if (frames % 2 === 1) renderMirror();
+    if (now >= mirrorAt) { mirrorAt = now + 28; renderMirror(); }
     { const I = cur.interior, f = veh.rpm / veh.p.redline; if (I.leds) I.leds.forEach((l, i) => l.material.color.setHex(f > 0.56 + i * 0.033 ? (i < 5 ? 0x2bff77 : i < 9 ? 0xffb020 : 0xff2038) : 0x0c0e10));
       if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, CY.rain * 2.4, veh.speed); }
   }
   updateSun(); frames++;
-  if (camMode >= 2 || (camMode === 0 && frames % 4 === 2)) renderPaintReflection(); // the cabin only needs it now and then
-  renderer.shadowMap.needsUpdate = true;
+  if (now >= paintAt && camMode !== 1) {
+    paintAt = now + (camMode === 0 ? 90 : 48);
+    renderPaintReflection();
+  }
   traffic.render(W.night);
   cur.root.visible = !(state === 'menu' && cur.spec.model && !cur.ready); // no stand-in body while a car loads
   if (W.map.canyon) {
     roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
+  }
+  // the wet road holds its last reflection for a frame; it is re-projected, so it does not swim
+  if (W.map.canyon && frames % 2 === 0) {
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
     CY.moving.types.forEach(set => set.cyan && hide.push(set.cyan)); hide.push(...CY.moving.extras);
-    CY.refl.render(renderer, scene, camera, hide);
+    cullChunks(camera, 190, 75); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
   }
+  renderer.shadowMap.needsUpdate = true; // drawn with the main view, so the player's car is never missing
   if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.0 + (1 - W.night) * 0.6 + (W.map.canyon ? 0.25 : 0), bloom: 0.34 + W.night * 0.22, blur: camMode === 0 ? 0 : sp * sp * 1.1 + veh.boosting * 0.8, ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
