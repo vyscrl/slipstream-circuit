@@ -141,11 +141,11 @@ function hoverKit(car) {
 
 // ---------- traffic fleet: one detailed hover model per traffic type ----------
 // slots: 0 paint, 1 dark, 2 glass, 3 red lens, 4 head lens, 5 cyan, 6 warm light, 7 red strobe, 8 blue strobe, 9 side advert
-function fleetModel(t) {
+function fleetModel(t, road) {
   const L = t.len / 2, w = t.wid / 2, P = [], D = [], G = [], RL = [], HL = [], C_ = [], WL = [], SA = [], SB = [], AD = [];
   const n = t.name;
   const lamps = (y, z0 = -L, z1 = L) => { for (const k of [-1, 1]) { RL.push(rbox(Math.min(0.34, w * 0.4), 0.11, 0.05, k * w * 0.68, y, z0 - 0.03)); HL.push(rbox(Math.min(0.3, w * 0.4), 0.07, 0.06, k * w * 0.45, y - 0.2, z1 + 0.01)); } };
-  const pods = zs => { for (const k of [-1, 1]) for (const z of zs) { D.push(rbox(0.36, 0.34, Math.min(0.9, t.len * 0.2), k * w * 0.9, 0.42, z)); C_.push(ringY(0.19, 0.035, k * w * 0.9, 0.22, z)); } };
+  const pods = zs => { if (road) return; for (const k of [-1, 1]) for (const z of zs) { D.push(rbox(0.36, 0.34, Math.min(0.9, t.len * 0.2), k * w * 0.9, 0.42, z)); C_.push(ringY(0.19, 0.035, k * w * 0.9, 0.22, z)); } };
   const advert = (z0, z1, y0, y1, x) => { for (const k of [-1, 1]) AD.push(new THREE.PlaneGeometry(z1 - z0, y1 - y0).rotateY(k * Math.PI / 2).translate(k * x, (y0 + y1) / 2, (z0 + z1) / 2)); };
   const cab = (z0, z1, top) => { // lorry cab between z0 and z1
     P.push(loftHull([[z0, w * 0.96, 0.42, 1.5, top, 0.9], [z1 - 0.7, w * 0.96, 0.42, 1.5, top, 0.86], [z1, w * 0.9, 0.42, 1.35, 1.55, 0.8]]));
@@ -155,11 +155,24 @@ function fleetModel(t) {
   };
   const markers = (z0, z1, y) => { for (const k of [-1, 1]) for (let z = z0; z <= z1; z += 1.7) WL.push(rbox(0.04, 0.07, 0.16, k * (w + 0.01), y, z)); };
 
-  if (n === 'bike') {
+  if (road && ROAD_BODIES[n]) {
+    // Roof equipment is independent of the shared civilian body.
+    if (n === 'taxi') {
+      D.push(rbox(0.55, 0.045, 0.25, 0, 1.50, -0.12));
+      WL.push(rbox(0.48, 0.14, 0.19, 0, 1.58, -0.12));
+    } else if (n === 'police') {
+      D.push(rbox(1.04, 0.065, 0.24, 0, 1.47, -0.12));
+      SA.push(rbox(0.47, 0.088, 0.2, -0.25, 1.54, -0.12));
+      SB.push(rbox(0.47, 0.088, 0.2, 0.25, 1.54, -0.12));
+    }
+  } else if (n === 'bike') {
     P.push(loftHull([[-L, 0.1, 0.55, 0.72, 0.85], [-0.5, 0.22, 0.4, 0.75, 0.9], [0.35, 0.26, 0.38, 0.85, 1.0], [L, 0.1, 0.5, 0.66, 0.72]]));
     D.push(rbox(0.3, 0.2, 1.1, 0, 0.42, 0), rbox(0.42, 0.62, 0.34, 0, 1.3, -0.18, 0.55), rbox(0.2, 0.55, 0.22, -0.2, 0.82, -0.3, -0.5), rbox(0.2, 0.55, 0.22, 0.2, 0.82, -0.3, -0.5), rbox(0.56, 0.12, 0.5, 0, 1.32, 0.18, 0.2), rbox(0.66, 0.05, 0.05, 0, 1.08, 0.5));
     G.push(new THREE.SphereGeometry(0.19, 12, 8).translate(0, 1.72, 0.04));
-    for (const z of [-0.85, 0.85]) { D.push(cylY(0.2, 0.24, 0.16, 0, 0.36, z, 14)); C_.push(ringY(0.22, 0.04, 0, 0.26, z)); }
+    for (const side of [-1, 1]) {
+      D.push(rbox(0.045, 0.82, 0.055, side * 0.095, 0.68, 0.68, -0.32));
+      D.push(rbox(0.045, 0.09, 0.68, side * 0.095, 0.355, -0.55, -0.15));
+    }
     RL.push(rbox(0.14, 0.07, 0.05, 0, 0.82, -L - 0.01)); HL.push(rbox(0.12, 0.09, 0.05, 0, 0.66, L));
   } else if (n === 'semi' || n === 'boxtruck' || n === 'tanker') {
     const cabLen = n === 'boxtruck' ? 2.1 : 2.9, front = L - cabLen;
@@ -179,16 +192,29 @@ function fleetModel(t) {
       D.push(rbox(0.04, top - 1.2, 0.04, 0, (top + 1) / 2, -L - 0.02));
       for (const k of [-1, 1]) WL.push(rbox(0.16, 0.08, 0.05, k * w * 0.9, top - 0.12, -L - 0.02));
     }
+    // Rear door latches, underride bar and corner reflectors read from chase view.
+    D.push(rbox(t.wid * 0.91, 0.12, 0.13, 0, 0.38, -L));
+    for (const side of [-1, 1]) {
+      if (n !== 'tanker') {
+        const x = w * 0.36 * side;
+        D.push(cylY(0.027, 0.027, 1.87, x, 2.01, -L + 0.064, 8));
+        D.push(rbox(0.24, 0.065, 0.075, x + side * 0.085, 1.27, -L + 0.035));
+        for (let row = 0; row < 3; row++) D.push(rbox(0.21, 0.07, 0.064, w * side * 0.86, 1.24 + row * 0.72, -L + 0.076));
+      }
+      RL.push(rbox(0.37, 0.055, 0.03, side * w * 0.7, 0.38, -L - 0.07));
+    }
     markers(-L + 0.4, front, 0.98);
     pods(n === 'boxtruck' ? [-L + 0.9, L - 1.0] : [-L + 0.8, -L + 2.1, front - 0.6, L - 1.0]);
     D.push(rbox(t.wid * 0.94, 0.3, 0.1, 0, 0.62, -L - 0.02)); lamps(0.92);
   } else if (n === 'bus') {
     P.push(loftHull([[-L, w * 0.94, 0.4, 2.7, 3.0, 0.82], [-L + 0.3, w, 0.34, 2.85, 3.18, 0.84], [L - 0.6, w, 0.34, 2.85, 3.18, 0.84], [L, w * 0.88, 0.42, 2.6, 2.85, 0.8]]));
-    for (const k of [-1, 1]) { for (let z = -L + 0.8; z < L - 1.7; z += 1.35) WL.push(rbox(0.04, 0.78, 1.12, k * (w - 0.005), 1.98, z + 0.56)); D.push(rbox(0.04, 1.9, 0.9, k * w, 1.45, L - 1.1), rbox(0.05, 0.14, t.len * 0.92, k * w, 1.32, 0)); }
+    for (const k of [-1, 1]) { for (let z = -L + 0.8; z < L - 1.7; z += 1.35) G.push(rbox(0.04, 0.78, 1.12, k * (w - 0.005), 1.98, z + 0.56)); D.push(rbox(0.04, 1.9, 0.9, k * w, 1.45, L - 1.1), rbox(0.05, 0.14, t.len * 0.92, k * w, 1.32, 0)); }
     G.push(rbox(t.wid * 0.82, 1.2, 0.08, 0, 1.85, L - 0.02), rbox(t.wid * 0.7, 0.7, 0.08, 0, 2.05, -L - 0.01));
     WL.push(rbox(t.wid * 0.56, 0.2, 0.05, 0, 2.66, L + 0.01), rbox(t.wid * 0.4, 0.16, 0.05, 0, 2.66, -L - 0.02));
     D.push(rbox(t.wid * 0.6, 0.18, t.len * 0.35, 0, 3.26, -L * 0.3));
-    pods([-L + 1.4, -L + 2.7, L - 1.8]); lamps(1.05);
+    for (let row = 0; row < 6; row++) D.push(rbox(t.wid * 0.54, 0.045, 0.045, 0, 0.64 + row * 0.11, -L - 0.022));
+    for (const side of [-1, 1]) RL.push(rbox(0.1, 0.58, 0.055, side * w * 0.83, 1.18, -L - 0.012));
+    lamps(1.05);
   } else {
     const box = n === 'van' || n === 'ambulance', bed = n === 'pickup', tall = n === 'suv' || n === 'hatch', low = n === 'sports' || n === 'coupe';
     const roof = n === 'ambulance' ? 2.45 : box ? 2.05 : tall ? 1.7 : n === 'sports' ? 1.18 : low ? 1.28 : 1.42;
@@ -220,7 +246,16 @@ function fleetModel(t) {
     D.push(cylY(0.006, 0.01, 0.6, -w * 0.7, roof - 0.1, -L * 0.45, 5));
     for (const k of [-1, 1]) {
       D.push(rbox(0.12, 0.18, t.len * 0.56, k * w * 0.98, 0.36, 0), rbox(0.07, 0.07, 0.15, k * (w + 0.05), 1.0, L * 0.34));
-      D.push(cylZ(0.14, 0.17, 0.2, k * w * 0.45, 0.45, -L - 0.05, 14, true)); C_.push(ringZ(0.09, 0.02, k * w * 0.45, 0.45, -L - 0.1));
+      if (road) {
+        D.push(cylZ(0.06, 0.067, 0.17, k * w * 0.61, 0.31, -L + 0.03, 12));
+        if (box) {
+          G.push(rbox(w * 0.68, 0.54, 0.04, k * w * 0.413, 1.49, -L * 0.98 - 0.005));
+          RL.push(rbox(0.1, 0.65, 0.065, k * w * 0.79, 1.17, -L * 0.98 - 0.02));
+        }
+      } else {
+        D.push(cylZ(0.14, 0.17, 0.2, k * w * 0.45, 0.45, -L - 0.05, 14, true));
+        C_.push(ringZ(0.09, 0.02, k * w * 0.45, 0.45, -L - 0.1));
+      }
     }
     pods([-L * 0.64, L * 0.64]); lamps(0.74);
     for (let k = 0; k < 9; k++) RL.push(rbox(0.05, 0.035, 0.03, -0.24 + k * 0.06, 0.74, -L - 0.04));
@@ -246,15 +281,24 @@ function fleetMaterials() {
   ];
 }
 class Fleet {
-  constructor(scene, cap, kinds = TRAFFIC_TYPES.length) {
+  constructor(scene, cap, kinds = TRAFFIC_TYPES.length, road = false) {
     const mats = fleetMaterials();
     this.strobes = [mats[7], mats[8]];
     this.types = TRAFFIC_TYPES.slice(0, kinds).map(t => {
       const set = [];
-      fleetModel(t).forEach((g, slot) => {
+      fleetModel(t, road).forEach((g, slot) => {
         if (!g) return;
         const mat = slot === 9 ? new THREE.MeshBasicMaterial({ map: advertTexture(t.name === 'boxtruck' ? 1 : 0), color: new THREE.Color(1.35, 1.35, 1.35) }) : mats[slot];
         const m = new THREE.InstancedMesh(g, mat, cap); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); set.push(m);
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (road && slot < 3) {
+          m.receiveShadow = true;
+          m.castShadow = slot === 0;
+        }
+        if (road && (slot === 3 || slot === 4)) {
+          m.userData.lens = slot;
+          m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+        }
         if (slot === 0) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
         if (slot === 5) set.cyan = m;
       });
@@ -263,7 +307,31 @@ class Fleet {
     this.extras = [];
   }
   begin() { this.types.forEach(set => set.forEach(m => { m.count = 0; })); }
-  add(ti, matrix, color) { const set = this.types[ti], i = set[0].count; if (i >= set[0].instanceMatrix.count) return; for (const m of set) { m.setMatrixAt(i, matrix); m.count = i + 1; } set[0].setColorAt(i, color); }
+  add(ti, matrix, color, parked = false, braking = false, night = 1) {
+    const set = this.types[ti];
+    if (!set.length) return;
+    const i = set[0].count;
+    if (i >= set[0].instanceMatrix.count) return;
+    for (const m of set) {
+      m.setMatrixAt(i, matrix); m.count = i + 1;
+      if (m.userData.lens) {
+        const power = parked ? 0.025 : m.userData.lens === 3
+          ? (braking ? 1.22 : 0.09 + 0.43 * night) : 0.12 + 0.75 * night;
+        m.instanceColor.setXYZ(i, power, power, power);
+      }
+    }
+    if (set[0].instanceColor) set[0].setColorAt(i, color);
+  }
   strobe(t) { const on = Math.floor(t * 5) % 2; this.strobes[0].color.setRGB(on ? 6 : 0.5, 0.05, 0.05); this.strobes[1].color.setRGB(0.05, on ? 0.1 : 0.4, on ? 0.5 : 7); }
-  end() { this.types.forEach(set => set.forEach((m, k) => { m.visible = m.count > 0; if (!m.visible) return; m.instanceMatrix.needsUpdate = true; if (!k && m.instanceColor) m.instanceColor.needsUpdate = true; })); }
+  end() {
+    for (const set of this.types) for (const m of set) {
+      m.visible = m.count > 0;
+      if (!m.visible) continue;
+      for (const attr of [m.instanceMatrix, m.instanceColor]) {
+        if (!attr) continue;
+        attr.updateRange.count = m.count * attr.itemSize;
+        attr.needsUpdate = true;
+      }
+    }
+  }
 }

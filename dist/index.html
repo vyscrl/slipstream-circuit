@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Visceral's Race</title>
 <style>
-:root{--hot:#ff2f6d;--amber:#ffb02e;--cyan:#4fe6ff;--ink:#f6f4ff;--mute:rgba(246,244,255,.6);--glass:rgba(11,10,24,.74);--line:rgba(255,255,255,.13)}
+:root{--hot:#ff2f6d;--amber:#ffb02e;--cyan:#4fe6ff;--ink:#f6f4ff;--mute:rgba(246,244,255,.6);--glass:rgba(11,10,24,.62);--line:rgba(255,255,255,.13)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#06050e;color:var(--ink);font-family:"Avenir Next",ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -13,7 +13,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .hide{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.glass{background:var(--glass);border:1px solid var(--line)}
+.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .wordmark{font-weight:900;font-style:italic;letter-spacing:.01em;line-height:.9;text-transform:uppercase}
 .wordmark b{display:block;font-weight:900;background:linear-gradient(100deg,var(--hot) 10%,var(--amber) 90%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.12em}
 .wordmark span{display:block;font-size:.5em;letter-spacing:.62em;color:var(--ink);margin-top:.2em}
@@ -169,7 +169,7 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
   <canvas id="mini" width="160" height="160"></canvas>
   <div id="fxv"></div><div id="score"><div class="lbl">SCORE</div><div id="pts">0</div><div id="best"></div></div><div id="nitro"><span>NITRO</span><div class="nb"><i id="nitroFill"></i></div></div>
   <div id="tod"></div><div id="asst"></div><div id="fps" class="hide"></div>
-  <div id="speedo"><div><span id="gear">1</span><span id="spd">0</span><span id="unit">KM/H</span></div><div class="rpm"><i id="rpmFill"></i></div></div>
+  <div id="speedo"><div><span id="gear">1</span><span id="spd">0</span><span id="unit">MPH</span></div><div class="rpm"><i id="rpmFill"></i></div></div>
   <div id="touchControls">
     <button class="pad" data-t="l" aria-label="Steer left">◀</button>
     <button class="pad" data-t="r" aria-label="Steer right">▶</button>
@@ -192,13 +192,19 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 <script src="js/carlist.js"></script><script src="js/realcars.js"></script>
 <script src="js/world.js"></script>
 <script src="js/photo.js"></script>
+<script src="models/traffic.js"></script>
+<script src="js/road-traffic.js"></script>
 <script src="js/models.js"></script>
+<script src="js/places.js"></script>
+<script src="models/facades.js"></script>
+<script src="js/buildings.js"></script>
 <script src="js/canyon.js"></script>
 <script src="js/scenery.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/showroom.js"></script>
 <script src="thumbs.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/runs.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -206,7 +206,12 @@ function buildCar(S) {
   car.interior = buildInterior(car, S); car.body.add(car.interior.group);
   { // soft contact shadow: grounds the car even where the neon night gives the sun almost nothing to cast
     if (!M.contact) M.contact = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: canvasTex(128, 256, (x, w, h) => { x.clearRect(0, 0, w, h); x.filter = 'blur(12px)'; x.fillStyle = 'rgba(0,0,0,.72)'; x.beginPath(); x.roundRect ? x.roundRect(24, 30, w - 48, h - 60, 30) : x.rect(24, 30, w - 48, h - 60); x.fill(); x.fillStyle = 'rgba(0,0,0,.85)'; for (const [px, py] of [[30, 56], [98, 56], [30, 198], [98, 198]]) { x.beginPath(); x.ellipse(px, py, 13, 24, 0, 0, TAU); x.fill(); } }, { repeat: false }) });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.55, S.zMax - S.zMin + 0.9).rotateX(-Math.PI / 2), M.contact); m.position.set(0, 0.015, (S.zMax + S.zMin) / 2); m.renderOrder = 1; car.root.add(m); }
+    const [width, length] = S.model?.size || [2.02, S.zMax - S.zMin];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(width, 2.25) * 1.31, length + 0.65).rotateX(-Math.PI / 2), M.contact);
+    m.position.set(0, 0.015, S.model ? 0 : (S.zMax + S.zMin) / 2);
+    m.renderOrder = 1; car.root.add(m); }
+  // Capture only the stand-in meshes, before loaders, lights or a cockpit attach.
+  if (S.model) car.shell = car.body.children.filter(o => o !== car.interior.group && o !== car.parts.cab);
   if (S.model) { if (!S.model.own) cockpitDetail(car, S); attachModel(car, S); if (S.id !== 'concept') attachCockpit(car, S); } else if (S.hover) hoverKit(car); else { bodyDetail(car, S); cockpitDetail(car, S); }
   setPaint(car, 0);
   return car;
@@ -225,12 +230,13 @@ function setPaint(car, i) {
 
 function setCockpitMode(car, fp) {
   car.fp = fp;
+  if (car.interior.nativeCabin) car.interior.nativeCabin.visible = fp;
   car.parts.cab.visible = !fp;
   car.interior.mirrorAssembly.visible = fp;
   car.interior.group.visible = true; car.interior.wheelRim.visible = true;
   if (car.donor) { // first person is the shared modelled interior; outside views the car's own model
     car.interior.group.visible = false; car.shell && car.shell.forEach(o => { o.visible = false; });
-    car.donor.visible = fp; // after the shell: the donor group can be listed in it
+    car.donor.visible = fp;
     if (car.holder) car.holder.visible = !fp;
     car.wheels.forEach(w => { w.root.visible = !fp && !!car.holder; });
     return;

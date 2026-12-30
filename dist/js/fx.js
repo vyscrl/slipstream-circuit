@@ -149,7 +149,13 @@ class Post {
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scn = new THREE.Scene(); this.scn.add(this.quad);
       const vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }';
       this.mDown = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, thr: { value: 1 } }, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float thr;
-        vec3 pre(vec3 c){ float l=max(c.r,max(c.g,c.b)); float k=clamp((l-thr)/max(l,1e-4),0.0,1.0); return c*k; }
+        vec3 pre(vec3 c){
+          // A single invalid HDR sample otherwise spreads through all four blur levels.
+          if (!all(greaterThanEqual(c,vec3(0.0)))) return vec3(0.0);
+          c = min(c, vec3(16.0));
+          float l = max(c.r,max(c.g,c.b));
+          return c * max(l-thr,0.0) / max(l,1e-4);
+        }
         void main(){ vec3 a=texture2D(t,vUv+px*vec2(-1.,-1.)).rgb+texture2D(t,vUv+px*vec2(1.,-1.)).rgb+texture2D(t,vUv+px*vec2(-1.,1.)).rgb+texture2D(t,vUv+px*vec2(1.,1.)).rgb; a*=0.25;
           gl_FragColor=vec4(thr>0.0?pre(a):a,1.0); }` });
       this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 dir;

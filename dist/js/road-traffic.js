@@ -1,0 +1,189 @@
+'use strict';
+
+// One paintable, instanced body per model and level of detail. Service vehicles
+// keep their own bodies and use the same rolling wheels and contact shadows.
+const ROAD_BODIES = {
+  sedan: ['m3f80', 'e63', 'm3e30', 'rs6'],
+  suv: ['urus'],
+  hatch: ['a45'],
+  coupe: ['r34', 'm3e30'],
+  sports: ['gt3'],
+  taxi: ['e63'],
+  police: ['m3f80'],
+};
+
+// The palette is indexed by the surface IDs in tools/bake-traffic.py.
+// Linear roughness, metalness, lamp type (+1 rear, -1 front), paint mask.
+const ROAD_SURFACES = [
+  [0xffffff, 0.26, 0.61, 0, 1], [0x142331, 0.09, 0.64, 0, 0],
+  [0x15171a, 0.51, 0.19, 0, 0], [0xb8bfc6, 0.24, 0.89, 0, 0],
+  [0x8e0710, 0.15, 0.28, 1, 0], [0xb0bec9, 0.12, 0.56, -1, 0],
+  [0xe0ded4, 0.4, 0.12, 0, 0], [0xca5211, 0.24, 0.24, 0, 0],
+].map(([color, ...response]) => ({ color: C(color), response }));
+
+function roadBodyGeometry([count, data], capacity) {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  const stream = new DataView(bytes.buffer);
+  const position = new Float32Array(count * 3), normal = new Int8Array(count * 3);
+  const color = new Float32Array(count * 3), response = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const offset = i * 10;
+    for (let j = 0; j < 3; j++) {
+      position[i * 3 + j] = stream.getInt16(offset + 2 * j, true) / 1000;
+      normal[i * 3 + j] = stream.getInt8(offset + 6 + j);
+    }
+    const surface = ROAD_SURFACES[bytes[offset + 9]];
+    surface.color.toArray(color, i * 3);
+    response.set(surface.response, i * 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes.buffer, count * 10), 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  geo.setAttribute('surface', new THREE.BufferAttribute(response, 4));
+  geo.setAttribute('lampPower', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2));
+  return geo;
+}
+
+function roadBodyMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.65 });
+  mat.onBeforeCompile = shader => {
+    // Preserve Three's standard lighting, shadow, fog and environment-map code.
+    const varyings = 'varying vec2 vFinish; varying vec3 vLamps;\n';
+    shader.vertexShader = varyings + 'attribute vec4 surface; attribute vec2 lampPower;\n' +
+      shader.vertexShader.replace('#include <color_vertex>', `
+        vColor = mix(color, instanceColor, surface.w);
+        vFinish = surface.xy;
+        vLamps = vec3(1.0, 0.016, 0.006) * max(surface.z, 0.0) * lampPower.x
+               + vec3(0.82, 0.91, 1.0) * max(-surface.z, 0.0) * lampPower.y;
+      `);
+    shader.fragmentShader = varyings + shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vLamps;');
+  };
+  return mat;
+}
+
+function trafficWheel(detailed) {
+  const pieces = [], colors = [];
+  const add = (geometry, color) => { pieces.push(geometry); colors.push(C(color)); };
+  const disc = (r, width, x, segments) => new THREE.CylinderGeometry(r, r, width, segments)
+    .rotateZ(Math.PI / 2).translate(x, 0, 0);
+  add(disc(1, 0.94, 0, detailed ? 24 : 10), 0x111215);
+  if (detailed) {
+    add(disc(0.71, 0.046, 0.47, 24), 0x46484c);
+    add(new THREE.TorusGeometry(0.74, 0.042, 5, 24).rotateY(Math.PI / 2).translate(0.495, 0, 0), 0xc3c7cc);
+    for (let i = 0; i < 5; i++) {
+      for (const slope of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.045, 0.61, 0.065).translate(0.515, 0.41, 0)
+          .rotateX(i * TAU / 5 + slope * 0.14), 0xa4acb4);
+      }
+    }
+    add(disc(0.19, 0.12, 0.51, 12), 0x80858c);
+  }
+  return mergeGeos(pieces, colors);
+}
+
+function serviceAxles(t) {
+  const half = t.len / 2, track = t.wid / 2 - 0.095;
+  switch (t.name) {
+    case 'bike': return [[0, -0.81, 0.32, 0.16], [0, 0.81, 0.32, 0.16]];
+    case 'bus': return [-half + 1.4, -half + 2.7, half - 1.8].map(z => [track, z, 0.45, 0.29]);
+    case 'semi':
+    case 'tanker': return [-half + 0.8, -half + 2.1, half - 3.5, half - 1].map(z => [track, z, 0.49, 0.32]);
+    case 'boxtruck': return [-half + 0.9, half - 1].map(z => [track, z, 0.45, 0.28]);
+    default: return [-half * 0.64, half * 0.64].map(z => [track, z, 0.36, 0.245]);
+  }
+}
+
+class RoadFleet {
+  constructor(scene, capacity) {
+    this.batches = [];
+    const batch = (geo, mat, count, cast) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.frustumCulled = false;
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.visible = false;
+      mesh.count = 0;
+      this.batches.push(mesh);
+      scene.add(mesh);
+      return mesh;
+    };
+    const bodyMat = roadBodyMaterial();
+    this.bodies = {};
+    for (const [key, data] of Object.entries(TRAFFIC_BODIES)) {
+      this.bodies[key] = ['near', 'far'].map(level => {
+        const mesh = batch(roadBodyGeometry(data[level], capacity), bodyMat, capacity, level === 'near');
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+        return mesh;
+      });
+    }
+    const rim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.35 });
+    this.wheels = [true, false].map(near => batch(trafficWheel(near), rim, capacity * 8, near));
+    this.axles = TRAFFIC_TYPES.map(serviceAxles);
+    this.local = new THREE.Object3D();
+    this.world = new THREE.Matrix4();
+    const contact = canvasTex(128, 256, (ctx, w, h) => {
+      ctx.filter = 'blur(9px)';
+      ctx.fillStyle = 'rgba(0,0,0,0.86)';
+      ctx.fillRect(17, 24, w - 34, h - 48);
+      ctx.fillStyle = 'black';
+      for (const x of [18, w - 18]) for (const y of [57, h - 57]) ctx.fillRect(x - 6, y - 15, 12, 30);
+    }, { repeat: false });
+    const shade = new THREE.MeshBasicMaterial({ map: contact, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.shadows = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade, capacity, false);
+    this.shadows.renderOrder = 2;
+  }
+  begin() {
+    for (const m of this.batches) m.count = 0;
+  }
+  add(c, matrix, d2, variant, parked, braking, night) {
+    const type = TRAFFIC_TYPES[c.ti], choices = ROAD_BODIES[type.name];
+    const local = this.local;
+    let axles = this.axles[c.ti], lengthScale = 1;
+    if (choices) {
+      const id = choices[variant % choices.length], data = TRAFFIC_BODIES[id];
+      const body = this.bodies[id][d2 < 52 * 52 ? 0 : 1];
+      const i = body.count++;
+      lengthScale = type.len / data.length;
+      this.world.makeScale(1, 1, lengthScale).premultiply(matrix);
+      body.setMatrixAt(i, this.world);
+      body.setColorAt(i, c.color);
+      body.geometry.attributes.lampPower.setXY(i, parked ? 0 : braking ? 4.4 : 0.33 + night * 1.6,
+        parked ? 0 : 0.35 + night * 2.3);
+      axles = data.axles;
+    }
+    const wheels = this.wheels[d2 < 38 * 38 ? 0 : 1];
+    for (const [x, z, radius, width] of axles) {
+      for (let side = -1; side <= 1; side += 2) {
+        if (!x && side < 0) continue;
+        local.position.set(side * x, radius, z * lengthScale);
+        local.rotation.set(parked ? 0 : c.s / radius, side < 0 ? Math.PI : 0, 0);
+        local.scale.set(width, radius, radius);
+        local.updateMatrix();
+        wheels.setMatrixAt(wheels.count++, this.world.multiplyMatrices(matrix, local.matrix));
+      }
+    }
+    if (d2 < 115 * 115) {
+      this.world.makeScale(type.wid * 1.36, 1, type.len * 1.17);
+      this.world.elements[13] = 0.016;
+      this.shadows.setMatrixAt(this.shadows.count++, this.world.premultiply(matrix));
+    }
+  }
+  end() {
+    for (const m of this.batches) {
+      m.visible = m.count > 0;
+      if (!m.visible) continue;
+      for (const attr of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.lampPower]) {
+        if (!attr) continue;
+        attr.updateRange.count = m.count * attr.itemSize;
+        attr.needsUpdate = true;
+      }
+    }
+  }
+}

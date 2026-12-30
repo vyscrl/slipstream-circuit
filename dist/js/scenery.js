@@ -65,6 +65,7 @@ function buildScenery(scene) {
 
   for (const side of [-1, 1]) {
     for (let s = R(5, 12); s < W.L - 8; s += R(6, 13)) {
+      if (goldenGate(s) || placeClear(s, side, 3)) continue;
       const kind = r(), p = posAt(s, side * 12);
       if (!clear(p.x, p.z, 4.2)) continue;
       if (kind < 0.36) local(s, side, 12.1, put => { // food stall
@@ -89,31 +90,35 @@ function buildScenery(scene) {
   }
   // lantern festoons across the street, a few strings at a time
   for (let s = 55; s < W.L - 40; s += R(120, 190)) for (let k = 0; k < 4; k++) {
-    const ss = s + k * 7, p = at(ss, 0), y = 9.6 + (k % 2) * 0.6, key = k % 2 ? 'lampGold' : 'lampRed';
+    const ss = s + k * 7;
+    if (goldenGate(ss) || (W.map.landmarks && (ss / W.L < 0.29 || ss / W.L > 0.56))) continue;
+    const p = at(ss, 0), y = 9.6 + (k % 2) * 0.6, key = k % 2 ? 'lampGold' : 'lampRed';
     b.put(s, 'string', p.x, y, p.z, p.a, 1, 1, 1);
     for (let u = -10.5; u <= 10.6; u += 2.1) { const t = 1 - (u / 13.4) ** 2; b.put(s, key, p.x + p.tz * u, y - 1.1 * t - 0.36, p.z - p.tx * u, p.a, 0.48, 0.48, 0.48); }
   }
   // light tunnels
   for (const f of [0.3, 0.74]) for (let k = 0, s = W.L * f; k < 24; k++, s += 9) {
+    if (goldenGate(s) || W.map.landmarks) continue;
     const p = at(s, 0); b.put(s, 'rib', p.x, 0, p.z, p.a, 1, 1, 1); b.put(s, k % 2 ? 'ringA' : 'ringB', p.x, 0, p.z, p.a, 1, 1, 1);
     for (const u of [-9.75, 9.75]) b.put(s, 'railLight', p.x + p.tz * u, 1.1, p.z - p.tx * u, p.a, 0.08, 0.1, 8.6);
   }
   // monorail over the left-hand facades
   for (let s = 0; s < W.L - 4; s += 9) {
+    if (goldenGate(s, 5) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue;
     const p = at(s + 4.5, 10.4); b.put(s, 'rail', p.x, 21.6, p.z, p.a, 1.0, 0.7, 9.4); b.put(s, 'railLight', p.x, 21.2, p.z, p.a, 0.12, 0.09, 6);
   }
-  for (let s = 20; s < W.L; s += 45) { const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
+  for (let s = 20; s < W.L; s += 45) { if (goldenGate(s) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue; const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
   b.finish();
   CY.neon.a.push(b.mat('ringA')); CY.neon.b.push(b.mat('ringB'), b.mat('railLight'));
 
   // ---------- moving things ----------
   const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
-  const N = 260;
-  SC.bodies = inst(personGeometry(), std({ color: 0xffffff, roughness: 0.75, emissive: C(0x1a1e28) }), N);
+  const N = PED_MAX;
+  SC.bodies = inst(pedestrianGeometry(), pedestrianMaterial(), N); SC.walk = SC.bodies.geometry.attributes.aWalk;
   SC.umbrellas = inst(mergeSurf([new THREE.ConeGeometry(0.62, 0.26, 9, 1, true).translate(0, 2.16, 0), cylY(0.012, 0.012, 0.75, 0.05, 1.76, 0, 5)]), basic({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), N); // lit umbrellas
   const coats = ['#1d222c', '#5a2a30', '#2c4a52', '#8a7a5a', '#d8d4cc', '#33283e', '#b3542a', '#1f3a2a'];
   const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0'];
-  for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) SC.people.push({ s, side, lat: R(9.5, 10.5), v: (r() < 0.25 ? 0 : R(0.8, 1.7)) * (r() < 0.5 ? -1 : 1), k: R(0.9, 1.1), umbrella: r() < 0.7, coat: C(pick(coats)), shade: C(pick(shades)), ph: r() * TAU });
+  for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) SC.people.push({ s, side, lat: R(9.2, 10.1), away: placeHeadlands(s), v: (r() < 0.25 ? 0 : R(0.8, 1.7)) * (r() < 0.5 ? -1 : 1), k: R(0.9, 1.1), umbrella: r() < 0.7, coat: C(pick(coats)), shade: C(pick(shades)), ph: r() * TAU });
   for (const m of [SC.bodies, SC.umbrellas]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
 
   // monorail trains: four cars with lit windows
@@ -127,7 +132,7 @@ function buildScenery(scene) {
   }
   // blimps with lit flanks
   const hull = std({ color: C(0x6a7078), roughness: 0.45, metalness: 0.55, envMapIntensity: 1.4 });
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 4 && !W.map.landmarks; k++) {
     const g = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), hull); body.scale.set(5, 5, 14); g.add(body);
     const tex = advertTexture(k % 2);
     for (const sg of [-1, 1]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(16, 5), basic({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) })); s.position.x = sg * 5.15; s.rotation.y = sg * Math.PI / 2; g.add(s); }
@@ -137,13 +142,13 @@ function buildScenery(scene) {
   }
   // searchlights sweeping from the rooftops
   const beamGeo = new THREE.CylinderGeometry(0.5, 4.5, 110, 14, 1, true).rotateX(Math.PI).translate(0, 55, 0);
-  for (let k = 0, s = 60; s < W.L; s += 210, k++) {
+  for (let k = 0, s = 60; s < W.L && !W.map.landmarks; s += 210, k++) {
     const mat = new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Color(k % 2 ? 0.5 : 1.0, 0.7, k % 2 ? 1.0 : 0.55) }, uInt: { value: 0.22 } } });
     const m = new THREE.Mesh(beamGeo, mat), p = posAt(s, (k % 2 ? 1 : -1) * 30); m.position.set(p.x, 30, p.z); m.renderOrder = 7; scene.add(m); SC.lights.push({ m, ph: k * 1.7 });
   }
   // holographic koi swimming above the traffic
   const fish = koiGeometry(), pairs = [[[0.1, 1.2, 1.5], [1.4, 0.2, 0.8]], [[1.5, 0.5, 0.1], [1.6, 1.4, 0.9]], [[1.2, 0.15, 1.3], [0.2, 0.7, 1.6]]];
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 9 && !W.map.landmarks; k++) {
     const [c1, c2] = pairs[k % 3];
     const mat = new THREE.ShaderMaterial({ vertexShader: HOLO_VS, fragmentShader: HOLO_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uSeed: { value: k * 2.3 }, uCol: { value: new THREE.Color(...c1) }, uCol2: { value: new THREE.Color(...c2) } } });
     const m = new THREE.Mesh(fish, mat); m.scale.setScalar(1.9 + (k % 3) * 0.45); m.renderOrder = 8; scene.add(m); SC.koi.push({ m, s: W.L * k / 9 + 130, lat: (k % 3 - 1) * 3.4, y: 7.6 + (k % 4) * 0.9, ph: k * 1.9 });
@@ -152,7 +157,7 @@ function buildScenery(scene) {
   const n = 70, g = new THREE.BufferGeometry(), col = new Float32Array(n * 3), size = new Float32Array(n);
   for (let i = 0; i < n; i++) { col.set([[1, 0.15, 0.1], [0.15, 0.8, 1], [1, 0.85, 0.5]][i % 3], i * 3); }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
-  SC.drones = new THREE.Points(g, W.glowMat); SC.drones.frustumCulled = false; scene.add(SC.drones);
+  SC.drones = new THREE.Points(g, W.glowMat); SC.drones.frustumCulled = false; SC.drones.visible = !W.map.landmarks; scene.add(SC.drones);
   SC.droneSeeds = Array.from({ length: n }, () => ({ ds: r() * 600, lat: R(-11, 11), y: R(9, 30), v: R(-9, 9), ph: r() * TAU }));
   for (let s = 45; s < W.L; s += R(55, 110)) SC.vents.push({ s, lat: (r() < 0.5 ? -1 : 1) * R(7.9, 9.2) });
 }
@@ -165,16 +170,17 @@ function updateScenery(dt, view, ps) {
   let u = 0;
   for (const p of SC.people) {
     p.s = (p.s + p.v * dt + W.L) % W.L;
-    if (i >= SC.bodies.instanceMatrix.count || !near(p.s, 40, 190)) continue;
+    if (p.away || i >= SC.bodies.instanceMatrix.count || !near(p.s, 40, 190)) continue;
     const q = posAt(p.s, p.side * p.lat), bob = p.v ? Math.abs(Math.sin(t * 5.5 * Math.abs(p.v) * 0.8 + p.ph)) * 0.05 : 0;
     _po.position.set(q.x, 0.15 + bob, q.z); _po.rotation.set(0, Math.atan2(q.tx * (p.v < 0 ? -1 : 1), q.tz * (p.v < 0 ? -1 : 1)), p.v ? Math.sin(t * 4.4 + p.ph) * 0.03 : 0); _po.scale.setScalar(p.k); _po.updateMatrix();
-    SC.bodies.setMatrixAt(i, _po.matrix); SC.bodies.setColorAt(i, p.coat); i++;
+    SC.bodies.setMatrixAt(i, _po.matrix); SC.bodies.setColorAt(i, p.coat); SC.walk.setXYZ(i, t * 4.4 * Math.abs(p.v) + p.ph, p.v ? 0.5 : 0, p.ph / TAU); i++;
     if (rain && p.umbrella) { SC.umbrellas.setMatrixAt(u, _po.matrix); SC.umbrellas.setColorAt(u, p.shade); u++; }
   }
+  SC.walk.needsUpdate = true;
   for (const [m, n] of [[SC.bodies, i], [SC.umbrellas, u]]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   for (const tr of SC.trains) {
     tr.s = (tr.s + tr.v * dt) % W.L;
-    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700); });
+    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700) && (!W.map.landmarks || placeZone(tr.s).city === 'tokyo') && !goldenGate((tr.s - k * 11 + W.L) % W.L); });
   }
   for (const b of SC.blimps) { b.s = (b.s + 5 * dt) % W.L; const q = posAt(b.s, Math.sin(b.s * 0.008) * 14); b.g.position.set(q.x, b.y + Math.sin(t * 0.4 + b.y) * 1.2, q.z); b.g.rotation.y = Math.atan2(q.tx, q.tz); }
   for (const l of SC.lights) { l.m.visible = (l.m.position.x - view.position.x) ** 2 + (l.m.position.z - view.position.z) ** 2 < 600 * 600; l.m.rotation.set(Math.sin(t * 0.37 + l.ph) * 0.55, 0, Math.cos(t * 0.29 + l.ph) * 0.55); }

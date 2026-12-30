@@ -48,7 +48,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
       eye: m.id === 'c8' ? [0.36, roof - 0.16, -0.22] : base.eye.slice(), hood: [0, roof * 0.7, half * 0.55],
       paints: [paint('Factory', hex(m.paint || [0.8, 0.8, 0.8]))].concat(m.textured || !m.paint ? [] : EXTRA),
       phys: phys(base, { mass: m.mass, kw: m.kw, tq: m.tq, redline: m.redline, mu: m.mu, topKmh: m.top, cyl: m.cyl, turbo: m.turbo }),
-      model: { id: m.id, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: m.flip ? ['wheel_rr', 'wheel_rl', 'wheel_fr', 'wheel_fl'] : ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
+      model: { id: m.id, size: m.size, draco: true, wb: m.wb || 2.65, paint: ['PAINT'], wheels: m.flip ? ['wheel_rr', 'wheel_rl', 'wheel_fr', 'wheel_fl'] : ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: m.steer ? ['steer'] : [], own: m.id === 'c8', eye: [0.27, -0.42] },
     }));
   }
   for (let i = CAR_SPECS.length - 1; i >= 0; i--) if (!CAR_SPECS[i].model) CAR_SPECS.splice(i, 1);
@@ -120,6 +120,106 @@ function alignCar(holder, wheels, wb) {
   holder.position.set(-(f.x + f2.x) / 2, -new THREE.Box3().setFromObject(wheels[0]).min.y, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
 }
 
+// [tail, head] materials per model, picked by colour/emissive and front-rear position; prep-car's head_/tail_ prefixes are loose substring hits
+const MODEL_LAMPS = {
+  rs6: ['tail_15_6 tail_17_13', 'head_9_0 head_16_9'],
+  gt86: ['part_2', ''], supra: ['part_16 glass_54_29 glass_58_46', 'head_55_32'], m2: ['part_0', 'head_14_1'],
+  m3e30: ['glass_12_7', 'glass_8_14 glass_12_19'], m3e36: ['tail_10_7', 'head_10_0 part_1'], m340i: ['glass_11_6', ''], m3f80: ['glass_7_14', ''],
+  c63: ['glass_7_28 part_30', 'part_26'], a45: ['part_0 part_6', 'part_2'], e63: ['tail_15_16', 'head_16_12'], amggt: ['part_9 part_28', 'part_12 part_15'],
+  amggtr: ['part_4 part_5', 'part_10'], amgbs: ['part_6', 'part_5'], c8: ['tail_10_16 tail_12_18 part_17', 'head_10_13 part_12'], c8dh: ['glass_51_8', ''],
+  p1: ['part_20', ''], m570: ['part_18', 'part_21'], huracanf: ['part_25 part_37', 'head_8_32 part_34'], aventador: ['part_8 part_9 part_10', 'glass_11_32 part_30'],
+  countach: ['part_14', 'part_12'], gallardo: ['glass_9_8 part_17', 'head_17_10 part_13'], sian: ['tail_12_20 tail_15_21 tail_16_25', 'head_10_23 part_22'],
+  p911: ['', 'glass_6_7 glass_5_8'], p930: ['glass_12_5 glass_12_6', ''], gt3: ['glass_23_44', 'part_46 head_26_47'], r34: ['part_2', 'glass_8_1'],
+  gtr: ['part_8', 'part_4'], kenmeri: ['', 'part_12'], rx7: ['part_6', 'part_8'], miata: ['', 'glass_12_7 part_8'], mustang: ['glass_11_9', ''],
+  challenger: ['part_2', 'part_13'], camaro: ['glass_7_9', ''], db11: ['tail_19_4 tail_10_9', 'part_6 part_7 part_8'], r8: ['glass_15_18 glass_16_19', 'part_12 part_15'],
+  sf90: ['glass_9_10', 'part_11'], f488: ['part_2', 'head_9_15'], enzo: ['part_4 part_26', 'part_10 part_23'],
+  rs6: ['tail_15_6 tail_16_7 tail_17_13', 'head_9_0 head_16_9'],
+  f458: ['Taillight_Glass', 'Projector_Glass'], concept: ['Brakelight', 'Headlight'],
+};
+function lampKind(id, name) {
+  if (!name) return '';
+  const t = MODEL_LAMPS[id] || ['', ''];
+  return t[0].split(' ').includes(name) ? 'tail' : t[1].split(' ').includes(name) ? 'head' : '';
+}
+
+// lenses for lamps with no material of their own, for the +x side (mirrored), in car space metres
+// strip: [height, x,y, x,y, ...]   ring: [0, x, y, outer radius, inner radius]
+const LAMP_PATCHES = {
+  p911: { tail: [[0.026,0.778,0.716,0.672,0.687,0.432,0.703]] },
+  kenmeri: { tail: [[0,0.634,0.646,0.093,0.058],[0,0.41,0.646,0.067,0.038]] },
+  miata: { tail: [[0.06,0.502,0.665,0.381,0.665]] },
+  urus: { head: [[0.022,0.88,0.943,0.762,0.87,0.528,0.86]], tail: [[0.022,0.87,1.058,0.784,1.103,0.528,1.113]] },
+  huracan: { head: [[0.025,0.765,0.636,0.65,0.566,0.522,0.55]], tail: [[0.022,0.826,0.742,0.742,0.79,0.608,0.79]] },
+  c43: { head: [[0.022,0.79,0.678,0.672,0.633,0.547,0.553]], tail: [[0.026,0.784,0.649,0.672,0.633,0.544,0.63]] }, // tail: on the lip, the housings are open holes
+  m8: { head: [[0.026,0.874,0.742,0.72,0.684,0.534,0.655]], tail: [[0.034,0.822,0.898,0.592,0.854,0.336,0.838]] },
+  gt86: { head: [[0.028,0.736,0.681,0.63,0.623,0.458,0.604]] },
+  m340i: { head: [[0,0.704,0.655,0.054,0.035],[0,0.573,0.649,0.048,0.032]] },
+  m3f80: { head: [[0,0.688,0.642,0.058,0.038],[0,0.557,0.633,0.054,0.035]] },
+  c8dh: { head: [[0.022,0.861,0.726,0.726,0.646,0.502,0.604]] },
+  p1: { head: [[0.022,0.819,0.575,0.771,0.598,0.662,0.556,0.56,0.511]] },
+  p930: { head: [[0,0.62,0.68,0.087,0.062]] },
+  mustang: { head: [[0.02,0.835,0.695,0.71,0.698,0.555,0.667]] },
+  camaro: { head: [[0,0.77,0.557,0.098,0.072],[0,0.552,0.53,0.062,0.043]] },
+};
+
+// projects the patches onto the loaded shell in one pass over its triangles: one mesh per lamp end
+function fitLamps(car, id, holder) {
+  const inv = new THREE.Matrix4().copy(car.root.matrixWorld).invert();
+  for (const [kind, shapes] of Object.entries(LAMP_PATCHES[id] || {})) {
+    const tail = kind === 'tail', dir = tail ? -1 : 1, points = new Map(), quads = [];
+    const point = (x, y) => { const k = x.toFixed(4) + ',' + y.toFixed(4); if (!points.has(k)) points.set(k, { x, y, z: -Infinity }); return points.get(k); };
+    for (const s of shapes) for (const side of [1, -1]) {
+      const rows = [];
+      if (!s[0]) {
+        const [, x, y, ro, ri] = s;
+        for (let k = 0; k <= 24; k++) rows.push([ri, (ri + ro) / 2, ro].map(r => point((x + Math.cos(k / 24 * Math.PI * 2) * r) * side, y + Math.sin(k / 24 * Math.PI * 2) * r)));
+      } else for (let i = 1; i + 3 < s.length; i += 2) for (let k = i > 1 ? 1 : 0; k <= 8; k++) {
+        const x = s[i] + (s[i + 2] - s[i]) * k / 8, y = s[i + 1] + (s[i + 3] - s[i + 1]) * k / 8;
+        rows.push([-0.5, 0, 0.5].map(h => point(x * side, y + h * s[0])));
+      }
+      for (let i = 1; i < rows.length; i++) for (let j = 0; j < 2; j++) quads.push([rows[i - 1][j], rows[i][j], rows[i][j + 1], rows[i - 1][j + 1]]);
+    }
+    const list = [...points.values()], xs = list.map(p => p.x), ys = list.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const m = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    holder.traverse(o => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : pos.count;
+      m.multiplyMatrices(inv, o.matrixWorld);
+      for (let i = 0; i < n; i += 3) {
+        [a, b, c].forEach((v, j) => v.fromBufferAttribute(pos, ix ? ix.getX(i + j) : i + j).applyMatrix4(m));
+        const lx = Math.min(a.x, b.x, c.x), hx = Math.max(a.x, b.x, c.x), ly = Math.min(a.y, b.y, c.y), hy = Math.max(a.y, b.y, c.y);
+        if (hx < x0 || lx > x1 || hy < y0 || ly > y1) continue;
+        const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+        if (Math.abs(d) < 1e-12) continue;
+        for (const p of list) {
+          if (p.x < lx || p.x > hx || p.y < ly || p.y > hy) continue;
+          const u = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / d, v = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / d;
+          if (u >= -1e-5 && v >= -1e-5 && u + v <= 1 + 1e-5) p.z = Math.max(p.z, (u * a.z + v * b.z + (1 - u - v) * c.z) * dir);
+        }
+      }
+    });
+    const verts = [], index = [];
+    for (const q of quads) {
+      const z = q.map(p => p.z);
+      if (!(Math.max(...z) - Math.min(...z) < 0.07)) continue; // a miss or a jump across a gap
+      const at = verts.length / 3;
+      q.forEach(p => verts.push(p.x, p.y, (p.z + 0.006) * dir));
+      const ccw = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x) > 0;
+      if (ccw !== tail) index.push(at, at + 1, at + 2, at, at + 2, at + 3);
+      else index.push(at, at + 2, at + 1, at, at + 3, at + 2);
+    }
+    if (!index.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); geo.setIndex(index); geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: C(tail ? 0x6a0308 : 0xaab4be), emissive: C(tail ? 0xff1408 : 0xdfeaff), emissiveIntensity: tail ? 1.1 : 0.25, metalness: 0.2, roughness: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    ENV_MATS.push(mat); if (W.envRT) mat.envMap = W.envRT.texture;
+    (tail ? car.modelTail : car.modelHead).push(mat);
+    const mesh = new THREE.Mesh(geo, mat);
+    car.root.add(mesh); car.root.updateMatrixWorld(true); holder.attach(mesh);
+  }
+}
+
 function attachModel(car, S) {
   const M_ = S.model;
   loadModel(M_.id, M_.draco).then(scene => {
@@ -131,7 +231,7 @@ function attachModel(car, S) {
     alignCar(holder, wheels, M_.wb);
 
     car.wheels.forEach(w => { w.root.visible = false; });
-    const mats = new Map(); car.modelPaint = car.modelPaint || [];
+    const mats = new Map(); car.modelHead = []; car.modelTail = []; car.modelPaint = car.modelPaint || [];
     src.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
@@ -139,18 +239,33 @@ function attachModel(car, S) {
       if (!m) {
         const name = o.material.name || '';
         m = o.material.clone();
-        if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.65, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
-        else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(0x0b141a), metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
-        else if (/^tail_|brakelight|taillight|lights_red/i.test(name) && !m.map) { m.color = C(0x6a0308); m.emissive = C(0xff1408); m.emissiveIntensity = 1.1; }
-        else if (/^head_|headlight|^lights$|leds/i.test(name)) { m.emissive = C(0xdfeaff); m.emissiveIntensity = 0.25; }
+        const lamp = lampKind(M_.id, name);
+        if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.65, roughnessMap: m.roughnessMap, roughness: 0.32, clearcoat: 0.86, clearcoatRoughness: 0.085, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
+        else if (M_.id === 'concept' && name === 'Dashboard') {
+          // The original emissive atlas contains a static zero. Keep the native UVs.
+          const tex = car.interior.clusterTex;
+          tex.flipY = false;
+          tex.needsUpdate = true;
+          m.emissiveMap = tex;
+          m.emissive.setRGB(1, 0.54, 0.16);
+          m.emissiveIntensity = 1.4;
+        }
+        else if (lamp) { // a mapped lamp glows through its own texture so the lens detail survives
+          const tail = lamp === 'tail';
+          if (tail && !m.map) m.color = C(0x6a0308);
+          m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff1408 : 0xdfeaff); m.emissiveIntensity = tail ? 1.1 : 0.25;
+          (tail ? car.modelTail : car.modelHead).push(m);
+        }
+        else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x6a7a84 : 0x0b141a), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
         else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }
-        else if (/chrome|metal|rim|alloy|jante|alum/i.test(name)) { m.metalness = 1; m.roughness = Math.min(m.roughness, 0.24); m.envMapIntensity = 1.9; }
+        else if (/chrome|metal|(^|[^t])rim|alloy|jante|alum/i.test(name)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = Math.min(m.roughness, 0.24); m.envMapIntensity = 1.9; }
         ENV_MATS.push(m); mats.set(o.material, m);
         if (W.envRT) m.envMap = W.envRT.texture;
       }
       o.material = m;
     });
     car.root.add(holder); holder.updateMatrixWorld(true); car.root.updateMatrixWorld(true);
+    fitLamps(car, M_.id, holder);
     const local = o => car.root.worldToLocal(centre(o));
     const hover = !!S.hover;
     car.wheels = wheels.map((node, i) => {
@@ -164,18 +279,28 @@ function attachModel(car, S) {
       return { root, steer: hover ? new THREE.Group() : steer, spin: hover ? new THREE.Group() : spin, front: i < 2, side: 1, R: c.y };
     });
     // hand the whole shell to the body group so it pitches and rolls
-    car.body.visible = true; car.shell = car.body.children.filter(o => o !== car.interior.group && o !== car.parts.cab);
-    car.body.children.forEach(o => { if (o !== car.interior.group) o.visible = false; });
+    car.body.visible = true;
+    car.shell.forEach(o => { o.visible = false; });
+    car.parts.cab.visible = false;
     car.holder = holder;
     car.body.position.y = 0; car.body.rotation.set(0, 0, 0); car.root.updateMatrixWorld(true); car.body.attach(holder);
     if (M_.own) car.interior.group.traverse(o => { if (o.isMesh) o.visible = false; });
     // steering wheel turns about its column; the driver's eye sits behind it
-    const parts = M_.own ? M_.steer.map(find).filter(Boolean) : [];
+    const parts = M_.own && !car.donor ? M_.steer.map(find).filter(Boolean) : [];
     if (parts.length) {
       const c = car.body.worldToLocal(centre(parts[0])), pivot = new THREE.Group(), rim = new THREE.Group();
       pivot.position.copy(c); pivot.rotation.x = 0.38; car.body.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true);
       parts.forEach(p => rim.attach(p)); car.interior.wheelRim = rim;
       const [ey, ez] = M_.eye || [0.27, -0.42]; S.eye.splice(0, 3, c.x, c.y + ey, c.z + ez); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
+    }
+    if (S.id === 'concept') {
+      const I = car.interior;
+      I.nativeCabin = new THREE.Group();
+      car.body.add(I.nativeCabin);
+      I.mirrorMat.side = THREE.DoubleSide;
+      I.mirrorMat.toneMapped = false;
+      I.mirror = rearMirror(I.nativeCabin, V3(...S.eye), I.mirrorMat);
+      I.glass = windscreen(I.nativeCabin, V3(...S.eye));
     }
     mergeStatic(holder); wheels.forEach(mergeStatic);
     car.parts.cab = new THREE.Group();

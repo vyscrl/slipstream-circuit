@@ -16,6 +16,8 @@ const MAPS = [
   NEON_MAP({ id: 'future', name: 'Skyway 2099', blurb: 'Light arches under violet towers', theme: 'future', tod: 12,
     shape: th => [950 * (1 + 0.08 * Math.sin(3 * th) + 0.03 * Math.sin(5 * th + 1)), 720 * (1 + 0.07 * Math.sin(2 * th + 0.7))] }),
   NEON_MAP({ id: 'drift', name: 'All Nights', blurb: 'All four, slowly fading into each other', theme: 'drift', tod: 4, shape: squircle(820, 700) }),
+  NEON_MAP({ id: 'world', name: 'World Circuit', blurb: 'Manhattan, Tokyo and the Golden Gate on one loop',
+    theme: 'rain', tod: 4, landmarks: true, shape: squircle(1140, 890) }),
 ];
 const MAP_IDX = (() => { try { const q = new URLSearchParams(location.search); if (q.has('map')) return Math.max(0, Math.min(MAPS.length - 1, (+q.get('map')) | 0)); const saved = localStorage.getItem('slipstreamMap2'); return saved === null ? MAPS.length - 1 : Math.max(0, Math.min(MAPS.length - 1, (+saved) | 0)); } catch (e) { return MAPS.length - 1; } })();
 W.map = MAPS[MAP_IDX];
@@ -270,10 +272,10 @@ function buildSky(scene) {
 }
 
 // ---------- ribbons ----------
-function ribbon(a, b, ya, yb, uA, uB, vT, flip) {
-  const N = W.N, pos = [], uv = [], idx = [];
-  for (let i = 0; i <= N; i++) {
-    const k = i % N, p = W.P[k], r = W.R[k], v = (i * W.ds) / vT;
+function ribbon(a, b, ya, yb, uA, uB, vT, flip, from = 0, to = W.N) {
+  const N = to - from, pos = [], uv = [], idx = [];
+  for (let i = from; i <= to; i++) {
+    const k = i % W.N, p = W.P[k], r = W.R[k], v = (i * W.ds) / vT;
     pos.push(p[0] + r[0] * a, ya, p[1] + r[1] * a, p[0] + r[0] * b, yb, p[1] + r[1] * b); uv.push(uA, v, uB, v);
   }
   for (let i = 0; i < N; i++) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }

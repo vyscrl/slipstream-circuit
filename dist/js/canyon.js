@@ -120,7 +120,7 @@ function kitBuilder(scene) {
     mat: key => kit[key].mat,
     put(s, key, x, y, z, ry, sx, sy, sz, color) {
       const c = Math.floor((((s % W.L) + W.L) % W.L) / CHUNK); let ch = chunks.get(c); if (!ch) chunks.set(c, ch = {});
-      o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); (ch[key] || (ch[key] = [])).push({ m: o.matrix.clone(), c: color });
+      o.position.set(x, y, z); if (ry instanceof THREE.Euler) o.rotation.copy(ry); else o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); (ch[key] || (ch[key] = [])).push({ m: o.matrix.clone(), c: color });
     },
     finish() {
       let total = 0;
@@ -149,6 +149,11 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
   float a=edge*smoothstep(0.0,0.75,vY)*(0.35+0.65*vY)*smoothstep(3.0,16.0,d)*exp(-d*0.006);
   gl_FragColor=vec4(uCol*a*uInt,1.0); }`;
 
+// The districts occupy fixed distances along the same closed road spline.
+function goldenGate(s, margin = 0) {
+  return W.map.landmarks && Math.abs(s - W.L * 0.73) < 210 + margin;
+}
+
 function buildCanyon(scene) {
   const b = kitBuilder(scene), r = localRand(60606), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0], IN = W.inSide;
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o);
@@ -160,6 +165,7 @@ function buildCanyon(scene) {
   }
   b.def('pane', plane, roomGlass(0.24, false));
   b.def('shopPane', plane, roomGlass(0.72, true));
+  defBuildingKit(b, box, plane);
   const concrete = { map: photoTex('concrete', 'map'), normalMap: photoTex('concrete', 'nor') };
   // fire escape landing with posts, rails and ladder
   { const l = [], bx = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); l.push(g.translate(x, y, z)); };
@@ -208,56 +214,81 @@ function buildCanyon(scene) {
     let s = 0;
     while (s < W.L - 8) {
       const bays = 3 + (r() * 4 | 0), width = Math.min(bays * BW, W.L - s), mid = s + width / 2;
+      if (goldenGate(mid, width / 2) || placeClear(mid, side, width / 2)) { s += width; continue; }
       const q = posAt(mid, side * (WALK + 0.3)), nx = -side * q.tz, nz = side * q.tx, a = Math.atan2(nx, nz), ax = nz, az = -nx;
-      const st = pick(styles), tint = pick(tints), floors = 5 + (r() * r() * 18 | 0), top = BASE + floors * FH, depth = 12;
+      const phase = mid / W.L;
+      const shibuya = W.map.landmarks && phase > 0.29 && phase < 0.56;
+      const midtown = W.map.landmarks && (phase < 0.26 || phase > 0.91);
+      const st = shibuya ? pick(['metal', 'concrete', 'plaster']) : midtown ? pick(['brick', 'concrete', 'brick']) : pick(styles);
+      const tint = pick(tints);
+      const floors = midtown ? 10 + (r() * 14 | 0) : shibuya ? 5 + (r() * 8 | 0) : 5 + (r() * r() * 18 | 0);
+      let top = BASE + floors * FH; const depth = 12, city = cityAt(mid), photo = pickFacade(city, r);
       const at = (u, out) => [q.x + ax * u + nx * out, q.z + az * u + nz * out];
       const put = (key, u, y, out, sx, sy, sz, color, turn = 0) => { const p = at(u, out); b.put(mid, key, p[0], y, p[1], a + turn, sx, sy, sz, color); };
       const bay = (style, u, y, out, color) => {
         const o = OPEN[style]; put(style + 'Wall', u, y, out, 1, 1, 1, color); put(style + 'Frame', u, y, out, 1, 1, 1);
         put('pane', u + (o[0] + o[1]) / 2, y + (o[2] + o[3]) / 2, out - DEPTH, o[1] - o[0], o[3] - o[2], 1);
       };
-      put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
+      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
+      else put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
       // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
       if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
       else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
-      if (r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
-      if (r() < 0.16 && floors > 7) { const sw = Math.min(width - 1, R(6, 10)); put('screen' + (r() * 4 | 0), 0, R(11, Math.min(top - 4, 22)), 0.95, sw, sw * 0.5, 1); put('metal', 0, 4, 0.3, 0.2, 0.2, 0.2); }
+      if (!photo && r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
+      if (r() < (shibuya ? 0.48 : 0.16) && floors > 7) { const sw = Math.min(width - 1, R(6, 10)); put('screen' + (r() * 4 | 0), 0, R(11, Math.min(top - 4, 22)), 0.95, sw, sw * 0.5, 1); put('metal', 0, 4, 0.3, 0.2, 0.2, 0.2); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
-      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put('glass', R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
+      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
       const cloth = C(pick(['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'])), bare = r() < 0.3;
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
-      for (let f = 0; f < floors; f++) {
+      if (!photo) for (let f = 0; f < floors; f++) {
         for (let i = 0; i < bays; i++) bay(st, -width / 2 + BW * (i + 0.5), BASE + FH * (f + 0.5), 0, tint);
         if (f % (st === 'panel' ? 5 : 3) === 0) put('ledge', 0, BASE + FH * f, 0.22, width, 0.24, 0.5);
       }
-      put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
+      // Low storefronts change profiles independently of the tower's window grid.
+      const frontage = Math.floor(mid / 10) % 4;
+      if (frontage === 0) {
+        put('ledge', 0, BASE + 0.24, 0.28, width, 0.42, 0.55);
+        for (let i = 0; i <= bays; i++) put(st + 'Wall', -width / 2 + BW * i, BASE / 2, 0.22, 0.16, 1, 1, tint);
+      } else if (frontage === 1) {
+        put('metal', 0, 2.98, 0.82, width - 0.35, 0.12, 1.55);
+        put('tubeA', 0, 2.89, 1.45, width - 0.6, 0.045, 0.06);
+      } else if (frontage === 2) {
+        for (let i = 0; i < bays; i += 2) {
+          const u = -width / 2 + BW * (i + 0.5);
+          put('metal', u, 0.45, 0.34, BW - 0.42, 0.9, 0.24);
+          put('ledge', u, 0.93, 0.36, BW - 0.3, 0.085, 0.36);
+        }
+      }
+      if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
+      else put(FACADES[photo].trim, 0, BASE + 0.05, 0.3, width, 0.34, 0.7);
+      const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, 32)); }
       for (let i = 0; i < bays; i++) { // ground floor
         const u = -width / 2 + BW * (i + 0.5);
-        put('shopPane', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
+        put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
         put('metal', u - BW / 2, 1.6, 0.06, 0.26, 3.2, 0.3); put('metal', u, 3.02, 0.02, BW, 0.2, 0.22); put('ledge', u, 0.1, 0.12, BW, 0.2, 0.3);
         put('metal', u - 0.5, 1.5, -0.04, 0.07, 2.8, 0.1); put('metal', u + 0.5, 1.5, -0.04, 0.07, 2.8, 0.1); put(st + 'Wall', u, BASE - 0.28, 0.1, 1, 0.17, 1, tint);
         if (r() < 0.14) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); }
         else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75); if (r() < 0.55) put('crate', u + R(-1.2, 1.2), sz / 2, R(0.35, 0.9), sz, sz, sz, null, R(-0.5, 0.5)); else put('bag', u + R(-1.2, 1.2), sz * 0.34, R(0.35, 0.9), sz, sz, sz, null, R(0, 3)); }
-        if (r() < 0.35) put('metal', u, 3.25, 0.75, BW - 0.3, 0.14, 1.5);
-        if (!bare && r() < 0.45) put('awning', u, 3.05, 0.6, BW - 0.25, 1, 1.15, cloth);
-        if (r() < 0.3) put('board' + (r() * 6 | 0), u, 3.55, 0.2, BW - 0.3, R(0.55, 0.8), 1);
-        if (r() < 0.12) put(pick(['tubeR', 'tubeC', 'tubeA']), u, 3.62, 0.14, BW - 0.6, 0.09, 0.09);
+        if (r() < 0.25) put('metal', u, 2.98, 0.75, BW - 0.3, 0.14, 1.5);
+        if (!bare && r() < 0.45) put('awning', u, 2.8, 0.6, BW - 0.25, 1, 1.15, cloth);
+        if (r() < 0.12) put(pick(['tubeR', 'tubeC', 'tubeA']), u, 3.86, 0.4, BW - 0.6, 0.09, 0.09);
       }
-      for (let i = 0, n = bays * 2; i < n; i++) { const f = r() * floors | 0; const u = -width / 2 + BW * ((r() * bays | 0) + 0.5) + R(-0.6, 0.6), y = BASE + FH * f + 0.45; put('ac', u, y, 0.3, 0.9, 0.6, 0.55); put('fan', u + 0.14, y, 0.585, 1, 1, 1); put('metal', u, y - 0.36, 0.3, 1.0, 0.05, 0.6); }
-      for (let x = -width / 2 + 0.2; x < width / 2; x += 0.55) put('dentil', x, top - 0.12, 0.3, 0.22, 0.24, 0.45);
-      if (bays > 3 && r() < 0.5) { const u = R(-width / 6, width / 6); for (let f = 1; f < Math.min(floors, 8); f++) put('escape', u, BASE + FH * f + 0.05, 0.1, 1, 1, 1); }
-      for (let i = 0, n = r() * 3 | 0; i < n; i++) put('dish', R(-width / 2, width / 2), BASE + FH * (r() * floors | 0) + R(0, 2), 0.35, 1, 1, 1, null, R(-0.6, 0.6))
-      for (const u of [-width / 2 + 0.25, R(-width / 3, width / 3)]) put('pipe', u, top / 2, 0.2, 0.2, top, 0.2);
-      if (r() < 0.4) for (let f = 1; f < Math.min(floors, 7); f++) { put('metal', 0, BASE + FH * f + 0.1, 0.6, BW * 2, 0.08, 1.2); put('metal', 0, BASE + FH * f + 1.0, 1.18, BW * 2, 0.06, 0.06); }
+      if (!photo) for (let i = 0, n = bays * 2; i < n; i++) { const f = r() * floors | 0; const u = -width / 2 + BW * ((r() * bays | 0) + 0.5) + R(-0.6, 0.6), y = BASE + FH * f + 0.45; put('ac', u, y, 0.3, 0.9, 0.6, 0.55); put('fan', u + 0.14, y, 0.585, 1, 1, 1); put('metal', u, y - 0.36, 0.3, 1.0, 0.05, 0.6); }
+      if (!photo) for (let x = -width / 2 + 0.2; x < width / 2; x += 0.55) put('dentil', x, top - 0.12, 0.3, 0.22, 0.24, 0.45);
+      if (!photo && bays > 3 && r() < 0.5) { const u = R(-width / 6, width / 6); for (let f = 1; f < Math.min(floors, 8); f++) put('escape', u, BASE + FH * f + 0.05, 0.1, 1, 1, 1); }
+      if (!photo) for (let i = 0, n = r() * 3 | 0; i < n; i++) put('dish', R(-width / 2, width / 2), BASE + FH * (r() * floors | 0) + R(0, 2), 0.35, 1, 1, 1, null, R(-0.6, 0.6))
+      if (!photo) for (const u of [-width / 2 + 0.25, R(-width / 3, width / 3)]) put('pipe', u, top / 2, 0.2, 0.2, top, 0.2);
+      if (!photo && r() < 0.4) for (let f = 1; f < Math.min(floors, 7); f++) { put('metal', 0, BASE + FH * f + 0.1, 0.6, BW * 2, 0.08, 1.2); put('metal', 0, BASE + FH * f + 1.0, 1.18, BW * 2, 0.06, 0.06); }
       for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // blade signs, facing traffic
-        const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = r() * 8 | 0;
-        put('sign' + k, u, y, 1.05, hgt / 4, hgt, 1, null, Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
+        const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = pick(BLADE_POOL[city]);
+        put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, 16), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
       }
-      for (let i = 0, n = r() * 3 | 0; i < n; i++) put('board' + (r() * 6 | 0), R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(2.6, 5), R(0.8, 1.3), 1);
-      if (st === 'panel' || r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
-      if (r() < 0.45) { const u = R(-width / 3, width / 3), h = R(2, 3.6); put('tank', u, top + 1 + h / 2, -2.5, R(2, 3.4), h, R(2, 3.4)); put('metal', u, top + 0.9, -2.5, 1.8, 1, 1.8); }
-      if (r() < 0.22) put('sign' + (r() * 8 | 0), R(-width / 4, width / 4), R(12, top - 4), 0.12, R(2, 3.4), R(7, 12), 1);
-      if (r() < 0.4) { // setback tower
+      if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), 32));
+      if (!photo && r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
+      if (!photo && r() < 0.45) { const u = R(-width / 3, width / 3), h = R(2, 3.6); put('tank', u, top + 1 + h / 2, -2.5, R(2, 3.4), h, R(2, 3.4)); put('metal', u, top + 0.9, -2.5, 1.8, 1, 1.8); }
+      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), 16));
+      if (!photo && r() < 0.4) { // setback tower
         const th = top + R(14, 55), tw = width * 0.65;
         put('core', 0, th / 2, -depth - 3.3, tw, th, 8);
         for (let y = top + FH; y < th - FH; y += FH) for (let i = 0; i < Math.floor(tw / BW); i++) bay(st, -tw / 2 + BW * (i + 0.5), y, -depth + 1.05, tint);
@@ -266,9 +297,9 @@ function buildCanyon(scene) {
       s += width + (r() < 0.12 ? R(3, 6) : 0.1);
     }
   }
-  const across = (s, y, fn) => { const q = posAt(s, 0); fn(q, Math.atan2(q.tx, q.tz)); };
+  const across = (s, y, fn) => { if (goldenGate(s)) return; const q = posAt(s, 0); fn(q, Math.atan2(q.tx, q.tz)); };
   const rx = q => q.tz, rz = q => -q.tx;
-  for (let s = 190; s < W.L - 80; s += R(230, 340)) across(s, 0, (q, a) => { // skybridges
+  for (let s = 190; s < W.L - 80 && !W.map.landmarks; s += R(230, 340)) across(s, 0, (q, a) => { // skybridges
     const y = R(13, 19); b.put(s, 'metal', q.x, y - 1.7, q.z, a, 27.4, 0.3, 4.2); b.put(s, 'metal', q.x, y + 1.7, q.z, a, 27.4, 0.3, 4.2);
     b.put(s, 'core', q.x, y, q.z, a, 27.4, 3, 3.6);
     for (let u = -11.2; u <= 11.3; u += BW) for (const f of [-1, 1]) b.put(s, 'shopPane', q.x + rx(q) * u + q.tx * f * 1.83, y, q.z + rz(q) * u + q.tz * f * 1.83, a + (f < 0 ? Math.PI : 0), BW - 0.3, 2.3, 1);
@@ -278,8 +309,8 @@ function buildCanyon(scene) {
     b.put(s, 'metal', q.x, 6.9, q.z, a, 17, 0.2, 0.25); b.put(s, 'metal', q.x, 7.5, q.z, a, 17, 0.1, 0.14);
     for (const u of [-5.25, -1.8, 1.8, 5.25]) { const x = q.x + rx(q) * u, z = q.z + rz(q) * u; b.put(s, 'metal', x, 6.35, z, a, 0.95, 0.95, 0.3); b.put(s, 'arrow', x - q.tx * 0.17, 6.35, z - q.tz * 0.17, a + Math.PI, 0.82, 0.82, 1); }
   });
-  for (let s = 20; s < W.L; s += R(16, 34)) across(s, 0, (q, a) => b.put(s, 'pipe', q.x, R(9, 16), q.z, a, 0.05, 0.05, 0.05)); // cable ties
-  for (let s = 20; s < W.L; s += R(7, 18)) across(s, 0, (q, a) => b.put(s, 'cable', q.x, R(9, 19), q.z, a + R(-0.3, 0.3), 1, R(0.6, 1.5), 1));
+  for (let s = 20; s < W.L; s += R(16, 34)) across(s, 0, (q, a) => { if (!W.map.landmarks || placeZone(s).city === 'tokyo') b.put(s, 'pipe', q.x, R(9, 16), q.z, a, 0.05, 0.05, 0.05); }); // cable ties
+  for (let s = 20; s < W.L; s += R(7, 18)) across(s, 0, (q, a) => { if (!W.map.landmarks || placeZone(s).city === 'tokyo') b.put(s, 'cable', q.x, R(9, 19), q.z, a + R(-0.3, 0.3), 1, R(0.6, 1.5), 1); });
   for (let s = 8; s < W.L; s += 7) for (const sg of [-1, 1]) { const q = posAt(s, sg * (ROAD_HALF + 1.0)); b.put(s, 'pipe', q.x, 0.55, q.z, 0, 0.16, 0.8, 0.16); b.put(s, 'tubeA', q.x, 0.9, q.z, 0, 0.19, 0.07, 0.19); }
 
   // volumetric cones under every lamp and at storefront height
@@ -287,18 +318,29 @@ function buildCanyon(scene) {
   b.def('beam', new THREE.CylinderGeometry(0.06, 1, 1, 20, 1, true), beam([1.0, 0.72, 0.38]), { order: 7, fx: true });
   b.def('spill', new THREE.CylinderGeometry(0.1, 1, 1, 14, 1, true), beam([0.45, 0.85, 0.8]), { order: 7, fx: true });
   W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.86, l.hz, 0, 0.6, 0.08, 0.6); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
+  if (W.map.landmarks) buildPlaces(scene);
   b.finish();
   CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
   for (let k = 0; k < 8; k++) CY.neon.s.push(b.mat('sign' + k));
   for (let k = 0; k < 6; k++) CY.neon.s.push(b.mat('board' + k));
   for (let k = 0; k < 4; k++) CY.neon.s.push(b.mat('screen' + k));
+  CY.neon.s.push(b.mat('fascia'), b.mat('blade'));
   CY.neon.a.push(b.mat('edgeA')); CY.neon.b.push(b.mat('edgeB'));
   CY.neon.s.forEach(m => { m.userData.base = m.color.clone(); });
 
   CY.key = new THREE.PointLight(0xffd9a0, 1.5, 11, 1.4); scene.add(CY.key);
   CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffb86a, 1.3, 26, 1.6); scene.add(p); return p; });
-  CY.fleet = new Fleet(scene, 260, 6); CY.moving = new Fleet(scene, 240); buildGlows(scene);
-  buildFlyers(scene); buildParked();
+  // Keep the airborne fleet on the futuristic routes. Ordinary traffic shares one
+  // set of road batches between moving cars and the vehicles along the kerb.
+  if (W.map.theme === 'future' || W.map.theme === 'drift') {
+    CY.fleet = new Fleet(scene, 130, 6);
+    buildFlyers();
+  }
+  buildParked();
+  const capacity = MAX_SEEN + CY.parked.length;
+  CY.moving = new Fleet(scene, capacity, TRAFFIC_TYPES.length, true);
+  CY.road = new RoadFleet(scene, capacity);
+  buildGlows(scene);
   new THREE.TextureLoader().load(PHOTO.night_env.map, t => {
     t.encoding = THREE.sRGBEncoding; const pm = new THREE.PMREMGenerator(W.renderer); CY.envRT = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); regenEnv();
   });
@@ -374,59 +416,123 @@ function buildFlyers() {
 function buildParked() { // set down on the kerbs, both sides
   const r = localRand(555); CY.parked = [];
   for (let s = 30; s < W.L; s += 9 + r() * 22) {
+    if (goldenGate(s, 5)) continue;
     const side = r() < 0.5 ? -1 : 1, q = posAt(s, side * 11.6), yaw = Math.atan2(q.tx * side, q.tz * side) + (r() - 0.5) * 0.08, ti = r() * 6 | 0;
-    _fo.position.set(q.x, -0.02, q.z); _fo.rotation.set(0, yaw, 0); _fo.scale.setScalar(0.92); _fo.updateMatrix();
+    _fo.position.set(q.x, 0.15, q.z); _fo.rotation.set(0, yaw, 0); _fo.scale.setScalar(0.92); _fo.updateMatrix();
     CY.parked.push({ x: q.x, z: q.z, ti, m: _fo.matrix.clone(), color: C(FLEET_COLORS[r() * FLEET_COLORS.length | 0]) });
     colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 1.1 });
   }
 }
 function drawFlyers(dt, ps) {
+  if (!CY.fleet) return;
   const F = CY.fleet; F.begin();
   for (const f of CY.flyers) {
     if (f.s === undefined) f.s = ps + f.ds;
     f.s += f.v * dt;
     const d = ((f.s - ps) % W.L + W.L * 1.5) % W.L - W.L / 2; // signed distance from player
     if (d < -160) f.s += 640; else if (d > 500) f.s -= 640;
+    if (d < -65 || d > 240) continue;
     const q = posAt(f.s, f.lat);
     _fo.position.set(q.x, f.y + Math.sin(CY.time * 1.4 + f.phase) * 0.35, q.z); _fo.rotation.set(0, Math.atan2(q.tx * f.dir, q.tz * f.dir), Math.sin(CY.time + f.phase) * 0.04); _fo.scale.setScalar(1.15); _fo.updateMatrix();
     F.add(f.ti, _fo.matrix, f.color);
   }
-  const e = camera.matrixWorld.elements, near = camMode === 0 ? 120 : 45;
-  for (const c of CY.parked) { // parked cars behind the camera are only drawn when the mirror could show them
-    const dx = c.x - W.camX, dz = c.z - W.camZ, d2 = dx * dx + dz * dz;
-    if (d2 < 240 * 240 && (-dx * e[8] - dz * e[10] > -15 || d2 < near * near)) F.add(c.ti, c.m, c.color);
-  }
   F.end();
 }
 const MAX_SEEN = 240;
-function buildGlows(scene) { // lamp halos and the light each hover car throws on the road
-  const g = new THREE.BufferGeometry(), n = MAX_SEEN * 2;
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1));
-  CY.halo = new THREE.Points(g, W.glowMat); CY.halo.frustumCulled = false; CY.halo.renderOrder = 6; scene.add(CY.halo);
-  const mat = new THREE.MeshBasicMaterial({ map: W.tex.glowTex, color: new THREE.Color(0.1, 0.75, 1.0), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
-  CY.under = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, MAX_SEEN); CY.under.frustumCulled = false; CY.under.renderOrder = 3; scene.add(CY.under);
-  CY.moving.extras = [CY.halo, CY.under];
+function buildGlows(scene) {
+  const g = new THREE.BufferGeometry(), count = MAX_SEEN * 3;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(count), 1));
+  CY.halo = new THREE.Points(g, W.glowMat);
+  CY.halo.frustumCulled = false;
+  CY.halo.renderOrder = 6;
+  scene.add(CY.halo);
+  const mat = new THREE.MeshBasicMaterial({ map: W.tex.glowTex, color: 0xffffff,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  CY.spill = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, MAX_SEEN * 2);
+  CY.spill.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SEEN * 6), 3);
+  CY.spill.count = 0;
+  CY.spill.frustumCulled = false;
+  CY.spill.renderOrder = 3;
+  scene.add(CY.spill);
+  CY.moving.extras = [CY.halo, CY.spill, CY.road.shadows];
 }
-function drawHoverTraffic(cars, now) {
-  const F = CY.moving, pos = CY.halo.geometry.attributes.position, col = CY.halo.geometry.attributes.color, size = CY.halo.geometry.attributes.size; F.begin(); F.strobe(now);
+
+const _rearSpill = new THREE.Color(), _frontSpill = new THREE.Color();
+function drawHoverTraffic(cars, now, night) {
+  const F = CY.moving, road = CY.road;
+  F.begin();
+  F.strobe(now);
+  road.begin();
+  const e = camera.matrixWorld.elements, near = camMode === 0 ? 120 : 45;
+  const eye = camera.position;
+  for (let i = 0; i < CY.parked.length; i++) {
+    const c = CY.parked[i], dx = c.x - eye.x, dz = c.z - eye.z, d2 = dx * dx + dz * dz;
+    if (d2 > 185 * 185 || (-dx * e[8] - dz * e[10] < -15 && d2 > near * near)) continue;
+    road.add(c, c.m, d2, i, true, false, night);
+    F.add(c.ti, c.m, c.color, true);
+  }
+  const attrs = CY.halo.geometry.attributes;
   let k = 0, u = 0;
-  const halo = (x, y, z, r, g, b, s) => { pos.setXYZ(k, x, y, z); col.setXYZ(k, r, g, b); size.setX(k, s); k++; };
+  const halo = (x, y, z, r, g, b, size) => {
+    attrs.position.setXYZ(k, x, y, z);
+    attrs.color.setXYZ(k, r, g, b);
+    attrs.size.setX(k++, size);
+  };
+  _frontSpill.setRGB(0.24, 0.27, 0.31).multiplyScalar(night);
   cars.forEach((c, n) => {
-    const d2 = (c.x - W.camX) ** 2 + (c.z - W.camZ) ** 2;
-    if (d2 > 420 * 420) return;
-    const y = 0.22 + Math.sin(now + n * 1.7) * 0.06, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), L = c.type.len / 2;
-    _fo.position.set(c.x, y, c.z); _fo.rotation.set(0, c.yaw, 0); _fo.scale.setScalar(1); _fo.updateMatrix();
-    F.add(c.ti, _fo.matrix, c.color);
-    if (u < MAX_SEEN && d2 < 200 * 200) { _fo.position.y = 0.05; _fo.scale.set(c.type.wid * 2.1, 1, c.type.len * 1.35); _fo.updateMatrix(); CY.under.setMatrixAt(u++, _fo.matrix); }
-    if (k < MAX_SEEN * 2 - 1 && d2 > 8 * 8) {
-      const bx = c.x - sy * (L + 0.12), bz = c.z - cy * (L + 0.12);
-      if ((W.camX - bx) * sy + (W.camZ - bz) * cy < 0) halo(bx, y + 0.76, bz, 1.0, 0.08, 0.05, 15); // only from behind
-      else if ((W.camX - c.x) * sy + (W.camZ - c.z) * cy > L) halo(c.x + sy * (L + 0.12), y + 0.56, c.z + cy * (L + 0.12), 1.0, 0.92, 0.72, 20); // headlamps, for the mirror
-      if (c.type.name === 'police' || c.type.name === 'ambulance') { const blue = Math.floor(now * 5) % 2; halo(c.x, y + (c.type.name === 'police' ? 1.55 : 2.6), c.z, blue ? 0.1 : 1, 0.12, blue ? 1 : 0.08, 38); }
+    const d2 = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2;
+    if (d2 > 320 * 320 || n >= MAX_SEEN) return;
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), L = c.type.len / 2;
+    if (c.lastDrawSpeed - c.v > 0.025) c.brakeUntil = now + 0.36;
+    c.lastDrawSpeed = c.v;
+    const braking = now < c.brakeUntil || c.crash > 0;
+    _fo.position.set(c.x, 0, c.z);
+    _fo.rotation.set(0, c.yaw, 0);
+    _fo.scale.setScalar(1);
+    _fo.updateMatrix();
+    road.add(c, _fo.matrix, d2, n, false, braking, night);
+    F.add(c.ti, _fo.matrix, c.color, false, braking, night);
+    if (d2 < 85 * 85) {
+      // Short red brake spill behind the bumper and a longer pool ahead.
+      _rearSpill.setRGB(0.98, 0.018, 0.005).multiplyScalar(braking ? 0.52 : 0.15 * night);
+      for (const sign of [-1, 1]) {
+        const dz = sign > 0 ? L + 2.15 : -L - 0.56;
+        _fo.position.set(c.x + sy * dz, 0.021, c.z + cy * dz);
+        _fo.scale.set(c.type.wid * 1.85, 1, sign > 0 ? 7.5 : 3.1);
+        _fo.updateMatrix();
+        CY.spill.setColorAt(u, sign > 0 ? _frontSpill : _rearSpill);
+        CY.spill.setMatrixAt(u++, _fo.matrix);
+      }
+    }
+    if (d2 < 8 * 8) return;
+    const along = (eye.x - c.x) * sy + (eye.z - c.z) * cy;
+    const rear = along < -L;
+    if (rear || along > L) {
+      const offset = (rear ? -1 : 1) * (L + 0.055);
+      const y = c.type.name === 'suv' ? 1.04 : c.type.slow ? 0.93 : 0.74;
+      for (const side of [-1, 1]) {
+        const x = c.x + sy * offset + cy * side * c.type.wid * 0.32;
+        const z = c.z + cy * offset - sy * side * c.type.wid * 0.32;
+        if (rear) halo(x, y, z, braking ? 1.6 : 0.68, 0.035, 0.013, braking ? 13 : 8);
+        else halo(x, y - 0.1, z, 0.8, 0.88, 1, 13);
+      }
+    }
+    if (c.type.name === 'police' || c.type.name === 'ambulance') {
+      const blue = Math.floor(now * 5) % 2;
+      halo(c.x, c.type.name === 'police' ? 1.55 : 2.6, c.z, blue ? 0.1 : 1, 0.12, blue ? 1 : 0.08, 38);
     }
   });
-  F.end(); CY.under.count = u; CY.under.instanceMatrix.needsUpdate = true;
-  CY.halo.geometry.setDrawRange(0, k); pos.needsUpdate = col.needsUpdate = size.needsUpdate = true;
+  road.end();
+  F.end();
+  CY.spill.count = u;
+  if (u) {
+    CY.spill.instanceMatrix.needsUpdate = true;
+    CY.spill.instanceColor.needsUpdate = true;
+  }
+  CY.halo.geometry.setDrawRange(0, k);
+  attrs.position.needsUpdate = attrs.color.needsUpdate = attrs.size.needsUpdate = true;
 }
 
 // ---------- planar reflection ----------
@@ -437,20 +543,25 @@ class PlanarMirror {
     this.u = { tRefl: { value: this.rt.texture }, uReflMat: { value: this.mat }, uReflT: { value: 0 } };
     this.plane = new THREE.Plane(); this.clip = new THREE.Vector4(); this.q = new THREE.Vector4(); this.look = new THREE.Vector3(); this.up = new THREE.Vector3(); this.on = true;
   }
-  size(w, h) { this.rt.setSize(Math.max(64, w * 0.4 | 0), Math.max(64, h * 0.4 | 0)); }
+  size(w, h) { this.rt.setSize(Math.max(64, w * 0.5 | 0), Math.max(64, h * 0.5 | 0)); }
   apply(mat, strength, grain) {
     const u = this.u, k = { value: strength };
     mat.onBeforeCompile = sh => {
+      const road = grain === 'asphalt'; // damp tarmac scatters light; standing water in dips and gutters mirrors it
       Object.assign(sh.uniforms, u, { uReflK: k, tGrain: { value: photoTex(grain, 'map') }, tGrainN: { value: photoTex(grain, 'nor') } });
       sh.vertexShader = 'uniform mat4 uReflMat; varying vec4 vRefl; varying vec3 vRW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 rw = modelMatrix * vec4(transformed,1.0); vRW = rw.xyz; vRefl = uReflMat * rw;');
       sh.fragmentShader = `uniform sampler2D tRefl, tGrain, tGrainN; uniform float uReflK, uReflT; varying vec4 vRefl; varying vec3 vRW;
 float rn(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(rn(i),rn(i+vec2(1,0)),f.x), mix(rn(i+vec2(0,1)),rn(i+vec2(1,1)),f.x), f.y); }
-` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= pow(texture2D(tGrain, vRW.xz*0.28).rgb, vec3(2.2))*4.5;').replace('#include <tonemapping_fragment>', `{
+` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= pow(texture2D(tGrain, vRW.xz*0.28).rgb, vec3(2.2))*4.5;').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  float pud = 1.0;
+  ${road ? `{ float dip = vnz(vRW.xz*0.13)*0.62 + vnz(vRW.xz*0.47+9.0)*0.28 + vnz(vRW.xz*1.9)*0.10;
+    pud = smoothstep(0.62, 0.70, dip + 0.17*smoothstep(0.42, 0.5, abs(vUv.x-0.5)));
+    roughnessFactor = mix(clamp(roughnessFactor*0.7+0.34, 0.5, 0.85), 0.05, pud); diffuseColor.rgb *= mix(1.0, 0.55, pud); }` : ''}`).replace('#include <tonemapping_fragment>', `{
   float rough = roughnessFactor;
   vec2 p = vRW.xz*2.3;
   vec2 wob = vec2(vnz(p+uReflT*1.7), vnz(p.yx-uReflT*2.1)) - 0.5;
-  vec2 ruv = vRefl.xy/vRefl.w + wob*(0.006+rough*0.03) + (texture2D(tGrainN, vRW.xz*0.28).xy-0.5)*0.035*rough;
+  vec2 ruv = vRefl.xy/vRefl.w + wob*(0.004+rough*0.02) + (texture2D(tGrainN, vRW.xz*0.28).xy-0.5)*0.035*rough;
   float bias = rough*5.0;
   vec3 rf = texture2D(tRefl, ruv, bias).rgb*0.4 + texture2D(tRefl, ruv+vec2(0.0,0.02*rough+0.004), bias).rgb*0.3 + texture2D(tRefl, ruv-vec2(0.0,0.035*rough+0.007), bias).rgb*0.3;
   float cosv = clamp(abs(normalize(cameraPosition-vRW).y), 0.0, 1.0);
@@ -491,7 +602,7 @@ function cullChunks(view, far, detail) { // only the blocks this camera can see;
 }
 function updateCanyon(dt, view, ps) {
   CY.time += dt; CY.refl.u.uReflT.value = CY.time;
-  const cam = view.position; cullChunks(view, 310, 130); updateScenery(dt, view, ps);
+  const cam = view.position; cullChunks(view, 310, 130); cullPlaces(cam.x, cam.z); updateScenery(dt, view, ps);
   W.camX = cam.x; W.camZ = cam.z; drawFlyers(dt, ps);
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;
   const i = Math.floor((((ps - 10) % W.L) + W.L) % W.L / 42);

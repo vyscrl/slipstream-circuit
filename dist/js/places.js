@@ -1,0 +1,342 @@
+'use strict';
+// ---------- World Circuit: real neighbourhoods and landmarks, compressed onto the flat closed loop ----------
+const PLACES = { groups: [] };
+
+// lap fractions; order follows each city's real geography (downtown drive, west to east, then over the Gate to Marin)
+const ZONES = [
+  [0.000, 'CENTRAL PARK SOUTH', 'W 59 St', 'nyc'], [0.022, 'TIMES SQUARE', '7 Av & W 45 St', 'nyc'],
+  [0.085, 'MIDTOWN EAST', 'E 42 St', 'nyc'], [0.150, 'FIFTH AVENUE', 'W 34 St', 'nyc'], [0.212, 'FLATIRON', 'Broadway & E 23 St', 'nyc'],
+  [0.290, '西新宿  NISHI-SHINJUKU', '都庁通り Tocho-dori', 'tokyo'], [0.342, '歌舞伎町  KABUKICHO', '靖国通り Yasukuni-dori', 'tokyo'],
+  [0.385, '渋谷  SHIBUYA', '道玄坂 Dogenzaka', 'tokyo'], [0.462, '芝公園  SHIBA PARK', '桜田通り Sakurada-dori', 'tokyo'],
+  [0.565, 'FINANCIAL DISTRICT', 'Montgomery St', 'sf'], [0.618, 'EMBARCADERO', 'The Embarcadero', 'sf'],
+  [0.652, 'PACIFIC HEIGHTS', 'Steiner St', 'sf'], [0.683, 'MARINA', 'Lombard St', 'sf'],
+  [0.760, 'MARIN HEADLANDS', 'US 101 North', 'sf'], [0.915, 'CENTRAL PARK SOUTH', 'W 59 St', 'nyc'],
+];
+function placeZone(s) {
+  const f = (((s / W.L) % 1) + 1) % 1; let z = ZONES[ZONES.length - 1];
+  for (const q of ZONES) if (f >= q[0]) z = q;
+  return { name: z[1], street: z[2], city: z[3] };
+}
+
+// [lap fraction, side (-1 left, 1 right), half length of frontage kept clear (m)]
+const RESERVED = [
+  [0.043, -1, 30], [0.112, -1, 42], [0.132, 1, 50], [0.172, -1, 48], [0.236, -1, 36],
+  [0.318, -1, 55], [0.412, -1, 34], [0.428, 1, 30], [0.502, -1, 62],
+  [0.592, -1, 46], [0.636, 1, 62], [0.670, -1, 44], [0.692, 1, 44],
+];
+const APPROACH = 100; // open forecourt before each landmark so it reads from the driver's seat
+const OPEN_SPANS = [[0.915, 1, -1], [0, 0.018, -1], [0.760, 0.915, -1], [0.760, 0.915, 1]]; // park and headlands
+
+function placeClear(s, side, margin = 0) { // true where a generic frontage must not be built
+  if (!W.map.landmarks) return false;
+  const f = (((s / W.L) % 1) + 1) % 1, m = margin / W.L;
+  return OPEN_SPANS.some(([a, b, k]) => k === side && f > a - m && f < b + m) ||
+    RESERVED.some(([c, k, half]) => { const d = wrapS(s - c * W.L); return k === side && d > -(half + APPROACH) - margin && d < half + margin; });
+}
+function placeHeadlands(s) { const f = (((s / W.L) % 1) + 1) % 1; return W.map.landmarks && f > 0.758 && f < 0.915; }
+
+// ----- building blocks -----
+function windowTexture(seed, wall, glass, lit, share) { // 8 bays x 8 floors
+  const r = localRand(seed);
+  const map = canvasTex(256, 256, (x, w, h) => {
+    grain(x, w, h, wall, 14, r);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = glass; x.fillRect(i * 32 + 8, j * 32 + 6, 17, 21); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(i * 32 + 8, j * 32 + 27, 17, 3); }
+  });
+  const glow = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (r() < share) { x.globalAlpha = 0.35 + r() * 0.65; x.fillStyle = lit; x.fillRect(i * 32 + 8, j * 32 + 6, 17, 21); }
+  });
+  for (const t of [map, glow]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  return { map, glow };
+}
+function placeMaterials() {
+  const std = o => new THREE.MeshStandardMaterial(o), glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+  const facade = (seed, wall, glass, lit, share, o = {}) => {
+    const t = windowTexture(seed, wall, glass, lit, share);
+    return std(Object.assign({ map: t.map, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 0.9, roughness: 0.6 }, o));
+  };
+  const flat = (hex, o = {}) => std(Object.assign({ color: C(hex), roughness: 0.65 }, o));
+  const floodlit = (hex, k, o = {}) => flat(hex, Object.assign({ emissive: C(hex).multiplyScalar(k) }, o));
+  return {
+    limestone: facade(11, '#b9ad97', '#27333d', '#ffdca8', 0.3), brick: facade(12, '#8d6a58', '#222a33', '#ffd9a0', 0.3),
+    glass: facade(13, '#33424f', '#122030', '#cfe6ff', 0.34, { metalness: 0.7, roughness: 0.22 }),
+    office: facade(14, '#c9c7c0', '#1c2834', '#e8f2ff', 0.36),
+    stone: floodlit(0xcfc6b2, 0.3), dark: flat(0x2b2f34, { metalness: 0.5 }), steel: floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.24, envMapIntensity: 1.6 }),
+    gate: floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), vermilion: floodlit(0xc8321e, 0.55), white: floodlit(0xe8e6df, 0.4), copper: floodlit(0x5f8a78, 0.3),
+    grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
+    hill: flat(0x3c4a2c, { roughness: 1, flatShading: true }), rock: flat(0x5a5248, { roughness: 1, flatShading: true }),
+    pink: floodlit(0xd8a2a0, 0.2), mint: floodlit(0x9cc4ae, 0.2), butter: floodlit(0xe0cb8e, 0.2), sky: floodlit(0x94b6cc, 0.2), lilac: floodlit(0xb6a2c4, 0.2), paving: flat(0x4a4742, { roughness: 0.55 }),
+    lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
+  };
+}
+
+// a group at a point beside the road; local x runs along the street, +z faces the road
+function landmark(scene, M, s, lat) {
+  const q = posAt(s, lat), side = Math.sign(lat) || 1, group = new THREE.Group(), parts = new Map();
+  group.position.set(q.x, 0, q.z); group.rotation.y = lat ? Math.atan2(-side * q.tz, side * q.tx) : Math.atan2(q.tx, q.tz);
+  const add = (mat, geo) => { let a = parts.get(mat); if (!a) parts.set(mat, a = []); a.push(geo); return geo; };
+  const box = (mat, w, h, d, x = 0, y = h / 2, z = 0, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); return add(mat, g.translate(x, y, z)); };
+  const cyl = (mat, top, bottom, h, x = 0, y = h / 2, z = 0, seg = 16, ry = 0) => { const g = new THREE.CylinderGeometry(top, bottom, h, seg); if (ry) g.rotateY(ry); return add(mat, g.translate(x, y, z)); };
+  const strut = (mat, a, b, radius) => {
+    const d = b.clone().sub(a), g = new THREE.CylinderGeometry(radius, radius, d.length(), 5);
+    g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.normalize())));
+    const m = a.clone().add(b).multiplyScalar(0.5); return add(mat, g.translate(m.x, m.y, m.z));
+  };
+  const panel = (map, w, h, x, y, z, ry = 0, glow = 1.4) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(glow, glow, glow) }));
+    m.position.set(x, y, z); m.rotation.y = ry; group.add(m); return m;
+  };
+  const done = () => {
+    for (const [name, list] of parts) { const m = new THREE.Mesh(mergeSurf(list, 1 / 26), M[name]); m.receiveShadow = true; group.add(m); }
+    scene.add(group); PLACES.groups.push({ g: group, x: q.x, z: q.z });
+  };
+  return { group, add, box, cyl, strut, panel, done, q };
+}
+
+function textPanel(w, h, bg, fg, lines, font = 'bold') {
+  return canvasTex(w, h, x => {
+    x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    lines.forEach(([text, size, y]) => { x.font = `${font} ${size}px sans-serif`; x.fillText(text, w / 2, y * h, w - 16); });
+  }, { repeat: false });
+}
+
+// ----- New York -----
+function empireState(t) { // 5th & 34th: five-storey base, stepped Art Deco shaft, mooring mast, antenna
+  t.box('limestone', 52, 24, 34);
+  let y = 24;
+  for (const [w, d, h] of [[40, 28, 16], [32, 24, 92], [26, 20, 22], [20, 16, 14], [14, 12, 8]]) { t.box('limestone', w, h, d, 0, y + h / 2); t.box('stone', w + 1, 0.9, d + 1, 0, y + h); y += h; }
+  for (const x of [-9, -3, 3, 9]) t.box('steel', 0.7, 92, 0.5, x, 86, 12.2); // vertical steel mullions
+  t.box('lit', 14.6, 2.2, 12.6, 0, y - 6);
+  t.cyl('steel', 4.2, 5.4, 12, 0, y + 6, 0, 16); t.cyl('steel', 1.6, 4.2, 6, 0, y + 15, 0, 16);
+  t.cyl('dark', 0.25, 0.8, 30, 0, y + 33, 0, 8); t.box('red', 0.9, 0.9, 0.9, 0, y + 48.5);
+}
+function chrysler(t) { // white brick shaft, stacked stainless sunburst arches, needle spire
+  t.box('limestone', 30, 30, 26);
+  t.box('office', 20, 96, 20, 0, 78); t.box('dark', 20.6, 3, 20.6, 0, 112);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) t.box('steel', 3.6, 1.4, 1.4, sx * 11, 117, sz * 9.6); // eagle gargoyles
+  let y = 126;
+  [10, 8.4, 6.8, 5.3, 3.9, 2.7].forEach((r, k) => {
+    for (const ry of [0, Math.PI / 2]) t.add('steel', new THREE.CylinderGeometry(r, r, r * 1.9, 20, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).rotateY(ry).translate(0, y, 0));
+    for (let i = -2; i <= 2; i++) { const a = i * 0.42, x = Math.sin(a) * r * 0.68, h = y + Math.cos(a) * r * 0.68;
+      for (const f of [-1, 1]) { const g = new THREE.ConeGeometry(r * 0.09, r * 0.34, 3).rotateZ(-a); t.add('lit', g.clone().translate(x, h, f * (r * 0.95 + 0.06))); t.add('lit', g.rotateY(Math.PI / 2).translate(f * (r * 0.95 + 0.06), h, -x)); } }
+    y += r * 0.55;
+  });
+  t.cyl('steel', 0.08, 1.6, 30, 0, y + 14, 0, 8);
+}
+function timesSquare(t) { // One Times Square: narrow tower wrapped in screens, ball mast on top
+  t.box('glass', 16, 70, 16);
+  const ads = [['BROADWAY', 'TONIGHT 8PM', '#c4122f'], ['NOVA COLA', 'ZERO GRAVITY', '#10349c'], ['NASDAQ', '▲ 21,480.22', '#06181f'], ['VISCERAL', 'NIGHT LEAGUE', '#8d1b6b'], ['SKYLINE AIR', 'NYC ✈ HND', '#0b6d63']];
+  ads.forEach(([a, b, bg], k) => {
+    const map = textPanel(512, 256, bg, '#fff', [[a, 84, 0.4], [b, 40, 0.76]], 'italic 900');
+    t.panel(map, 15, 8.6, 0, 9 + k * 10.6, 8.1);
+    for (const f of [-1, 1]) t.panel(map, 15, 8.6, f * 8.1, 9 + ((k + 2) % 5) * 10.6, 0, f * Math.PI / 2);
+  });
+  t.cyl('steel', 0.25, 0.4, 14, 0, 77, 0, 8); t.add('coolLit', new THREE.IcosahedronGeometry(2.2, 1).translate(0, 84, 0));
+  for (const [x, w, h, a, bg] of [[-22, 13, 20, 'PHANTOM', '#1b1030'], [22, 13, 26, 'TKTS', '#b50f1f']]) {
+    t.box('brick', w + 1, h + 14, 10, x, (h + 14) / 2, -3);
+    t.panel(textPanel(256, 384, bg, '#fff', [[a, 62, 0.45], ['★★★★★', 34, 0.66]], '900'), w, h, x, 6 + h / 2, 2.1);
+  }
+}
+function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above
+  t.box('stone', 74, 26, 22, 0, 13, -4); t.box('stone', 77, 2.4, 24, 0, 27.2, -4);
+  for (const x of [-21, 0, 21]) {
+    t.box('lit', 12, 13, 0.3, x, 9.5, 7.2); t.add('lit', new THREE.CircleGeometry(6, 24, 0, Math.PI).translate(x, 16, 7.36));
+    t.add('stone', new THREE.TorusGeometry(6.4, 0.7, 6, 24, Math.PI).translate(x, 16, 7.4));
+    for (const m of [-4, 0, 4]) t.box('dark', 0.35, 18.5, 0.3, x + m, 12, 7.55);
+  }
+  for (const x of [-34, -31, -12, -9, 9, 12, 31, 34]) t.cyl('stone', 0.85, 1.0, 23, x, 13.5, 8.2, 10);
+  const clock = canvasTex(128, 128, c => { c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false });
+  t.cyl('stone', 5.2, 5.2, 1.4, 0, 33, 6).rotateX(0);
+  t.panel(clock, 7, 7, 0, 33, 7.9).material.transparent = true;
+  t.panel(textPanel(512, 64, '#cfc6b2', '#2b261c', [['GRAND CENTRAL TERMINAL', 40, 0.5]]), 34, 3, 0, 24.5, 7.1, 0, 1);
+}
+function flatiron(t) { // triangular wedge with its rounded prow toward the road
+  const shape = new THREE.Shape([new THREE.Vector2(-2.4, -15), new THREE.Vector2(2.4, -15), new THREE.Vector2(15, 17), new THREE.Vector2(-15, 17)]);
+  const prism = (h, y, k) => new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2).scale(k, 1, k).translate(0, y + h, 0);
+  t.add('limestone', prism(70, 0, 1)); t.add('stone', prism(1.4, 8, 1.05)); t.add('stone', prism(1.0, 54, 1.04)); t.add('stone', prism(2.6, 70, 1.1));
+  t.cyl('limestone', 2.5, 2.5, 70, 0, 35, 15, 14);
+}
+function centralPark(scene, M) { // stone wall, lawn and a deep tree line on the park side of 59th Street
+  const from = W.L * 0.915, to = W.L * 1.018, r = localRand(5959);
+  for (let s = from; s < to; s += 44) {
+    const t = landmark(scene, M, s + 22, -34);
+    t.box('grass', 45, 0.3, 40, 0, 0.1);
+    for (let i = 0; i < 16; i++) {
+      const x = r() * 42 - 21, z = r() * 36 - 16, k = 0.8 + r() * 0.8;
+      t.cyl('trunk', 0.25 * k, 0.4 * k, 4 * k, x, 2 * k, z, 6);
+      t.add('leaf', new THREE.IcosahedronGeometry(3.1 * k, 1).scale(1, 0.85, 1).translate(x, 5.6 * k, z));
+      t.add('leaf', new THREE.IcosahedronGeometry(2.0 * k, 1).translate(x + r() * 2.4 - 1.2, 7.6 * k, z));
+    }
+    t.done();
+  }
+}
+
+// ----- Tokyo -----
+function tocho(t) { // Metropolitan Government Building: one base, twin granite towers with notched crowns
+  t.box('office', 54, 40, 24);
+  t.box('office', 26, 56, 18, 0, 68);
+  for (const x of [-18, 18]) {
+    t.box('office', 17, 96, 20, x, 88); t.box('office', 13, 20, 16, x, 146); t.box('dark', 17.6, 1.6, 20.6, x, 136);
+    for (const u of [-3.6, 3.6]) t.box('office', 5, 9, 14, x + u, 160.5);
+    t.cyl('dark', 3.4, 3.4, 1.6, x, 166, 0, 12); t.box('red', 0.8, 0.8, 0.8, x, 167.5);
+    for (const u of [-8.8, 8.8]) t.box('dark', 0.6, 96, 20.4, x + u, 88);
+  }
+}
+function shibuya109(t) { // silver cylinder on the corner with the vertical 109 sign
+  t.box('office', 36, 28, 14, 0, 14, -10);
+  t.cyl('steel', 8.6, 8.6, 46, 0, 23, 0, 32);
+  for (let y = 6; y < 30; y += 4.2) t.cyl('coolLit', 8.66, 8.66, 0.25, 0, y, 0, 32);
+  t.cyl('dark', 9, 9, 1.2, 0, 46.6, 0, 32);
+  t.panel(textPanel(256, 512, '#d81e5b', '#fff', [['1', 190, 0.2], ['0', 190, 0.5], ['9', 190, 0.8]], '900'), 6.5, 13, 0, 36, 8.75);
+}
+function qfront(t) { // the big video wall facing the scramble
+  t.box('glass', 40, 38, 16, 0, 19, -4);
+  t.panel(textPanel(512, 512, '#0a2a4a', '#eaf6ff', [['SHIBUYA', 92, 0.3], ['渋谷スクランブル', 50, 0.52], ['Q FRONT', 60, 0.74]], '900'), 24, 24, 0, 21, 4.1);
+  for (const x of [-16, 16]) t.panel(textPanel(128, 512, '#f4d521', '#14100a', [['カ', 90, 0.16], ['ラ', 90, 0.38], ['オ', 90, 0.6], ['ケ', 90, 0.82]], '900'), 4.5, 18, x, 19, 4.2);
+}
+function scramble(scene, s) { // zebra crossings on all sides plus the diagonal
+  const stripes = canvasTex(512, 64, x => { x.clearRect(0, 0, 512, 64); x.fillStyle = 'rgba(226,226,218,.85)'; for (let i = 6; i < 512; i += 36) x.fillRect(i, 0, 18, 64); }, { repeat: false });
+  const mat = new THREE.MeshStandardMaterial({ map: stripes, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.6 });
+  const stripe = (ds, lat, length, turn) => {
+    const q = posAt(s + ds, lat), m = new THREE.Mesh(new THREE.PlaneGeometry(length, 4).rotateX(-Math.PI / 2), mat);
+    m.position.set(q.x, 0.05, q.z); m.rotation.y = Math.atan2(q.tx, q.tz) + turn; scene.add(m); PLACES.groups.push({ g: m, x: q.x, z: q.z });
+  };
+  const half = ROAD_HALF * 2 - 0.4;
+  stripe(-12, 0, half, 0); stripe(12, 0, half, 0); stripe(0, 0, 26, Math.atan2(20, half));
+}
+function kabukichoGate(t) { // red neon arch spanning Yasukuni-dori
+  for (const x of [-11, 11]) { t.box('vermilion', 0.9, 8.4, 0.9, x, 4.2); t.box('lit', 0.2, 7, 0.96, x, 4.2); }
+  t.add('vermilion', new THREE.TorusGeometry(11, 0.45, 8, 40, Math.PI).scale(1, 0.24, 1).translate(0, 8.4, 0));
+  t.box('vermilion', 22.9, 0.6, 0.8, 0, 8.4);
+  const map = textPanel(512, 96, '#b3121c', '#fff6d8', [['歌舞伎町一番街', 66, 0.52]], '900');
+  for (const f of [0, Math.PI]) t.panel(map, 12, 2.25, 0, 9.75, f ? -0.5 : 0.5, f);
+  for (let x = -10; x <= 10; x += 1.25) t.box('red', 0.3, 0.3, 0.3, x, 7.95, 0);
+}
+function tokyoTower(t) { // 333 m lattice in international orange and white, two observation decks
+  const half = y => 2 + 22 * Math.pow(1 - y / 130, 2.1), corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+  const at = (i, y) => V3(corners[i % 4][0] * half(y), y, corners[i % 4][1] * half(y));
+  for (let k = 0; k < 13; k++) {
+    const a = k * 10, b = a + 10, mat = (k / 2 | 0) % 2 ? 'white' : 'vermilion';
+    for (let i = 0; i < 4; i++) { t.strut(mat, at(i, a), at(i, b), k < 4 ? 0.9 : 0.5); t.strut(mat, at(i, a), at(i + 1, b), 0.24); t.strut(mat, at(i + 1, a), at(i, b), 0.24); t.strut(mat, at(i, b), at(i + 1, b), 0.34); }
+  }
+  t.box('white', half(52) * 2.5, 7, half(52) * 2.5, 0, 52); t.box('amber', half(52) * 2.52, 2.4, half(52) * 2.52, 0, 52);
+  t.box('white', 11, 5, 11, 0, 96); t.box('amber', 11.1, 1.8, 11.1, 0, 96);
+  t.cyl('vermilion', 0.6, 1.8, 16, 0, 138, 0, 8); t.cyl('white', 0.35, 0.6, 14, 0, 153, 0, 8); t.box('red', 0.9, 0.9, 0.9, 0, 161);
+  t.box('office', 46, 9, 30);
+}
+
+// ----- San Francisco -----
+function transamerica(t) { // quartz-clad four-sided pyramid with its two side wings and aluminium spire
+  const k = Math.SQRT1_2 * 2; // 4-sided cylinder radius to face width
+  t.cyl('office', 2.6 / k, 34 / k, 150, 0, 75, 0, 4, Math.PI / 4);
+  t.cyl('steel', 0.2, 2.6 / k, 30, 0, 165, 0, 4, Math.PI / 4);
+  for (const x of [-9.5, 9.5]) t.box('stone', 3.4, 46, 5, x, 91);
+  for (let i = -3; i <= 3; i++) for (const f of [-1, 1]) t.strut('stone', V3(i * 5, 0, f * 17.5), V3(i * 5 + 2.5, 9, f * 16.4), 0.5);
+  t.box('red', 0.8, 0.8, 0.8, 0, 181);
+}
+function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
+  t.box('stone', 100, 14, 16, 0, 7, -3); t.box('dark', 102, 1.4, 18, 0, 14.7, -3); t.box('stone', 40, 5, 12, 0, 17.5, -3);
+  for (let x = -46; x <= 46; x += 7.66) { t.box('lit', 4.2, 6, 0.3, x, 4, 5.2); t.add('lit', new THREE.CircleGeometry(2.1, 16, 0, Math.PI).translate(x, 7, 5.36)); t.add('dark', new THREE.TorusGeometry(2.3, 0.3, 5, 16, Math.PI).translate(x, 7, 5.3)); }
+  t.box('stone', 11, 30, 11, 0, 35, -3); t.box('stone', 12.4, 1.6, 12.4, 0, 50.5, -3); t.box('stone', 8, 10, 8, 0, 56, -3); t.box('stone', 6, 6, 6, 0, 64, -3);
+  t.cyl('copper', 0.4, 4.4, 8, 0, 71, -3, 8); t.cyl('steel', 0.15, 0.3, 8, 0, 79, -3, 6);
+  const face = canvasTex(128, 128, c => { c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false });
+  for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
+  t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 3, 0, 12.6, 5.4);
+}
+function paintedLadies(t) { // Victorian row: bay windows, steep gables, one colour per house
+  ['pink', 'mint', 'butter', 'sky', 'lilac', 'pink', 'butter'].forEach((c, i) => {
+    const x = (i - 3) * 10.4, h = 12 + (i % 3) * 0.8;
+    t.box(c, 9.6, h, 10, x, h / 2, -2);
+    t.add(c, new THREE.CylinderGeometry(5.6, 5.6, 10, 3).rotateX(-Math.PI / 2).scale(1, 0.95, 1).translate(x, h + 2.6, -2));
+    for (const f of [-1, 1]) t.box('dark', 0.5, 7.4, 10.8, x + f * 2.55, h + 2.7, -2).translate(-(x + f * 2.55), -(h + 2.7), 2).rotateZ(f * 0.84).translate(x + f * 2.55, h + 2.7, -2);
+    t.cyl(c, 2.5, 2.5, 8.6, x - 2, 6.4, 3, 6);
+    for (const y of [4.4, 8.4]) { t.box('lit', 1.5, 2.2, 0.2, x - 2, y, 5.3); t.box('lit', 1.5, 2.2, 0.2, x + 2.5, y, 3.12); t.box('white', 9.8, 0.35, 0.4, x, y + 1.9, 3.1); }
+    t.box('lit', 1.4, 1.6, 0.2, x, h + 1.6, 3.12); t.box('white', 1.8, 3.4, 0.3, x + 2.5, 1.7, 3.1); t.box('stone', 3.2, 1.2, 3, x + 2.5, 0.6, 4.4);
+  });
+}
+function palaceOfFineArts(t) { // terracotta dome on an open colonnade
+  for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; t.cyl('stone', 1.1, 1.3, 22, Math.cos(a) * 14, 11, Math.sin(a) * 14, 12); t.box('stone', 3.4, 1.4, 3.4, Math.cos(a) * 14, 22.6, Math.sin(a) * 14); }
+  t.cyl('stone', 16, 16, 4, 0, 25.2, 0, 8, Math.PI / 8); t.cyl('stone', 13, 13, 4, 0, 29, 0, 24);
+  t.add('vermilion', new THREE.SphereGeometry(12.4, 28, 12, 0, TAU, 0, Math.PI / 2).scale(1, 0.85, 1).translate(0, 31, 0));
+  t.cyl('lit', 2, 2, 1.6, 0, 42, 0, 12);
+  for (const x of [-32, -26, -20, 20, 26, 32]) t.cyl('stone', 0.9, 1.0, 15, x, 7.5, -6, 10);
+  for (const x of [-26, 26]) t.box('stone', 17, 2.2, 3.4, x, 16, -6);
+}
+function goldenGateBridge(scene, M) { // stepped Art Deco towers, four portal struts, sagging cables, deck truss, open water
+  const centre = W.L * 0.73;
+  const water = new THREE.MeshStandardMaterial({ color: C(0x153244), normalMap: W.waterMat.normalMap, normalScale: new THREE.Vector2(0.16, 0.16), roughness: 0.46, metalness: 0.08 });
+  const start = Math.floor((centre - 210) / W.ds), end = Math.ceil((centre + 210) / W.ds);
+  for (const [left, right] of [[-260, -WALK], [WALK, 260]]) scene.add(new THREE.Mesh(ribbon(left, right, -0.05, -0.05, 0, 5, 28, false, start, end), water));
+  for (const offset of [-105, 105]) {
+    const t = landmark(scene, M, centre + offset, 0);
+    for (const x of [-12, 12]) {
+      let y = 0; for (const [w, d, h] of [[4.6, 7, 14], [3.6, 5.6, 26], [3, 4.6, 22], [2.4, 3.8, 18]]) { t.box('gate', w, h, d, x, y + h / 2); for (const u of [-1, 1]) t.box('gate', 0.35, h, d + 0.5, x + u * w * 0.24, y + h / 2); y += h; }
+      t.box('gate', 3.2, 1.2, 4.6, x, 80.5); t.box('red', 0.6, 0.6, 0.6, x, 81.6);
+    }
+    for (const [y, h] of [[12, 3.6], [39, 3.4], [59, 3], [77, 2.8]]) { t.box('gate', 24, h, 3.2, 0, y); t.box('gate', 22, 0.4, 3.6, 0, y - h / 2 - 0.5); }
+    t.done();
+  }
+  // cable height above the deck: parabola between towers, side spans run down to the anchorages
+  const cableY = u => Math.abs(u) <= 105 ? 7 + 74 * (u / 105) ** 2 : 81 - 0.74 * (Math.abs(u) - 105);
+  for (let from = -210; from < 210; from += 70) {
+    const t = landmark(scene, M, centre + from + 35, 0);
+    t.group.position.set(0, 0, 0); t.group.rotation.y = 0;
+    const at = (u, lat, y) => { const q = posAt(centre + u, lat); return V3(q.x, y, q.z); };
+    for (const lat of [-12, 12]) for (let u = from; u < from + 70; u += 7) {
+      t.strut('gate', at(u, lat, cableY(u)), at(u + 7, lat, cableY(u + 7)), 0.42);
+      t.strut('gate', at(u, lat, 1.2), at(u, lat, cableY(u)), 0.07);
+      for (const y of [0.55, 1.25]) t.strut('gate', at(u, lat * 0.875, y), at(u + 7, lat * 0.875, y), 0.09);
+      t.strut('gate', at(u, lat * 0.875, 0), at(u, lat * 0.875, 1.25), 0.1);
+    }
+    t.done();
+  }
+  for (let u = -210; u < 210; u += 7) for (const side of [-1, 1]) { const q = posAt(centre + u + 3.5, side * 10.5); colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.14, hd: 3.65, c: q.tz, s: q.tx }); }
+}
+function marinHeadlands(scene, M) { // bare coastal hills either side of US 101
+  const r = localRand(101);
+  for (const side of [-1, 1]) for (let s = W.L * 0.766; s < W.L * 0.905; s += 60) {
+    const h = 14 + r() * 30, t = landmark(scene, M, s, side * (62 + r() * 25));
+    t.add('hill', new THREE.IcosahedronGeometry(1, 2).scale(44, h, 30 + r() * 12).translate(0, -2, -8));
+    for (let i = 0; i < 7; i++) t.add('leaf', new THREE.IcosahedronGeometry(1.4 + r() * 1.8, 0).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
+    for (let i = 0; i < 3; i++) t.add('rock', new THREE.IcosahedronGeometry(1 + r() * 1.6, 0).translate(r() * 60 - 30, 0.4, 36 + r() * 10));
+    t.done();
+  }
+}
+
+// low wall along every cleared stretch so a gap in the buildings is never a way off the road
+function placeWalls(scene, M) {
+  for (const side of [-1, 1]) for (let s = 0; s < W.L; s += 6) {
+    if (!placeClear(s + 3, side) || goldenGate(s + 3)) continue;
+    const q = posAt(s + 3, side * (WALK + 0.3));
+    colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.25, hd: 3.1, c: q.tz, s: q.tx });
+    const t = landmark(scene, M, s + 3, side * (WALK + 0.3));
+    t.box('rock', 6.1, 0.85, 0.45); t.box('stone', 6.2, 0.14, 0.6, 0, 0.92);
+    if (!placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
+    t.done();
+  }
+}
+
+function streetSigns(scene, M) { // green overhead guide sign where each neighbourhood begins
+  for (const [f, name, street, city] of ZONES.slice(0, -1)) {
+    const s = f * W.L + (f ? 8 : 90);
+    if (goldenGate(s)) continue;
+    const t = landmark(scene, M, s, 0);
+    for (const x of [-9.4, 9.4]) t.box('steel', 0.3, 7.4, 0.3, x, 3.7);
+    t.box('steel', 19.1, 0.3, 0.3, 0, 7.4);
+    const map = textPanel(768, 192, city === 'tokyo' ? '#14498f' : '#17603f', '#f2f7f2', [[name, 68, 0.36], [street, 46, 0.76]]);
+    t.panel(map, 8.4, 2.1, 3.4, 6.35, -0.2, Math.PI, 1.1);
+    t.done();
+  }
+}
+
+function buildPlaces(scene) {
+  const M = placeMaterials(), L = W.L;
+  const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };
+  put(timesSquare, 0.043, -23); put(chrysler, 0.112, -30); put(grandCentral, 0.132, 26); put(empireState, 0.172, -33); put(flatiron, 0.236, -30);
+  put(tocho, 0.318, -34); put(kabukichoGate, 0.358, 0); put(shibuya109, 0.412, -25); put(qfront, 0.428, 24); put(tokyoTower, 0.502, -44);
+  put(transamerica, 0.592, -34); put(ferryBuilding, 0.636, 26); put(paintedLadies, 0.670, -22); put(palaceOfFineArts, 0.692, 32);
+  scramble(scene, 0.420 * L);
+  centralPark(scene, M); marinHeadlands(scene, M); goldenGateBridge(scene, M); placeWalls(scene, M); streetSigns(scene, M);
+}
+
+function cullPlaces(x, z) { for (const p of PLACES.groups) p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < 620 * 620; }

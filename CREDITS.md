@@ -3,12 +3,15 @@
 Sketchfab models shared by their authors under Creative Commons licences, obtained through the
 [Objaverse](https://huggingface.co/datasets/allenai/objaverse) dataset. Each was changed for this game: rescaled,
 wheels separated, mesh simplified, textures shrunk, Draco-compressed and repainted. Models under CC BY-SA stay
-under CC BY-SA in their converted form. Licences: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+under CC BY-SA in their converted form. The instanced traffic bodies reuse the credited M3 Sedan (F80),
+M3 (E30), E63 S Wagon, A45, RS6 Avant, Urus, Skyline GT-R R34 and 911 GT3 meshes at two reduced levels of detail,
+with new material masks and separate procedural wheels. Licences: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 | Car in game | Source model | Author | Licence |
 | --- | --- | --- | --- |
 | Aston Martin DB11 | [2017 Aston Martin DB11 [5.2L Twin-Turbo V12]](https://sketchfab.com/3d-models/936854ba7dde46f09a47d355d433808c) | Hari31 | CC BY 4.0 |
+| Audi RS6 Avant | [Audi RS 6 Avant](https://sketchfab.com/3d-models/a46ee25ea17042b0a54e157eb4ad5352) | jajugagu9 | CC BY 4.0 |
 | Audi R8 | [Audi R8 3D model](https://sketchfab.com/3d-models/d999506c52cf4313aad5220f4af2da6c) | IPfuentes | CC BY 4.0 |
 | BMW M2 | [BMW M2](https://sketchfab.com/3d-models/394feedd0a0742c595917c7b0f6edcad) | manuelcontento | CC BY 4.0 |
 | BMW M3 (E30) | [BMW M3 Coupe (E30) 1986](https://sketchfab.com/3d-models/8fa21fe97a6042a2a09e0b09fd546b91) | Lexyc16 | CC BY 4.0 |
@@ -52,3 +55,7 @@ under CC BY-SA in their converted form. Licences: [CC BY 4.0](https://creativeco
 | Toyota GT86 | [toyota gt 86](https://sketchfab.com/3d-models/27aa106c5d2e4f248fdc8c351ce54554) | klikker228666 | CC BY 4.0 |
 | Ferrari 458 Spider | Ferrari 458 (three.js examples) | [vicent091036](https://sketchfab.com/vicent091036) | CC BY 4.0 |
 | Concept GT, Volt 07 | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) | Eric Chadwick / DGG | CC BY 4.0 |
+
+# Building facades
+
+Facade002 and Facade018B to 025B from [ambientCG](https://ambientcg.com) (CC0), resized and recompressed.
