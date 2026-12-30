@@ -55,3 +55,7 @@ with new material masks and separate procedural wheels. Licences: [CC BY 4.0](ht
 | Toyota GT86 | [toyota gt 86](https://sketchfab.com/3d-models/27aa106c5d2e4f248fdc8c351ce54554) | klikker228666 | CC BY 4.0 |
 | Ferrari 458 Spider | Ferrari 458 (three.js examples) | [vicent091036](https://sketchfab.com/vicent091036) | CC BY 4.0 |
 | Concept GT, Volt 07 | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) | Eric Chadwick / DGG | CC BY 4.0 |
+
+## Road materials
+
+- [Asphalt Track](https://polyhaven.com/a/asphalt_track) by Dimitrios Savva, via Poly Haven (CC0). Diffuse, OpenGL normal and roughness maps.

@@ -347,17 +347,17 @@ function buildCanyon(scene) {
 
 // ---------- themes: one street kit, four nights, and a slow fade between them ----------
 const THEMES = {
-  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], rain: 0.34, palm: 0, grade: 1 },
-  rio: { tod: 12, a: [4.8, 2.0, 0.4], b: [0.3, 3.4, 1.8], s: [1.3, 1.1, 0.8], rain: 0, palm: 1, grade: 0.25 },
-  tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], rain: 0.3, palm: 0, grade: 0.45 },
-  nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], rain: 0.08, palm: 0, grade: 0.35 },
-  sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], rain: 0, palm: 0, grade: 0.2 },
-  london: { tod: 8, a: [4.2, 2.0, 0.7], b: [0.5, 1.8, 3.6], s: [1, 1, 1.05], rain: 0.22, palm: 0, grade: 0.3 },
-  paris: { tod: 6, a: [4.8, 2.4, 0.6], b: [0.6, 1.8, 3.2], s: [1.2, 1.0, 0.82], rain: 0, palm: 0, grade: 0.15 },
-  dubai: { tod: 2, a: [5.0, 2.2, 0.35], b: [0.2, 3.0, 3.6], s: [1.2, 1.0, 0.8], rain: 0, palm: 1, grade: 0.2 },
-  hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], rain: 0.2, palm: 0, grade: 0.4 },
-  sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], rain: 0, palm: 0, grade: 0.15 },
-  miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], rain: 0, palm: 1, grade: 0.15 },
+  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], palm: 0, grade: 1 },
+  rio: { tod: 12, a: [4.8, 2.0, 0.4], b: [0.3, 3.4, 1.8], s: [1.3, 1.1, 0.8], palm: 1, grade: 0.25 },
+  tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], palm: 0, grade: 0.45 },
+  nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], palm: 0, grade: 0.35 },
+  sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], palm: 0, grade: 0.2 },
+  london: { tod: 8, a: [4.2, 2.0, 0.7], b: [0.5, 1.8, 3.6], s: [1, 1, 1.05], palm: 0, grade: 0.3 },
+  paris: { tod: 6, a: [4.8, 2.4, 0.6], b: [0.6, 1.8, 3.2], s: [1.2, 1.0, 0.82], palm: 0, grade: 0.15 },
+  dubai: { tod: 2, a: [5.0, 2.2, 0.35], b: [0.2, 3.0, 3.6], s: [1.2, 1.0, 0.8], palm: 1, grade: 0.2 },
+  hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], palm: 0, grade: 0.4 },
+  sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], palm: 0, grade: 0.15 },
+  miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], palm: 1, grade: 0.15 },
 };
 const _ca = new THREE.Color(), _cb = new THREE.Color();
 function buildDressing(scene) {
@@ -381,7 +381,7 @@ function setTheme(from, to, t) {
   N.beamA.uniforms.uCol.value.copy(_ca).multiplyScalar(0.22); N.beamB.uniforms.uCol.value.copy(_cb).multiplyScalar(0.26);
   CY.lights.forEach(p => p.color.copy(_ca).multiplyScalar(1 / Math.max(_ca.r, _ca.g, _ca.b)));
   mix('s', _ca); N.s.forEach(m => m.color.copy(m.userData.base).multiply(_ca));
-  CY.grade = lerp(A.grade, Bt.grade, t); CY.rain = lerp(A.rain, Bt.rain, t);
+  CY.grade = lerp(A.grade, Bt.grade, t);
   for (const key of ['palm']) { const v = lerp(A[key], Bt[key], t); CY.dress[key].forEach(m => { m.visible = v > 0.01; m.userData.mat.opacity = v; m.userData.mat.depthWrite = v > 0.99; }); }
 }
 let themeDone = false;
@@ -524,33 +524,79 @@ class PlanarMirror {
   constructor() {
     this.rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
     this.cam = new THREE.PerspectiveCamera(); this.mat = new THREE.Matrix4();
+    this.wet = { value: 0 };
     this.u = { tRefl: { value: this.rt.texture }, uReflMat: { value: this.mat }, uReflT: { value: 0 } };
     this.plane = new THREE.Plane(); this.clip = new THREE.Vector4(); this.q = new THREE.Vector4(); this.look = new THREE.Vector3(); this.up = new THREE.Vector3(); this.on = true;
   }
   size(w, h) { this.rt.setSize(Math.max(64, w * 0.5 | 0), Math.max(64, h * 0.5 | 0)); }
   apply(mat, strength, grain) {
-    const u = this.u, k = { value: strength };
+    const road = grain === 'asphalt';
+    const wet = this.wet;
+    const albedo = photoTex(road ? 'road_track' : grain, 'map');
+    const roughness = road ? photoTex('road_track', 'rough') : null;
+    if (road) {
+      // The standard shader provides the tangent frame. Sample the scan in metres below.
+      mat.normalMap = photoTex('road_track', 'nor');
+    }
+    mat.customProgramCacheKey = () => 'planar-' + grain;
     mat.onBeforeCompile = sh => {
-      const road = grain === 'asphalt'; // damp tarmac scatters light; standing water in dips and gutters mirrors it
-      Object.assign(sh.uniforms, u, { uReflK: k, tGrain: { value: photoTex(grain, 'map') }, tGrainN: { value: photoTex(grain, 'nor') } });
-      sh.vertexShader = 'uniform mat4 uReflMat; varying vec4 vRefl; varying vec3 vRW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 rw = modelMatrix * vec4(transformed,1.0); vRW = rw.xyz; vRefl = uReflMat * rw;');
-      sh.fragmentShader = `uniform sampler2D tRefl, tGrain, tGrainN; uniform float uReflK, uReflT; varying vec4 vRefl; varying vec3 vRW;
+      Object.assign(sh.uniforms, this.u, {
+        uReflK: { value: strength }, uSurfaceWet: wet,
+        tGrain: { value: albedo }, tGrainR: { value: roughness }
+      });
+      sh.vertexShader = 'uniform mat4 uReflMat; varying vec4 vRefl; varying vec3 vRW;\n' +
+        sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 rw = modelMatrix * vec4(transformed,1.0); vRW = rw.xyz; vRefl = uReflMat * rw;');
+      sh.fragmentShader = `uniform sampler2D tRefl, tGrain, tGrainR;
+uniform float uReflK, uReflT, uSurfaceWet;
+varying vec4 vRefl; varying vec3 vRW;
 float rn(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(rn(i),rn(i+vec2(1,0)),f.x), mix(rn(i+vec2(0,1)),rn(i+vec2(1,1)),f.x), f.y); }
-` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= pow(texture2D(tGrain, vRW.xz*0.28).rgb, vec3(2.2))*4.5;').replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  float pud = 1.0;
-  ${road ? `{ float dip = vnz(vRW.xz*0.13)*0.62 + vnz(vRW.xz*0.47+9.0)*0.28 + vnz(vRW.xz*1.9)*0.10;
-    pud = smoothstep(0.62, 0.70, dip + 0.17*smoothstep(0.42, 0.5, abs(vUv.x-0.5)));
-    roughnessFactor = mix(clamp(roughnessFactor*0.7+0.34, 0.5, 0.85), 0.05, pud); diffuseColor.rgb *= mix(1.0, 0.55, pud); }` : ''}`).replace('#include <tonemapping_fragment>', `{
-  float rough = roughnessFactor;
-  vec2 p = vRW.xz*2.3;
-  vec2 wob = vec2(vnz(p+uReflT*1.7), vnz(p.yx-uReflT*2.1)) - 0.5;
-  vec2 ruv = vRefl.xy/vRefl.w + wob*(0.004+rough*0.02) + (texture2D(tGrainN, vRW.xz*0.28).xy-0.5)*0.035*rough;
-  float bias = rough*5.0;
-  vec3 rf = texture2D(tRefl, ruv, bias).rgb*0.4 + texture2D(tRefl, ruv+vec2(0.0,0.02*rough+0.004), bias).rgb*0.3 + texture2D(tRefl, ruv-vec2(0.0,0.035*rough+0.007), bias).rgb*0.3;
-  float cosv = clamp(abs(normalize(cameraPosition-vRW).y), 0.0, 1.0);
-  float fres = 0.12 + 0.88*pow(1.0-cosv, 4.0);
-  gl_FragColor.rgb += min(rf, vec3(6.0)) * fres * (1.0-rough*0.75) * uReflK;
+` + sh.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  ${road ? `
+  // One photo tile covers roughly two metres. The authored road map still supplies tyre wear.
+  vec2 grainUV = vUv * vec2(${ROAD_HALF},20.0);
+  vec3 aggregate = pow(texture2D(tGrain, grainUV).rgb, vec3(2.2));
+  float edge = smoothstep(0.41, 0.50, abs(vUv.x - 0.5));
+  float wear = vnz(vec2(vUv.x * 6.0, vUv.y * 9.0));
+  diffuseColor.rgb *= (0.65 + aggregate * 3.0) * mix(0.85, 1.14, wear);
+  diffuseColor.rgb *= mix(1.0, mix(0.73, 1.15, wear), edge);
+  ` : `
+  vec2 grainUV = vRW.xz * 0.28;
+  diffuseColor.rgb *= pow(texture2D(tGrain, grainUV).rgb, vec3(2.2)) * 4.5;
+  `}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  float water = 0.0;
+  ${road ? `
+  float dip = vnz(vRW.xz * 0.15) * 0.72 + vnz(vRW.xz * 0.58) * 0.28;
+  float pool = smoothstep(0.64, 0.74, dip + edge * 0.19 - (1.0 - uSurfaceWet) * 0.38);
+  water = pool * uSurfaceWet;
+  float scanRough = texture2D(tGrainR, grainUV).r;
+  float dryRough = clamp(0.33 + scanRough * 0.45 + roughnessFactor * 0.14, 0.62, 0.96);
+  roughnessFactor = mix(mix(dryRough, 0.62 + 0.22 * scanRough, uSurfaceWet), 0.065, water);
+  diffuseColor.rgb *= mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.70, water);
+  ` : `
+  water = uSurfaceWet * 0.28;
+  roughnessFactor = mix(roughnessFactor, 0.32, water);
+  `}`)
+        .replace('#include <normal_fragment_maps>', road ?
+          THREE.ShaderChunk.normal_fragment_maps
+            .replace('vec3 mapN = texture2D( normalMap, vUv )', 'vec3 mapN = texture2D( normalMap, grainUV )')
+            .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - water * 0.92);') :
+          '#include <normal_fragment_maps>')
+        .replace('#include <tonemapping_fragment>', `{
+  if (uSurfaceWet > 0.01 && vRefl.w > 0.0) {
+    vec2 p = vRW.xz * 2.3;
+    vec2 ripple = vec2(sin(p.x + p.y * 0.4 + uReflT * 3.2), cos(p.y - p.x * 0.6 - uReflT * 2.8));
+    vec2 ruv = vRefl.xy / vRefl.w + ripple * (0.0012 * water);
+    float border = min(min(ruv.x, 1.0-ruv.x), min(ruv.y, 1.0-ruv.y));
+    float bias = roughnessFactor * 5.5;
+    vec3 rf = texture2D(tRefl, clamp(ruv, vec2(0.0), vec2(1.0)), bias).rgb;
+    float cosv = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
+    float strength = ${road ? 'mix(0.095 * uSurfaceWet, 0.92, water)' : 'water'};
+    gl_FragColor.rgb += min(rf, vec3(5.0)) * fresnel * strength * uReflK * smoothstep(0.0, 0.035, border);
+  }
 }
 #include <tonemapping_fragment>`);
     };

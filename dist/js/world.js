@@ -256,7 +256,7 @@ const TODS = [
   { name: 'Midday', tr: 1.0, tg: 1.0, tb: 1.0, lr: 0, lg: 0, lb: 0.004, con: 1.1, el: 0.95, az: 0.4, top: '#3069b4', mid: '#7ba9d6', hor: '#c9dbe8', sun: '#fff6e8', sunI: 3.4, hemiS: '#cfe3ff', hemiG: '#80806a', hemiI: 0.65, fog: '#bfd1de', fogD: 0.0008, night: 0, win: 0.0, lamp: 0, exp: 0.7 },
   { name: 'Sunset', tr: 1.06, tg: 0.98, tb: 0.9, lr: 0.012, lg: 0.01, lb: 0.02, con: 1.03, el: 0.085, az: 2.6, top: '#33396a', mid: '#a9667e', hor: '#ee925c', sun: '#ffac6c', sunI: 3.0, hemiS: '#dfaab4', hemiG: '#5c5054', hemiI: 0.6, fog: '#cc8a72', fogD: 0.0011, night: 0.2, win: 0.55, lamp: 0.45, exp: 1.05 },
   { name: 'Night', tr: 0.94, tg: 0.99, tb: 1.08, lr: 0.014, lg: 0.018, lb: 0.028, con: 1.04, el: 0.55, az: 3.6, top: '#03040e', mid: '#0a0f28', hor: '#18204a', sun: '#8fa8ff', sunI: 0.42, hemiS: '#3c4c96', hemiG: '#303649', hemiI: 0.53, fog: '#0f1633', fogD: 0.0012, night: 1, win: 1.5, lamp: 1, exp: 1.25 },
-  { name: 'Downpour', tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.004, lg: 0.01, lb: 0.012, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.35, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0068, night: 0.9, win: 1.1, lamp: 0.55, exp: 0.82 },
+  { name: 'Downpour', wet: 1, rain: 0.58, tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.004, lg: 0.01, lb: 0.012, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.35, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0068, night: 0.9, win: 1.1, lamp: 0.55, exp: 0.82 },
   { name: 'Dawn', tr: 1.04, tg: 0.98, tb: 1.0, lr: 0.01, lg: 0.008, lb: 0.022, con: 1.02, el: 0.07, az: 1.1, top: '#27457e', mid: '#8a86b4', hor: '#f2b4a0', sun: '#ffc3a0', sunI: 2.2, hemiS: '#c4c0ee', hemiG: '#544c50', hemiI: 0.62, fog: '#bda2aa', fogD: 0.0017, night: 0.25, win: 0.4, lamp: 0.35, exp: 0.98 },
   { name: 'Golden Hour', tr: 1.1, tg: 1.0, tb: 0.86, lr: 0.008, lg: 0.005, lb: 0.008, con: 1.07, el: 0.3, az: 2.2, top: '#3560a8', mid: '#96a8c4', hor: '#ffc47a', sun: '#ffc070', sunI: 3.5, hemiS: '#e8ccaa', hemiG: '#6c5a44', hemiI: 0.8, fog: '#d9ad7c', fogD: 0.00085, night: 0.05, win: 0.15, lamp: 0.1, exp: 1.0 },
   { name: 'Blue Hour', tr: 0.95, tg: 0.99, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.05, az: 3.9, top: '#0b1540', mid: '#27408a', hor: '#8a6ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.68, fog: '#2c3a70', fogD: 0.0013, night: 0.8, win: 1.3, lamp: 0.9, exp: 1.15 },
@@ -265,14 +265,14 @@ const TODS = [
   { name: 'Neon Night', tr: 1.02, tg: 0.97, tb: 1.08, lr: 0.014, lg: 0.008, lb: 0.03, con: 1.06, el: 0.55, az: 3.6, top: '#07031a', mid: '#1c0a38', hor: '#4a1450', sun: '#b08cff', sunI: 0.45, hemiS: '#7a46aa', hemiG: '#1c2030', hemiI: 0.62, fog: '#2a0f3e', fogD: 0.0045, night: 0.95, win: 1.3, lamp: 0.8, exp: 1.0 },
   { name: 'Neon Sunset', tr: 1.07, tg: 0.98, tb: 0.95, lr: 0.014, lg: 0.008, lb: 0.022, con: 1.05, el: 0.09, az: 2.6, top: '#2a1c52', mid: '#a04a78', hor: '#ff8a4a', sun: '#ffa060', sunI: 2.4, hemiS: '#e0a0a8', hemiG: '#40282c', hemiI: 0.68, fog: '#a8525c', fogD: 0.0028, night: 0.6, win: 1.1, lamp: 0.7, exp: 0.95 },
   { name: 'Rio Dusk', tr: 1.07, tg: 1.0, tb: 0.93, lr: 0.008, lg: 0.008, lb: 0.022, con: 1.06, el: 0.09, az: 2.4, top: '#152a66', mid: '#7a4f8e', hor: '#ff9d55', sun: '#ffb46a', sunI: 2.5, hemiS: '#c8a8d0', hemiG: '#3c4038', hemiI: 0.68, fog: '#8a5a68', fogD: 0.0016, night: 0.65, win: 1.2, lamp: 0.75, exp: 0.98 },
-  { name: 'Tokyo Rain', tr: 0.99, tg: 0.98, tb: 1.08, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.08, el: 0.5, az: 3.6, top: '#060818', mid: '#151a3a', hor: '#3a2a58', sun: '#9fb0ff', sunI: 0.4, hemiS: '#5a62b0', hemiG: '#2a2430', hemiI: 0.58, fog: '#1d1a38', fogD: 0.0046, night: 1, win: 1.45, lamp: 0.85, exp: 1.05 },
+  { name: 'Tokyo Rain', wet: 0.86, rain: 0.37, tr: 0.99, tg: 0.98, tb: 1.08, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.08, el: 0.5, az: 3.6, top: '#060818', mid: '#151a3a', hor: '#3a2a58', sun: '#9fb0ff', sunI: 0.4, hemiS: '#5a62b0', hemiG: '#2a2430', hemiI: 0.58, fog: '#1d1a38', fogD: 0.0046, night: 1, win: 1.45, lamp: 0.85, exp: 1.05 },
   { name: 'New York Night', tr: 1.02, tg: 1.0, tb: 1.04, lr: 0.01, lg: 0.012, lb: 0.026, con: 1.06, el: 0.14, az: 4.1, top: '#071030', mid: '#1c2e62', hor: '#b06a4a', sun: '#ffb884', sunI: 1.2, hemiS: '#6c80c0', hemiG: '#332c2a', hemiI: 0.66, fog: '#343a5c', fogD: 0.0017, night: 0.88, win: 1.4, lamp: 0.9, exp: 1.08 },
   { name: 'Bay Fog', tr: 1.05, tg: 1.0, tb: 0.95, lr: 0.014, lg: 0.014, lb: 0.022, con: 1.02, el: 0.11, az: 2.0, top: '#2a4470', mid: '#8496ac', hor: '#f0b088', sun: '#ffc28a', sunI: 2.4, hemiS: '#c6ccd8', hemiG: '#54483c', hemiI: 0.75, fog: '#a8a0a2', fogD: 0.0033, night: 0.35, win: 0.8, lamp: 0.6, exp: 0.9 },
   { name: 'Miami Twilight', tr: 1.04, tg: 0.98, tb: 1.06, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.05, el: 0.06, az: 2.8, top: '#1c1a5c', mid: '#8a4a9e', hor: '#ff8a8a', sun: '#ff9a7a', sunI: 1.9, hemiS: '#b090d8', hemiG: '#3a3448', hemiI: 0.72, fog: '#7a4c7a', fogD: 0.0017, night: 0.7, win: 1.25, lamp: 0.8, exp: 1.0 },
   { name: 'Skyway Blue', tr: 0.96, tg: 1.0, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.08, az: 3.9, top: '#06102e', mid: '#1c2f7a', hor: '#6a4ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.7, fog: '#1c2860', fogD: 0.0026, night: 0.85, win: 1.4, lamp: 0.85, exp: 1.1 },
 ];
 function todCopy(t) {
-  const c = {}; for (const k in t) c[k] = t[k]; ['top', 'mid', 'hor', 'sun', 'hemiS', 'hemiG', 'fog'].forEach(k => c[k] = C(t[k])); return c;
+  const c = { wet: 0, rain: 0, ...t }; ['top', 'mid', 'hor', 'sun', 'hemiS', 'hemiG', 'fog'].forEach(k => c[k] = C(t[k])); return c;
 }
 
 function buildSky(scene) {
@@ -487,11 +487,16 @@ function buildWorld(scene, renderer, quality) {
   }
   W.lamps = lamps; W.dm = dm;
   if (MP.canyon) {
-    const asphalt = pbrSet(256, 1024, 99, (a, h, ro, w, hh, r) => { h.fillStyle = grey(128); h.fillRect(0, 0, w, hh); speckle(h, w, hh, r, 14000, '255,255,255', 0.5, 2); speckle(h, w, hh, r, 14000, '0,0,0', 0.5, 2); h.strokeStyle = grey(30); for (let i = 0; i < 30; i++) { let px = r() * w, py = r() * hh; h.lineWidth = 1 + r(); h.beginPath(); h.moveTo(px, py); for (let k = 0; k < 9; k++) { px += (r() - 0.5) * 26; py += 6 + r() * 18; h.lineTo(px, py); } h.stroke(); } }, 1.1);
-    roadMat.normalMap = asphalt.normalMap; roadMat.normalScale.set(0.45, 0.45); roadMat.envMapIntensity = 0.25; roadMat.metalness = 0.1; walkMat.roughness = 0.42; walkMat.envMapIntensity = 0.4;
+    roadMat.normalScale.set(0.55, 0.55);
+    roadMat.envMapIntensity = 0.32;
+    roadMat.metalness = 0;
+    roadMat.color.setScalar(0.76);
+    walkMat.roughness = 0.86;
+    walkMat.envMapIntensity = 0.4;
+    walkMat.color.setScalar(0.43);
     buildCanyon(scene);
-    roadMat.color.setScalar(0.5); walkMat.color.setScalar(0.3);
-    CY.refl.apply(roadMat, 0.95, 'asphalt'); CY.refl.apply(walkMat, 0.4, 'paving');
+    CY.refl.apply(roadMat, 1.15, 'asphalt');
+    CY.refl.apply(walkMat, 0.45, 'paving');
     W.reflective = scene.children.filter(o => o.material === roadMat || o.material === walkMat); // must not sample their own target
   }
 }
@@ -587,6 +592,10 @@ function applyTod() {
   W.sun.color.copy(t.sun); W.sun.intensity = t.sunI; W.hemi.color.copy(t.hemiS); W.hemi.groundColor.copy(t.hemiG); W.hemi.intensity = t.hemiI;
   W.scene.fog.color.copy(t.fog); W.scene.fog.density = t.fogD;
   W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.8; W.glowMat.uniforms.uInt.value = 0.15 + t.lamp * 1.3;
+  if (W.map.canyon) {
+    CY.rain = t.rain;
+    CY.refl.wet.value = t.wet;
+  }
   W.night = t.night; W.renderer.toneMappingExposure = t.exp;
   if (W.waterMat) W.waterMat.color.copy(t.hor).multiplyScalar(0.12).add(C(0x04202e));
   if (W.hills) W.hills.material.color.copy(t.fog).multiplyScalar(0.4).add(C(0x10141c)).lerp(C(W.map.hill), 0.35).multiplyScalar(0.55 + 0.45 * (1 - t.night));

@@ -507,7 +507,7 @@ function frame(now) {
   simFrame(dt);
   if (updateTod(dt)) regenEnv();
   updateTheme(state === 'drive' || state === 'menu' ? dt : 0);
-  if (precip) { precip.mat.opacity = CY.rain; precip.mesh.visible = CY.rain > 0.01; }
+  if (precip && W.map.canyon) { precip.mat.opacity = CY.rain; precip.mesh.visible = CY.rain > 0.01; }
   updateCar(dt); updateCamera(dt); updateCockpitLight(dt);
   if (state === 'drive') { updateFx(dt); snd.update(veh, cur.spec, camMode); drawHud(dt); if ((clusterT += dt) > 0.04) { clusterT = 0; drawMiniFixed(); } }
   cur.interior.group.visible = !cur.donor && (!cur.holder || !!cur.spec.model.own || (camMode === 0 && state === 'drive'));
@@ -522,7 +522,7 @@ function frame(now) {
     if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
     if (now >= mirrorAt && frames % 2 === 0) { mirrorAt = now + 28; renderMirror(); } // not on a road-reflection frame
     { const I = cur.interior, f = veh.rpm / veh.p.redline; if (I.leds) I.leds.forEach((l, i) => l.material.color.setHex(f > 0.56 + i * 0.033 ? (i < 5 ? 0x2bff77 : i < 9 ? 0xffb020 : 0xff2038) : 0x0c0e10));
-      if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, CY.rain * 2.4, veh.speed); }
+      if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, (CY.rain || 0) * 2.4, veh.speed); }
   }
   updateSun(); frames++;
   if (now >= paintAt && camMode !== 1 && frames % 2 === 1) { // never on a road-reflection frame
@@ -535,7 +535,7 @@ function frame(now) {
     roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
   }
   // the wet road holds its last reflection for a frame; it is re-projected, so it does not swim
-  if (W.map.canyon && frames % 2 === 0) {
+  if (W.map.canyon && CY.refl.wet.value > 0.01 && frames % 2 === 0) {
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
     CY.moving.types.forEach(set => set.cyan && hide.push(set.cyan)); hide.push(...CY.moving.extras);
     // distant landmarks are lost in the ripples, and were nearly half this pass's draw calls
