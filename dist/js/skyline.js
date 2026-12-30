@@ -1,7 +1,8 @@
 'use strict';
-// ---------- the far city and the hills behind it: two instanced draws and one ridge mesh ----------
+// ---------- the far city and the hills behind it: five instanced solids and one ridge mesh ----------
 const FAR_U = { uHor: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-  uNight: { value: 0 }, uHaze: { value: 0.0006 } };
+  uNight: { value: 0 }, uHaze: { value: 0.0006 },
+  uSunI: { value: 2 }, uTime: { value: 0 }, uGlow: { value: new THREE.Color(0.16, 0.09, 0.06) } };
 
 // tallest tower, share of glass needles, clusters of downtown, ridge height, ridge colour
 const FAR_CITY = {
@@ -18,55 +19,154 @@ const FAR_CITY = {
   rain: { n: 520, top: 240, crown: 0x40d8d0, ridge: 120, rough: 0.7, hill: 0x16221e },
 };
 
-const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying float vY;
-void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.0); vW=w.xyz; vN=normalize(mat3(instanceMatrix)*normal); vInfo=info; vY=position.y;
-  gl_Position=projectionMatrix*viewMatrix*w; }`;
-const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir; uniform float uNight,uHaze; uniform vec3 uCrown;
-varying vec3 vW,vN; varying vec4 vInfo; varying float vY;
+// share of glass curtain, art-deco stone, concrete residential and dark corporate towers
+const FAR_MIX = { nyc: [.25, .45, .1, .2], tokyo: [.25, .05, .45, .25], hongkong: [.2, .02, .6, .18], dubai: [.7, .1, .05, .15], london: [.35, .4, .1, .15], paris: [.05, .8, .1, .05], miami: [.4, .35, .2, .05], rio: [.2, .2, .55, .05], sf: [.35, .3, .15, .2], sydney: [.5, .2, .15, .15], rain: [.35, .15, .2, .3] };
+
+const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
+void main(){
+  // atan(0,0) on roofs and undersides is NaN on some GPUs
+  vSide = abs(normal.x)+abs(normal.z) > 0.01 ? floor(fract(atan(normal.x, normal.z)/6.28318 + 1.001)*20.0 + 0.5) : 0.0;
+  mat4 m = modelMatrix*instanceMatrix;
+  vec3 size = vec3(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz));
+  vec4 w = m*vec4(position,1.0); vW = w.xyz;
+  vN = normalize(mat3(m)*(normal/(size*size)));
+  vec3 t = normalize(vec3(vN.z, 0.0, -vN.x) + vec3(1e-5, 0.0, 0.0));
+  // distance along this face, its height above the tier's base, and the tier's height
+  vFace = vec3(dot(w.xz - m[3].xz, t.xz), w.y - m[3].y, size.y);
+  vInfo = info;
+  gl_Position = projectionMatrix*viewMatrix*w;
+}`;
+const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime;
+varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+// box-filtered pulse train: 1 inside [a,b] of each period, settling to its coverage far away
+float pint(float x,float d){return floor(x)*d+min(fract(x),d);}
+float pulse(float x,float a,float b,float w){w=max(w,1e-4);return (pint(x+w*0.5-a,b-a)-pint(x-w*0.5-a,b-a))/w;}
 void main(){
   vec3 n=normalize(vN), v=normalize(cameraPosition-vW);
-  float seed=vInfo.x, style=vInfo.y, height=vInfo.z;
-  float roof=step(0.7,n.y);
-  vec3 stone=mix(vec3(0.10,0.095,0.09),vec3(0.22,0.19,0.16),fract(seed*7.3));
-  vec3 glass=mix(vec3(0.025,0.045,0.07),vec3(0.05,0.085,0.095),fract(seed*3.7));
-  float isGlass=step(0.45,style);
-  vec3 base=mix(stone,glass,isGlass);
-  float diff=max(dot(n,uSunDir),0.0);
-  vec3 c=base*(uMid*1.4+uHor*0.7+uSun*diff*1.5*(1.0-uNight*0.8));
-  float fres=pow(1.0-max(dot(n,v),0.0),3.0);
-  vec3 r=reflect(-v,n);
-  c+=mix(uHor,uMid,smoothstep(0.0,0.5,r.y))*(0.06+fres*0.5)*isGlass;
-  c+=uSun*pow(max(dot(r,uSunDir),0.0),60.0)*isGlass*2.0*(1.0-uNight*0.7);
-  // windows
-  float u=dot(vW.xz,vec2(-n.z,n.x))+seed*40.0;
-  vec2 cell=vec2(u/mix(3.4,2.2,fract(seed*11.0)), vW.y/3.7);
-  vec2 f=fract(cell), id=floor(cell);
-  vec2 fw=fwidth(cell);
-  float soft=clamp(max(fw.x,fw.y)*1.6-0.35,0.0,1.0);
-  float pane=mix(step(0.18,f.x)*step(f.x,0.82)*step(0.24,f.y)*step(f.y,0.78), 0.36, soft);
-  float floorOn=h21(vec2(id.y,seed*91.0));
-  float rnd=h21(id+seed*157.0);
-  float share=mix(0.04,0.44,uNight)*(0.5+fract(seed*5.1));
-  float cluster=step(0.5,h21(floor(cell/vec2(3.0,2.0))+seed*71.0));
-  float on=mix(step(1.0-share,rnd*0.75+floorOn*0.25), share*(0.3+cluster*1.8), soft);
-  vec3 warm=mix(vec3(1.0,0.62,0.3),vec3(0.72,0.86,1.0),step(0.66,h21(vec2(seed,id.y*0.13+7.0))));
-  vec3 lights=warm*pane*on*(0.25+uNight*1.7)*(0.6+0.8*h21(id*1.7+seed))*step(0.14,uNight);
-  c=mix(c,c*0.55,pane*(1.0-isGlass)*0.8);
-  lights*=1.0-roof;
-  // lit crowns and the odd vertical blade of colour
-  float crown=step(0.72,fract(seed*13.7))*step(0.955,vY)*(1.0-roof);
-  float blade=step(0.9,fract(seed*17.9))*step(abs(fract(u/19.0)-0.5),0.03)*(1.0-roof);
-  lights+=uCrown*(crown*2.6+blade*1.6)*uNight;
-  c*=mix(0.6,1.0,smoothstep(0.0,60.0,vW.y)); // street shade at the feet
-  c*=0.7+0.65*fract(seed*23.0);
-  c*=1.0-0.16*step(0.6,fract(vW.y/14.8+seed))*(1.0-roof);
-  // aerial perspective, thinner up high; lamps punch through further than walls
+  float seed=vInfo.x, style=vInfo.y, kind=vInfo.z, towerH=vInfo.w;
+  float roof=step(0.6,n.y);
+  float u=vFace.x, y=vW.y;
+  float s2=fract(seed*7.31), s3=fract(seed*13.77), s4=fract(seed*29.3);
+
+  // ---- layered materials ----
+  float glassTower=step(style,0.5), deco=step(0.5,style)*step(style,1.5), resi=step(1.5,style)*step(style,2.5), corp=step(2.5,style);
+  float BW=glassTower*1.7+deco*2.9+resi*3.3+corp*2.1, FH=glassTower*3.9+deco*3.6+resi*3.1+corp*4.0;
+  vec3 wall=glassTower*mix(vec3(0.30,0.33,0.36),vec3(0.55,0.56,0.55),s2)
+    + deco*mix(mix(vec3(0.55,0.44,0.31),vec3(0.66,0.60,0.50),s2),vec3(0.36,0.15,0.09),step(0.7,s3))
+    + resi*mix(vec3(0.50,0.48,0.44),vec3(0.60,0.46,0.38),s2*s2)
+    + corp*mix(vec3(0.075,0.066,0.055),vec3(0.20,0.14,0.08),s2);
+  vec3 tintG=mix(mix(vec3(0.45,0.62,0.80),vec3(0.40,0.70,0.66),step(0.55,s3)),vec3(0.85,0.66,0.40),step(0.84,s4));
+  tintG=mix(tintG,vec3(0.55,0.58,0.62),resi+deco);
+
+  float cx=u/BW+0.5, cy=y/FH, wx=fwidth(cx), wy=fwidth(cy);
+  float gw=glassTower*0.92+deco*0.46+resi*0.72+corp*0.66, gh=glassTower*0.80+deco*0.62+resi*0.60+corp*0.74;
+  float px=pulse(cx,0.5-gw*0.5,0.5+gw*0.5,wx), py=pulse(cy,0.5-gh*0.5,0.5+gh*0.5,wy);
+  float pane=px*py;
+  // structure big enough to read across the city: pier rhythm, mechanical floors, corner columns
+  float PB=3.0+floor(s2*3.0);
+  float pier=pulse(cx/PB,0.0,0.11+0.07*deco,wx/PB)*(1.0-glassTower*0.65);
+  float MF=12.0+floor(s3*9.0);
+  float mech=pulse((cy+floor(s4*MF))/MF,0.0,1.4/MF,wy/MF);
+  pane*=(1.0-pier)*(1.0-mech);
+
+  vec3 alb=wall;
+  alb*=1.0-0.45*mech*(0.6+0.4*pulse(y*1.6,0.0,0.5,fwidth(y*1.6))); // louvred plant floors
+  alb*=1.0+0.22*pier;
+  alb=mix(alb,alb*1.25,pulse(cy,0.0,0.08,wy)*(deco+resi)); // string courses, slab edges
+  alb*=1.0-resi*0.55*pulse(cy,0.10,0.24,wy)*pulse(cx/2.0,0.12,0.88,wx/2.0); // balcony shadow
+  // weathering: broad staining and rain streaks
+  float fine=clamp(1.0-max(wx,wy)*2.0,0.0,1.0);
+  alb*=0.84+0.3*vn(vec2(u*0.06,y*0.028)+seed*50.0);
+  alb*=1.0-0.22*smoothstep(0.55,0.85,vn(vec2(u*0.55,y*0.035)+seed*9.0))*(1.0-glassTower);
+  alb*=1.0-0.18*(1.0-py)*(1.0-px)*deco*fine;
+
+  // ---- light ----
+  float day=1.0-uNight*0.92;
+  float diff=max(dot(n,uSunDir),0.0)*(1.0+0.5*(1.0-smoothstep(0.1,0.5,uSunDir.y)));
+  vec3 sunL=uSun*uSunI*0.42*day;
+  vec3 sky=mix(uHor,uMid,0.55);
+  vec3 amb=sky*(0.75+0.35*max(n.y,0.0))+vec3(0.035,0.038,0.05)+uGlow*exp(-y/55.0)*uNight*0.55;
+  float ao=mix(0.5,1.0,smoothstep(0.0,70.0,y));
+  // piers and reveals catch the sun on one edge and shade the other
+  vec3 tg=normalize(vec3(n.z,0.0,-n.x)+vec3(1e-5,0.0,0.0));
+  float edge=(pulse(cx/PB,0.0,0.05,wx/PB)-pulse(cx/PB,0.06,0.11,wx/PB))*sign(dot(uSunDir,tg))*(1.0-glassTower);
+  float lintel=pulse(cy,0.5+gh*0.5-0.14,0.5+gh*0.5,wy)*pane;
+  vec3 c=alb*(sunL*max(diff+edge*0.5*step(0.02,diff),0.0)+amb)*ao;
+
+  // ---- glass: sky, the city opposite and the sun, each pane sitting a little differently ----
+  vec2 id=floor(vec2(cx,cy))+vec2(floor(vSide+0.5)*61.0,0.0);
+  float near=clamp(1.3-max(wx,wy)*1.8,0.0,1.0);
+  vec3 jit=vec3(h21(id+seed)-0.5,h21(id+seed+7.0)-0.5,h21(id+seed+13.0)-0.5)*0.05*near;
+  vec3 ng=normalize(n+jit+(vn(vec2(u,y)*0.045+seed*31.0)-0.5)*0.09*tg);
+  vec3 r=reflect(-v,ng);
+  float fres=0.09+0.91*pow(1.0-max(dot(ng,v),0.0),4.0);
+  vec2 az=r.xz/max(length(r.xz),1e-4);
+  float horizon=0.02+0.22*vn(az*9.0+seed*3.0)*vn(az*31.0+5.0);
+  vec3 env=mix(uHor*1.15,uMid,smoothstep(0.0,0.45,r.y));
+  env=mix(env,uMid*0.6+uGlow*uNight*0.3,smoothstep(0.45,0.95,r.y));
+  vec3 cityR=(uHor*0.16+uSun*uSunI*0.025*day+vec3(0.012,0.013,0.018))*(0.6+0.8*vn(az*40.0+r.y*60.0));
+  env=mix(cityR,env,smoothstep(horizon-0.02,horizon+0.02,r.y));
+  vec3 refl=env*tintG*(fres+0.22*glassTower+0.08*corp)*1.5;
+  float spec=pow(max(dot(r,uSunDir),0.0),90.0)*4.0+pow(max(dot(r,uSunDir),0.0),9.0)*0.28;
+  refl+=sunL*spec*mix(vec3(1.0),tintG,0.4)*step(0.001,diff);
+  vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.10,0.09,0.075)*step(0.8,h21(id*1.3+seed))*near; // blinds
+  c=mix(c,(interior*(sunL*diff+amb*2.0)+refl)*mix(0.75,1.0,ao)*(1.0-0.5*lintel),pane*(1.0-roof));
+  // curtain walls still mirror faintly across their frames
+  c+=refl*0.18*glassTower*(1.0-pane)*(1.0-mech);
+
+  // ---- lit windows: single rooms near, lit floors and wings far off ----
+  float office=glassTower+corp;
+  float share=min(mix(0.05,0.36,uNight)*(0.45+1.1*s4),0.34);
+  float wing=h21(vec2(floor(id.x/5.0),id.y)+seed*71.0), room=h21(id+seed*157.0), flr=h21(vec2(id.y,seed*91.0));
+  float onNear=step(1.0-share,mix(room*0.55+wing*0.45,flr*0.6+wing*0.4,office));
+  float onMid=clamp(share+(mix(wing,flr,office)-0.5)*share*2.6,0.0,1.0);
+  float blockLit=share*(0.4+1.2*h21(floor(vec2(id.x/11.0,cy/6.0))+seed*17.0));
+  float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
+  on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
+  vec3 lampC=mix(vec3(1.0,0.58,0.27),vec3(0.70,0.84,1.0),step(1.0-0.3-0.4*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
+  float win=step(0.1,uNight)*(0.15+uNight*1.5)*mix(1.0,0.62,smoothstep(0.4,1.6,max(wx,wy))); // distant windows bloom less
+  vec3 lights=lampC*pane*on*win*(0.55+0.75*h21(id*1.7+seed))*(1.0-roof);
+  float bay=mix(0.2+0.8*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.6,clamp(wx*2.0-0.4,0.0,1.0));
+  lights*=bay*1.25*(1.0-0.4*office)*(1.0-0.7*pulse(cx/PB,0.0,0.14,wx/PB));
+  // lobby and shopfronts at the foot
+  float lobby=(1.0-smoothstep(6.0,8.0,y))*(1.0-roof);
+  lights+=vec3(1.0,0.7,0.4)*lobby*pulse(u/4.0,0.1,0.9,fwidth(u/4.0))*(0.15+uNight);
+
+  // ---- crown light, a blade of colour and the odd media wall ----
+  float top=step(vFace.z-2.2,vFace.y)*step(towerH-4.0,y+2.2)*(1.0-roof);
+  lights+=uCrown*top*step(0.55,fract(seed*41.0))*(0.25+uNight*2.2);
+  float blade=step(0.86,fract(seed*17.9))*pulse(u/23.0+0.5,0.485,0.515,fwidth(u/23.0))*(1.0-roof)*step(60.0,towerH);
+  lights+=uCrown*blade*uNight*1.7;
+  if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.91 && towerH>70.0){
+    vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
+    float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
+    float band=vn(vec2(q.x*2.2+uTime*0.12,q.y*3.0-uTime*0.21)+seed*20.0);
+    vec3 ad=mix(uCrown,vec3(0.25,0.75,1.0),smoothstep(0.35,0.65,band))*(0.35+1.3*smoothstep(0.55,0.8,vn(vec2(q.x*5.0,q.y*7.0+uTime*0.4))));
+    c*=1.0-screen*0.8;
+    lights=mix(lights,ad*(0.25+uNight*1.3),screen);
+  }
+
+  // ---- roofs, plant and cornices ----
+  if(kind>0.5){
+    vec3 m=kind>1.5?vec3(0.20,0.12,0.07)*(0.7+0.6*pulse(atan(n.z,n.x)*5.0,0.0,0.8,0.1))
+      : mix(wall*0.75,vec3(0.34,0.33,0.31),0.4)*(0.75+0.5*s2)*(0.8+0.2*pulse(y*1.3,0.0,0.6,fwidth(y*1.3)));
+    c=m*(sunL*diff+amb)*ao; lights=vec3(0.0);
+  }
+  if(roof>0.5){
+    float g=vn(vW.xz*0.35+seed*11.0)*0.6+vn(vW.xz*1.7)*0.4;
+    c=mix(wall*0.45,vec3(0.22,0.21,0.2),0.5)*(0.7+0.6*g)*(sunL*diff+amb); lights=vec3(0.0);
+  }
+
+  // ---- atmospheric scattering: height-thinned, blue extinguished first, warm toward the sun ----
   float d=length(cameraPosition-vW);
-  float haze=1.0-exp(-d*uHaze*(1.0-0.55*smoothstep(20.0,260.0,vW.y)));
-  vec3 air=mix(uHor,uMid,smoothstep(40.0,420.0,vW.y)*0.7);
-  c=mix(c,air,haze);
-  c+=lights*(1.0-haze*0.45);
+  float dens=uHaze*(1.0-0.6*smoothstep(10.0,280.0,y));
+  vec3 T=max(exp(-d*dens*vec3(0.86,1.0,1.18)),vec3(0.3));
+  float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
+  vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,y)*0.7)+uSun*mie*0.24*day;
+  c=c*T+air*(1.0-T);
+  c+=lights*mix(vec3(1.0),T,0.5);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
@@ -79,12 +179,38 @@ function roadClearance(x, z) {
 }
 
 function buildSkyline(scene) {
-  const cfg = FAR_CITY[W.map.theme] || FAR_CITY.rain, r = localRand(2718);
+  const cfg = FAR_CITY[W.map.theme] || FAR_CITY.rain, mixW = FAR_MIX[W.map.theme] || FAR_MIX.rain, r = localRand(2718);
   let cx = 0, cz = 0; for (const p of W.P) { cx += p[0]; cz += p[1]; } cx /= W.P.length; cz /= W.P.length;
   let reach = 0; for (const p of W.P) reach = Math.max(reach, Math.hypot(p[0] - cx, p[1] - cz));
   const downtown = Array.from({ length: 5 }, (_, i) => ({ a: i / 5 * TAU + r(), d: reach + 420 + r() * 420 }));
-  const boxes = [], spires = [], info = [];
-  const add = (x, z, w, d, h, a, seed, style, y = 0) => { boxes.push([x, y, z, w, h, d, a]); info.push(seed, style, h, 0); };
+
+  // flat-shaded unit solids, one instanced draw each
+  const flat = g => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f.translate(0, 0.5, 0); };
+  const shapes = {
+    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+    oct: flat(new THREE.CylinderGeometry(0.54, 0.54, 1, 8).rotateY(Math.PI / 8)),
+    round: flat(new THREE.CylinderGeometry(0.52, 0.52, 1, 20)),
+    taper: flat(new THREE.CylinderGeometry(0.3, 0.54, 1, 8).rotateY(Math.PI / 8)),
+    mansard: flat(new THREE.CylinderGeometry(0.55, 0.707, 1, 4).rotateY(Math.PI / 4)),
+    cone: flat(new THREE.CylinderGeometry(0.02, 0.6, 1, 4).rotateY(Math.PI / 4)),
+  };
+  const lists = {}; for (const k in shapes) lists[k] = [];
+  let T = null; // the tower being built
+  // one solid in the tower's own frame: u across, v deep, standing on y
+  const put = (shape, u, y, v, w, h, d, kind = 0, spin = 0) => {
+    const c = Math.cos(T.a), s = Math.sin(T.a);
+    lists[shape].push([T.x + u * c - v * s, y, T.z + u * s + v * c, w, h, d, T.a + spin, T.seed, T.style, kind, T.h]);
+  };
+  const roofKit = (y, w, d, n) => {
+    if (T.h > 90) { put('box', 0, y, 0, w * 0.56, 4.5, d * 0.56, 1); return; }
+    for (let i = 0; i < n; i++) put('box', (r() - 0.5) * w * 0.7, y, (r() - 0.5) * d * 0.7, 2 + r() * 5, 1.2 + r() * 2.6, 2 + r() * 4, 1);
+  };
+  const tier = (shape, y, w, h, d) => {
+    put(shape, 0, y, 0, w, h, d);
+    if (shape !== 'taper') put(shape === 'box' ? 'box' : shape, 0, y + h - 0.7, 0, w * 1.045, 1.3, d * 1.045, 1); // cornice
+  };
+
+  const spires = [];
   for (let tries = 0, made = 0; made < cfg.n && tries < cfg.n * 8; tries++) {
     // two thirds gather into downtowns, the rest fill the ring
     const hot = r() < 0.66, core = downtown[r() * downtown.length | 0];
@@ -95,35 +221,89 @@ function buildSkyline(scene) {
     made++;
     const tall = Math.pow(r(), hot ? 1.7 : 3.2), h = 26 + tall * (cfg.top - 26) * (hot ? 1 : 0.6);
     const needle = h > 110 && r() < (cfg.needle || 0.16);
-    const w = needle ? 16 + r() * 10 : 22 + r() * 30, d = needle ? w : 20 + r() * 26, a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0), seed = r(), style = r();
-    if (h > 90 && r() < 0.65) { // setbacks give the outline some shape
-      add(x, z, w, d, h * 0.62, a, seed, style);
-      add(x, z, w * 0.74, d * 0.74, h * 0.26, a, seed, style, h * 0.62);
-      add(x, z, w * 0.46, d * 0.46, h * 0.12, a, seed, style, h * 0.88);
+    const w = needle ? 18 + r() * 10 : 22 + r() * 30, d = needle ? w : 20 + r() * 26, a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
+    let pick = r(), style = 0; while (style < 3 && pick > mixW[style]) pick -= mixW[style++];
+    T = { x, z, a, h, seed: r(), style };
+    const form = r(), round = Math.min(w, d);
+    let plain = false; // a single flat roof, with room for a tank
+    if (h > 120 && style === 0 && form < 0.22) { // tapered crystal shaft
+      put('taper', 0, 0, 0, round, h, round); put('cone', 0, h, 0, round * 0.3, 10 + r() * 16, round * 0.3, 1);
+    } else if (h > 90 && (style === 0 || style === 3) && form < 0.5) { // cylinder or cut-corner tower on a podium
+      const sh = form < 0.34 ? 'oct' : 'round';
+      put('box', 0, 0, 0, w * 1.25, 12, d * 1.25);
+      tier(sh, 12, round, h * 0.8 - 12, round); tier(sh, h * 0.8, round * 0.82, h * 0.2, round * 0.82);
+      roofKit(h, round * 0.6, round * 0.6, 2);
+    } else if (h > 70 && (style === 1 || r() < 0.55)) { // wedding-cake setbacks
+      tier('box', 0, w, h * 0.56, d); roofKit(h * 0.56, w, d, 2);
+      tier('box', h * 0.56, w * 0.76, h * 0.26, d * 0.76); roofKit(h * 0.82, w * 0.76, d * 0.76, 2);
+      tier('box', h * 0.82, w * 0.5, h * 0.18, d * 0.5);
+      if (style === 1) { // wings, then a stepped or pyramid crown
+        for (const sg of [-1, 1]) put('box', sg * w * 0.56, 0, 0, w * 0.2, h * (0.3 + r() * 0.15), d * 0.7);
+        if (r() < 0.6) put('cone', 0, h, 0, w * 0.36, 9 + r() * 22, d * 0.36, 1); else tier('box', h, w * 0.28, 8, d * 0.28);
+      } else put('box', 0, h, 0, w * 0.26, 5, d * 0.26, 1);
+    } else if (style === 2 && r() < 0.6) { // residential slabs in a stepped pair
+      for (const sg of [-1, 1]) {
+        const hh = sg < 0 ? h : h * (0.72 + r() * 0.2);
+        put('box', sg * w * 0.3, 0, sg * 2.5, w * 0.56, hh, d * 0.7); put('box', sg * w * 0.3, hh, sg * 2.5, w * 0.2, 4, d * 0.3, 1);
+        roofKit(hh, w * 0.5, d * 0.6, 2);
+      }
+      put('box', 0, 0, 0, w * 0.14, h * 0.94, d * 0.4, 1);
     } else {
-      add(x, z, w, d, h, a, seed, style);
-      add(x, z, w * 0.35, d * 0.35, 4 + r() * 6, a, seed, 0, h);
+      plain = true;
+      tier('box', 0, w, h, d); put('box', w * 0.12, h, -d * 0.1, w * 0.36, 3.5 + r() * 4, d * 0.32, 1);
+      roofKit(h, w, d, 3 + (r() * 3 | 0));
+    }
+    if (h < 110 && (W.map.theme === 'nyc' ? r() < 0.55 : r() < 0.12) && plain) { // timber water tank on stilts
+      const u = w * 0.22, v = d * 0.2, y = h;
+      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('box', u + i * 1.6, y, v + j * 1.6, 0.4, 3.4, 0.4, 1);
+      put('round', u, y + 3.4, v, 5, 4.6, 5, 2); put('cone', u, y + 8, v, 4.6, 2, 4.6, 2);
     }
     if (needle || (h > 130 && r() < 0.4)) spires.push([x, h, z, 0.9, 18 + r() * (needle ? 70 : 30)]);
+    else if (r() < 0.35) spires.push([x + (r() - 0.5) * 6, h, z + (r() - 0.5) * 6, 0.35, 6 + r() * 14]);
+  }
+  // low and mid-rise fabric, so no tower stands on a bare horizon
+  for (let tries = 0, made = 0; made < 1500 && tries < 6000; tries++) {
+    const core = downtown[r() * downtown.length | 0], ring = r() < 0.55;
+    const a = r() * TAU, d = ring ? reach + 290 + r() * 620 : 0;
+    const x = ring ? cx + Math.cos(a) * d : cx + Math.cos(core.a) * core.d + (r() - 0.5) * 760, z = ring ? cz + Math.sin(a) * d : cz + Math.sin(core.a) * core.d + (r() - 0.5) * 760;
+    if (roadClearance(x, z) < 290) continue;
+    made++;
+    const h = 9 + r() * r() * 30, w = 18 + r() * 28, dp = 16 + r() * 22, old = W.map.theme === 'paris' || W.map.theme === 'london';
+    T = { x, z, a: (ring ? a : core.a) + (r() < 0.8 ? 0 : r()), h, seed: r(), style: old || r() < 0.4 ? 1 : 2 };
+    put('box', 0, 0, 0, w, h, dp);
+    if (old) { put('mansard', 0, h, 0, w, 3.5 + r() * 3, dp, 1); put('box', w * 0.28, h + 2, 0, 2, 4.5, 3, 1); }
+    else if (r() < 0.4) put('box', (r() - 0.5) * w * 0.5, h, 0, w * 0.3, 3, dp * 0.4, 1);
   }
   if (cfg.tower) { // one dark landmark block stands alone on the low skyline
-    const x = cx + reach + 620, z = cz - reach - 180;
-    add(x, z, 34, 46, cfg.tower, 0.4, 0.31, 0.9);
+    T = { x: cx + reach + 620, z: cz - reach - 180, a: 0.4, h: cfg.tower, seed: 0.31, style: 3 };
+    tier('box', 0, 34, cfg.tower, 46); roofKit(cfg.tower, 34, 46, 5);
   }
+
   const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) } }, FAR_U);
   const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true } });
-  const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  geo.setAttribute('info', new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
-  const towers = new THREE.InstancedMesh(geo, mat, boxes.length), o = new THREE.Object3D();
-  boxes.forEach(([x, y, z, w, h, d, a], i) => { o.position.set(x, y, z); o.rotation.y = -a; o.scale.set(w, h, d); o.updateMatrix(); towers.setMatrixAt(i, o.matrix); });
-  towers.frustumCulled = false; towers.renderOrder = 40; scene.add(towers);
+  const o = new THREE.Object3D();
+  const towers = new THREE.Group(); towers.count = 0;
+  for (const k in shapes) {
+    const list = lists[k]; if (!list.length) continue;
+    list.sort((p, q) => Math.hypot(p[0] - cx, p[2] - cz) - Math.hypot(q[0] - cx, q[2] - cz));
+    const info = new Float32Array(list.length * 4);
+    const mesh = new THREE.InstancedMesh(shapes[k], mat, list.length);
+    list.forEach(([px, py, pz, w, h, d, a, seed, style, kind, th], i) => {
+      o.position.set(px, py, pz); o.rotation.y = -a; o.scale.set(w, h, d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+      info.set([seed, style, kind, th], i * 4);
+    });
+    shapes[k].setAttribute('info', new THREE.InstancedBufferAttribute(info, 4));
+    mesh.frustumCulled = false; mesh.renderOrder = 40; towers.add(mesh); towers.count += list.length;
+  }
+  towers.children[0].onBeforeRender = () => { FAR_U.uTime.value = performance.now() % 1e6 / 1000; };
+  scene.add(towers);
 
   const masts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 1, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: C(0x22262c) }), spires.length);
   const beacons = [];
-  spires.forEach(([x, y, z, w, h], i) => { o.position.set(x, y, z); o.rotation.y = 0; o.scale.set(w, h, w); o.updateMatrix(); masts.setMatrixAt(i, o.matrix); beacons.push(x, y + h, z); });
+  spires.forEach(([x, y, z, w, h], i) => { o.position.set(x, y, z); o.rotation.y = 0; o.scale.set(w, h, w); o.updateMatrix(); masts.setMatrixAt(i, o.matrix); if (w > 0.5) beacons.push(x, y + h, z); });
   masts.frustumCulled = false; scene.add(masts);
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacons, 3));
-  const beacon = new THREE.PointsMaterial({ color: new THREE.Color(5, 0.25, 0.15), size: 3.2, sizeAttenuation: false, fog: false, transparent: true });
+  const beacon = new THREE.PointsMaterial({ color: new THREE.Color(2.8, 0.14, 0.09), size: 2.6, alphaTest: 0.4, map: canvasTex(32, 32, x => { x.fillStyle = '#fff'; x.beginPath(); x.arc(16, 16, 14, 0, TAU); x.fill(); }, { repeat: false }), sizeAttenuation: false, fog: false, transparent: true });
   const pts = new THREE.Points(bg, beacon); pts.frustumCulled = false; scene.add(pts);
   pts.onBeforeRender = () => { beacon.opacity = FAR_U.uNight.value * (performance.now() % 2200 < 1100 ? 1 : 0.25); };
   W.far = { towers, masts, pts };
@@ -212,7 +392,7 @@ sugarloaf = function (t) {
 applyTod = (base => function () {
   base();
   const t = W.tod;
-  FAR_U.uHor.value.copy(t.fog); FAR_U.uMid.value.copy(t.mid); FAR_U.uSun.value.copy(t.sun); FAR_U.uSunDir.value.copy(W.sunDir); FAR_U.uNight.value = t.night;
+  FAR_U.uHor.value.copy(t.fog); FAR_U.uMid.value.copy(t.mid); FAR_U.uSun.value.copy(t.sun); FAR_U.uSunDir.value.copy(W.sunDir); FAR_U.uNight.value = t.night; FAR_U.uSunI.value = t.sunI;
   // thicker air in rain and fog, but a city is never wholly lost
   FAR_U.uHaze.value = clamp(t.fogD * 0.34, 0.00028, 0.0019);
 })(applyTod);

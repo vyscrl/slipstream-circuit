@@ -19,6 +19,31 @@ function koiGeometry() {
     fin([[0, 0.45, 0.4], [0, 0.95, -0.2], [0, 0.3, -0.7]]),
     fin([[0.35, -0.15, 0.8], [1.05, -0.4, 0.1], [0.35, -0.2, 0.2]]), fin([[-0.35, -0.15, 0.8], [-0.35, -0.2, 0.2], [-1.05, -0.4, 0.1]])]);
 }
+// clipped shrubs: leaf cards over a ball, lit by the ball's normal so they stay soft
+function leafClusterGeometry() {
+  const q = localRand(815), P = [], N = [], U = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < 150; i++) {
+    n.set(q() * 2 - 1, q() * 2 - 1, q() * 2 - 1).normalize();
+    v.copy(n).multiplyScalar(0.3 + 0.2 * q());
+    a.set(q() - 0.5, q() - 0.5, q() - 0.5).cross(n).normalize(); b.crossVectors(n, a).addScaledVector(n, q() - 0.5).normalize();
+    const size = 0.09 + 0.06 * q();
+    for (const [x, y] of corners) { P.push(v.x + (a.x * x + b.x * y) * size, v.y + (a.y * x + b.y * y) * size, v.z + (a.z * x + b.z * y) * size); N.push(n.x, n.y, n.z); U.push(x * 0.5 + 0.5, y * 0.5 + 0.5); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  return g;
+}
+const leafClusterTexture = () => canvasTex(128, 128, (x, w, h) => {
+  const q = localRand(816);
+  x.clearRect(0, 0, w, h);
+  for (let i = 0; i < 46; i++) {
+    const l = 150 + q() * 105 | 0;
+    x.fillStyle = `rgb(${l * 0.86 | 0},${l},${l * 0.72 | 0})`;
+    x.beginPath(); x.ellipse(18 + q() * 92, 18 + q() * 92, 15, 6.5, q() * TAU, 0, TAU); x.fill();
+  }
+}, { repeat: false });
+
 function buildScenery(scene) {
   const b = kitBuilder(scene), r = localRand(91177), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0];
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o), lit = (x, y, z) => basic({ color: new THREE.Color(x, y, z) });
@@ -33,7 +58,7 @@ function buildScenery(scene) {
   const ad = canvasTex(128, 192, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ff5fa2'); g.addColorStop(1, '#3a1a9a'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.beginPath(); x.arc(64, 70, 34, 0, TAU); x.fill(); x.font = 'italic 900 26px sans-serif'; x.textAlign = 'center'; x.fillText('NOVA', 64, 146); x.fillText('COLA', 64, 174); }, { repeat: false });
   b.def('poster', plane, basic({ map: ad, color: new THREE.Color(1.5, 1.5, 1.5), side: THREE.DoubleSide }), { fx: true });
   b.def('pot', new THREE.CylinderGeometry(0.5, 0.38, 1, 8), std({ color: C(0x55534d), roughness: 0.8 }), { fx: true });
-  b.def('leaves', new THREE.IcosahedronGeometry(0.5, 1), std({ color: 0xffffff, roughness: 0.85, flatShading: true }), { fx: true });
+  b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
   b.def('hydrant', mergeSurf([cylY(0.13, 0.16, 0.6, 0, 0.3, 0, 10), new THREE.SphereGeometry(0.14, 10, 6).translate(0, 0.6, 0), cylZ(0.06, 0.06, 0.42, 0, 0.38, 0, 8)]), std({ color: C(0xb8281c), roughness: 0.4, metalness: 0.4 }), { fx: true });
   b.def('bin', new THREE.CylinderGeometry(0.28, 0.24, 0.9, 10), std({ color: C(0x233a30), roughness: 0.5, metalness: 0.5 }), { fx: true });
   const lantern = new THREE.SphereGeometry(0.5, 10, 8).scale(1, 1.25, 1);

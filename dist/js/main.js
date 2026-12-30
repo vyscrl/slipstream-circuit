@@ -30,10 +30,11 @@ const skids = new Skids(scene), fx = new Particles(scene), snd = new Sound();
 const cubeRT = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const cubeCam = new THREE.CubeCamera(0.6, 130, cubeRT);
 let cubeFace = 0, cubeReady = 0;
+const showFarCity = on => { if (W.far) W.far.towers.visible = W.far.masts.visible = W.far.pts.visible = on; };
 function renderPaintReflection() {
   cubeCam.position.set(veh.x, 1.0, veh.z); cubeCam.updateMatrixWorld();
   const view = cubeCam.children[cubeFace]; cullChunks(view, 120, 60);
-  cur.root.visible = false; const old = renderer.getRenderTarget(); renderer.setRenderTarget(cubeRT, cubeFace); renderer.render(scene, view); renderer.setRenderTarget(old); cur.root.visible = true;
+  cur.root.visible = false; showFarCity(false); const old = renderer.getRenderTarget(); renderer.setRenderTarget(cubeRT, cubeFace); renderer.render(scene, view); renderer.setRenderTarget(old); cur.root.visible = true; showFarCity(true);
   cubeFace = (cubeFace + 1) % 6; if (++cubeReady < 6) return;
   for (const m of cur.modelPaint || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = 1.8; m.needsUpdate = true; }
   for (const m of cur.cabinMats || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = m.userData.street; m.needsUpdate = true; }
@@ -404,7 +405,9 @@ function renderMirror() {
     renderer.shadowMap.needsUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.setRenderTarget(mirrorRT);
+    showFarCity(false);
     renderer.render(scene, mirrorCam);
+    showFarCity(true);
   } finally {
     renderer.setRenderTarget(target);
     renderer.toneMapping = toneMapping;
@@ -538,6 +541,7 @@ function frame(now) {
   if (W.map.canyon && CY.refl.wet.value > 0.01 && frames % 2 === 0) {
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
     CY.moving.types.forEach(set => set.cyan && hide.push(set.cyan)); hide.push(...CY.moving.extras);
+    if (W.far) hide.push(W.far.towers, W.far.masts, W.far.pts);
     // distant landmarks are lost in the ripples, and were nearly half this pass's draw calls
     if (typeof PLACES !== 'undefined') for (const p of PLACES.groups) if ((p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 > 180 * 180) hide.push(p.g);
     cullChunks(camera, 190, 75); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
