@@ -9,9 +9,9 @@ function clockFace(t, x, y, z, ry, size) {
 
 // ----- London -----
 function bigBen(t) {
-  t.box('stone', 62, 20, 16, 30, 10, -6); for (let x = 4; x <= 58; x += 6) { t.box('lit', 2, 7, 0.2, x, 8, 2.1); t.cyl('stone', 0.2, 0.9, 6, x + 3, 23, 1.6, 6); }
-  t.box('stone', 14, 62, 14, -10, 31);
-  for (let y = 8; y < 58; y += 9) for (const x of [-13, -10, -7]) t.box('lit', 1.1, 5, 0.2, x, y, 7.1);
+  t.box('limestone', 62, 20, 16, 30, 10, -6); for (let x = 4; x <= 58; x += 6) { t.cyl('stone', 0.2, 0.9, 6, x + 3, 23, 1.6, 6); }
+  t.box('limestone', 14, 62, 14, -10, 31);
+  for (const x of [-17, -3]) for (const z of [-7, 7]) t.box('stone', 1.6, 62, 1.6, x, 31, z); // corner buttresses
   t.box('dark', 16, 1.4, 16, -10, 62.6); t.box('stone', 15.4, 13, 15.4, -10, 70);
   clockFace(t, -10, 70, 7.85, 0, 10.5); clockFace(t, -2.2, 70, 0, Math.PI / 2, 10.5); clockFace(t, -17.8, 70, 0, -Math.PI / 2, 10.5);
   t.box('dark', 16.4, 1.4, 16.4, -10, 77.2); t.box('lit', 11, 4, 11, -10, 80); t.cyl('dark', 0.4, 9.6, 16, -10, 90, 0, 4, Math.PI / 4); t.cyl('lit', 0.3, 0.3, 7, -10, 101.5, 0, 6);
@@ -30,7 +30,7 @@ function shard(t) {
   for (const x of [-1.4, 1.4]) t.strut('steel', V3(x, 180, 0), V3(x * 0.3, 206, 0), 0.25);
 }
 function stPauls(t) {
-  t.box('stone', 60, 22, 24, 0, 11, -6); for (let x = -26; x <= 26; x += 5.2) { t.cyl('stone', 0.8, 0.9, 18, x, 10, 7.5, 10); t.box('lit', 2.2, 6, 0.2, x + 2.6, 7, 6.1); }
+  t.box('limestone', 60, 22, 24, 0, 11, -6); for (let x = -26; x <= 26; x += 5.2) t.cyl('stone', 0.8, 0.9, 18, x, 10, 7.5, 10);
   t.cyl('stone', 15, 15, 12, 0, 28, -6, 28); t.add('copper', new THREE.SphereGeometry(15, 28, 14, 0, TAU, 0, Math.PI / 2).scale(1, 1.15, 1).translate(0, 34, -6));
   t.cyl('stone', 3, 3.4, 8, 0, 55, -6, 12); t.add('lit', new THREE.SphereGeometry(1.6, 10, 8).translate(0, 61, -6)); t.box('lit', 0.4, 4, 0.4, 0, 64, -6); t.box('lit', 2, 0.4, 0.4, 0, 64.6, -6);
   for (const x of [-23, 23]) { t.box('stone', 9, 36, 9, x, 18, 2); t.cyl('copper', 0.4, 4.6, 9, x, 40.5, 2, 12); }

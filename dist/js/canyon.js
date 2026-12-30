@@ -222,7 +222,7 @@ function buildCanyon(scene) {
         const o = OPEN[style]; put(style + 'Wall', u, y, out, 1, 1, 1, color); put(style + 'Frame', u, y, out, 1, 1, 1);
         put('pane', u + (o[0] + o[1]) / 2, y + (o[2] + o[3]) / 2, out - DEPTH, o[1] - o[0], o[3] - o[2], 1);
       };
-      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
+      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
       else put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
       // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
       if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
@@ -230,7 +230,7 @@ function buildCanyon(scene) {
       if (!photo && r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
       if (r() < (shibuya ? 0.5 : 0.24) && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
-      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
+      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8, tints[0]); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
       const cloth = C(pick(['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'])), bare = r() < 0.3;
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
       if (!photo) for (let f = 0; f < floors; f++) {
@@ -477,6 +477,9 @@ function drawHoverTraffic(cars, now, night) {
         if (rear) halo(x, y, z, braking ? 1.6 : 0.68, 0.035, 0.013, braking ? 13 : 8);
         else halo(x, y - 0.1, z, 0.8, 0.88, 1, 13);
       }
+    }
+    if (c.blink && (now * 1.8) % 1 < 0.55) { // amber indicator, front and rear corners
+      for (const end of [-L - 0.06, L + 0.06]) halo(c.x + sy * end + cy * c.blink * c.type.wid * 0.46, 0.86, c.z + cy * end - sy * c.blink * c.type.wid * 0.46, 1.5, 0.62, 0.02, 17);
     }
     if (c.type.name === 'police' || c.type.name === 'ambulance') {
       const blue = Math.floor(now * 5) % 2;

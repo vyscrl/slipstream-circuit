@@ -3,32 +3,13 @@
 const PLACES = { groups: [] };
 
 // ----- building blocks -----
-function windowTexture(seed, wall, glass, lit, share) { // 8 bays x 8 floors
-  const r = localRand(seed);
-  const map = canvasTex(256, 256, (x, w, h) => {
-    grain(x, w, h, wall, 14, r);
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = glass; x.fillRect(i * 32 + 8, j * 32 + 6, 17, 21); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(i * 32 + 8, j * 32 + 27, 17, 3); }
-  });
-  const glow = canvasTex(256, 256, (x, w, h) => {
-    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (r() < share) { x.globalAlpha = 0.35 + r() * 0.65; x.fillStyle = lit; x.fillRect(i * 32 + 8, j * 32 + 6, 17, 21); }
-  });
-  for (const t of [map, glow]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
-  return { map, glow };
-}
 function placeMaterials() {
   const std = o => new THREE.MeshStandardMaterial(o), glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
-  const facade = (seed, wall, glass, lit, share, o = {}) => {
-    const t = windowTexture(seed, wall, glass, lit, share);
-    return std(Object.assign({ map: t.map, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 0.9, roughness: 0.6 }, o));
-  };
   const flat = (hex, o = {}) => std(Object.assign({ color: C(hex), roughness: 0.65 }, o));
   const floodlit = (hex, k, o = {}) => flat(hex, Object.assign({ emissive: C(hex).multiplyScalar(k) }, o));
   return {
-    limestone: facade(11, '#b9ad97', '#27333d', '#ffdca8', 0.3), brick: facade(12, '#8d6a58', '#222a33', '#ffd9a0', 0.3),
-    glass: facade(13, '#33424f', '#122030', '#cfe6ff', 0.34, { metalness: 0.7, roughness: 0.22 }),
-    office: facade(14, '#c9c7c0', '#1c2834', '#e8f2ff', 0.36),
-    stone: floodlit(0xcfc6b2, 0.3), dark: flat(0x2b2f34, { metalness: 0.5 }), steel: floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.24, envMapIntensity: 1.6 }),
+    limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
+    stone: floodlit(0xb3a58a, 0.24), dark: flat(0x2b2f34, { metalness: 0.5 }), steel: floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.24, envMapIntensity: 1.6 }),
     gate: floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), vermilion: floodlit(0xc8321e, 0.55), white: floodlit(0xe8e6df, 0.4), copper: floodlit(0x5f8a78, 0.3),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
     hill: flat(0x3c4a2c, { roughness: 1, flatShading: true }), rock: flat(0x5a5248, { roughness: 1, flatShading: true }),

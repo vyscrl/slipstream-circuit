@@ -1,86 +1,6 @@
 'use strict';
-// ---------- buildings: photo-scanned facade towers, readable shopfronts, lit interiors ----------
+// ---------- buildings: towers, readable shopfronts, lit interiors (walls and windows: architecture.js) ----------
 // Loaded before canyon.js. canyon.js calls defBuildingKit() once, then pickFacade()/raiseFacade() per frontage.
-
-// tile: metres covered by one texture; nx, ny: windows across and up; z: where window row 0 starts (fraction of a floor)
-const FACADES = {
-  f018: { tile: 20.4, nx: 6, ny: 6, trim: 'trimBrick', glow: 1.0 },
-  f019: { tile: 20.4, nx: 6, ny: 6, trim: 'trimStone', glow: 0.9 },
-  f020: { tile: 20.4, nx: 6, ny: 6, trim: 'trimBrick', glow: 1.0 },
-  f021: { tile: 40.8, nx: 16, ny: 12, trim: 'trimLime', glow: 1.7 },
-  f022: { tile: 40.8, nx: 12, ny: 12, trim: 'trimBrick', glow: 1.7 },
-  f023: { tile: 27.2, nx: 8, ny: 8, trim: 'trimDark', glow: 1.5 },
-  f024: { tile: 40.8, nx: 8, ny: 12, trim: 'trimDark', glow: 1.7 },
-  f025: { tile: 40.8, nx: 12, ny: 12, trim: 'trimStone', glow: 1.7 },
-  f002: { tile: 34, nx: 16, ny: 10, trim: 'trimDark', glow: 1.4, metal: 0.55 },
-};
-const CITY_FACADES = {
-  nyc: ['f018', 'f020', 'f022', 'f021', 'f021', 'f025', 'f002'],
-  tokyo: ['f023', 'f023', 'f024', 'f019', 'f025', 'f002'],
-  sf: ['f018', 'f021', 'f019', 'f002', 'f022'],
-  rio: ['f019', 'f019', 'f018', 'f020', 'f002'],
-  miami: ['f019', 'f019', 'f002', 'f025'],
-  london: ['f018', 'f018', 'f020', 'f022', 'f019'],
-  paris: ['f019', 'f019', 'f021', 'f018'],
-  dubai: ['f002', 'f024', 'f023', 'f025'],
-  hongkong: ['f023', 'f024', 'f025', 'f019', 'f002'],
-  sydney: ['f002', 'f021', 'f025', 'f019'],
-  any: ['f018', 'f019', 'f020', 'f021', 'f022', 'f023', 'f024', 'f025', 'f002'],
-};
-
-const FACADE_WAIT = {}; // one script per facade, fetched only for the city being driven
-function facadeData(key) {
-  return FACADE_WAIT[key] || (FACADE_WAIT[key] = new Promise((resolve, reject) => {
-    const tag = document.createElement('script'); tag.src = `models/facades/${key}.js`;
-    tag.onload = () => resolve(window.FACADE_TEX[key]); tag.onerror = reject; document.head.appendChild(tag);
-  }));
-}
-function facadeTex(key, slot) {
-  const t = new THREE.Texture();
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = slot === 'map' || slot === 'emi' ? 8 : 4;
-  if (slot === 'map' || slot === 'emi') t.encoding = THREE.sRGBEncoding;
-  facadeData(key).then(d => { const img = new Image(); img.onload = () => { t.image = img; t.needsUpdate = true; }; img.src = d[slot]; });
-  return t;
-}
-// one unit box, scaled per instance; texture coordinates are rebuilt in metres so windows keep their real size
-function facadeMaterial(key) {
-  const f = FACADES[key];
-  const m = new THREE.MeshStandardMaterial({ map: facadeTex(key, 'map'), normalMap: facadeTex(key, 'nor'), roughnessMap: facadeTex(key, 'rough'), emissiveMap: facadeTex(key, 'emi'),
-    emissive: 0xffffff, emissiveIntensity: f.glow, roughness: 1, metalness: f.metal || 0.05, envMapIntensity: 0.8, normalScale: new THREE.Vector2(1.3, 1.3) });
-  m.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying float vId; varying float vRoof; varying vec2 vCell; varying vec3 vEye, vFace;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-  { mat4 im = modelMatrix * instanceMatrix; vEye = (im * vec4(position, 1.0)).xyz - cameraPosition; vFace = normalize(mat3(im) * normal); }`).replace('#include <uv_vertex>', `
-  { vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    vec3 o = instanceMatrix[3].xyz;
-    vId = fract(sin(dot(floor(o.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
-    vRoof = step(0.5, abs(normal.y));
-    vec2 cells = vec2(${f.nx}.0, ${f.ny}.0);
-    float along = abs(normal.x) > 0.5 ? position.z * sc.z * -sign(normal.x) : position.x * sc.x * sign(normal.z + 0.001);
-    vec2 metres = vec2(along, position.y * sc.y + o.y);
-    vUv = metres / ${f.tile.toFixed(1)} + floor(vec2(vId * 97.0, fract(vId * 13.7) * 61.0)) / cells;
-    vCell = vUv * cells; }`);
-    sh.fragmentShader = 'varying float vId; varying float vRoof; varying vec2 vCell; varying vec3 vEye, vFace;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.82 + 0.3 * fract(vId * 7.1), 0.84 + 0.22 * fract(vId * 5.3), 0.82 + 0.3 * fract(vId * 3.7)), 0.8);
-  diffuseColor.rgb *= ${key === 'f023' || key === 'f024' || key === 'f025' ? '1.9' : '1.0'};
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035), vRoof);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  { vec2 cell = floor(vCell); float h = fract(sin(dot(cell + floor(vId * 50.0), vec2(41.3, 289.1))) * 43758.5453);
-    float awake = step(h, 0.34 + 0.4 * fract(vId * 9.7));
-    totalEmissiveRadiance *= awake * (0.45 + 0.75 * fract(h * 17.0)) * (1.0 - vRoof);
-    // interior mapping: march the view ray into a box behind the glass
-    vec3 rn = normalize(vFace), rt = normalize(vec3(rn.z, 0.0, -rn.x) + vec3(1e-4, 0.0, 0.0)), v = normalize(vEye);
-    vec3 d = vec3(dot(v, rt), v.y, max(-dot(v, rn), 0.05));
-    vec3 p = vec3(fract(vCell) * 2.0 - 1.0, 0.0);
-    vec3 tt = (vec3(sign(d.x), sign(d.y), 1.0) * vec3(1.0, 1.0, 1.6) - p) / (d + vec3(1e-4));
-    float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
-    vec3 q = p + d * t;
-    float room = q.y > 0.98 ? 1.55 : q.y < -0.98 ? 0.4 : abs(q.x) > 0.98 ? 0.62 : mix(0.9, 0.3, step(q.y, -0.25) * step(abs(q.x - (h - 0.5)), 0.45));
-    totalEmissiveRadiance *= mix(1.0, room * (1.15 - 0.3 * clamp(t * 0.4, 0.0, 1.0)), 0.75 * (1.0 - vRoof)); }`);
-  };
-  m.customProgramCacheKey = () => 'facade' + key;
-  return m;
-}
 
 // ---------- shop signs: real words, one texture atlas, one draw call per block ----------
 const FASCIAS = [
@@ -240,30 +160,43 @@ function defBuildingKit(b, box, plane) {
     b.def('waterTank', mergeSurf(parts), trim(0x6a4c36, 'rust')); }
 }
 const cityAt = () => W.map.city || 'any';
-function pickFacade(city, r) { return r() < (city === 'tokyo' ? 0.62 : 0.72) ? CITY_FACADES[city][(r() * CITY_FACADES[city].length) | 0] : null; }
+function pickFacade(city, r) { return CITY_FACADES[city][(r() * CITY_FACADES[city].length) | 0]; }
 
-// A tower in one to three stepped tiers. Returns the height of the front wall.
-function raiseFacade(put, key, o) { // o: { width, base, city, r }
-  const { width, base, city, r } = o, f = FACADES[key], floorH = f.tile / f.ny, bayW = f.tile / f.nx, R = (a, c) => a + (c - a) * r();
-  const range = { nyc: [9, 34], tokyo: [6, 17], sf: [5, 15], rio: [4, 14], miami: [3, 13], london: [5, 16], paris: [5, 8], dubai: [10, 36], hongkong: [12, 34], sydney: [5, 22], any: [6, 24] }[city];
-  const floors = Math.round(range[0] + (range[1] - range[0]) * Math.pow(r(), 1.5)), depth = 12;
-  const stepped = floors > 9 && (city === 'nyc' || r() < 0.45);
+// A tower in one to three stepped tiers, dressed for its style. Returns the height of the front wall.
+function raiseFacade(put, key, o) { // o: { width, base, city, r, tint }
+  const { width, base, city, r, tint } = o, f = FACADES[key], floorH = f.fh, R = (a, c) => a + (c - a) * r();
+  const range = { nyc: [8, 30], tokyo: [6, 18], sf: [4, 13], rio: [4, 14], miami: [3, 12], london: [4, 12], paris: [5, 7], dubai: [10, 36], hongkong: [12, 34], sydney: [5, 22], any: [6, 24] }[city];
+  const glass = !f.wall;
+  const floors = Math.round(range[0] + (range[1] - range[0]) * Math.pow(r(), 1.5)) + (glass ? 3 : 0), depth = 12;
+  const stepped = city !== 'paris' && floors > 9 && (city === 'nyc' || r() < 0.4);
   const tiers = stepped ? [[Math.max(4, Math.round(floors * R(0.35, 0.55))), 0], [0, R(1.4, 2.6)]] : [[floors, 0]];
   if (stepped) { tiers[1][0] = floors - tiers[0][0]; if (tiers[1][0] > 12) { const n = Math.round(tiers[1][0] * R(0.55, 0.75)); tiers.push([tiers[1][0] - n, tiers[1][1] + R(1.4, 2.4)]); tiers[1][0] = n; } }
   let y = base, front = base;
   tiers.forEach(([n, inset], k) => {
-    const h = n * floorH, w = Math.max(bayW * 2, width - inset * 2), d = depth - inset * 0.6;
-    put(key, 0, y + h / 2, -inset - d / 2, w, h, d);
-    for (const u of [-1, 1]) put(f.trim, u * (w / 2 - 0.3), y + h / 2, -inset + 0.02, 0.62, h, 0.5); // corner piers
-    if (f.trim !== 'trimDark') for (let j = 4; j < n - 1; j += 5) put(f.trim, 0, y + j * floorH, -inset + 0.06, w, 0.26, 0.4); // string courses
-    put(f.trim, 0, y + h + 0.3, -inset - d / 2 + 0.15, w + 0.5, 0.75, d + 0.5); // cornice and parapet
-    if (f.trim !== 'trimDark') put(f.trim, 0, y + h - 0.35, -inset + 0.2, w + 0.2, 0.3, 0.7);
+    const h = n * floorH, w = Math.max(f.bw * 2, width - inset * 2), d = depth - inset * 0.6, bays = Math.max(1, Math.floor((w - 0.5) / f.bw));
+    const bayAt = i => (i + 0.5 - bays / 2) * f.bw, floorAt = j => y + j * floorH;
+    put(key, 0, y + h / 2, -inset - d / 2, w, h, d, tint);
+    if (!glass) for (const u of [-1, 1]) put(f.trim, u * (w / 2 - 0.14), y + h / 2, -inset + 0.02, 0.3, h, 0.24);
+    put(f.trim, 0, y + h + 0.22, -inset - d / 2 + 0.15, w + 0.5, glass ? 0.45 : 0.7, d + 0.5); // cornice and parapet
+    if (!glass) { put(f.trim, 0, y + h - 0.12, -inset + 0.22, w + 0.2, 0.22, 0.66); for (let x = -w / 2 + 0.3; x < w / 2; x += 0.62) put('dentil', x, y + h - 0.34, -inset + 0.16, 0.2, 0.22, 0.32); }
+    // relief that stands proud of the wall, so the windows sit in real depth
+    const shown = k ? 0 : Math.min(n, 9);
+    if (f.extra === 'sills') for (let j = 0; j < shown; j++) for (let i = 0; i < bays; i++) { put(f.trim, bayAt(i), floorAt(j + 0.5) + f.cy - f.wh / 2 - 0.08, 0.11, f.ww + 0.3, 0.13, 0.24); put(f.trim, bayAt(i), floorAt(j + 0.5) + f.cy + f.wh / 2 + 0.16, 0.08, f.ww + 0.24, 0.2, 0.18); }
+    if (f.extra === 'rails') for (let j = 1; j < n; j++) { const long = j === 1 || j === n - 2, sill = floorAt(j + 0.5) + f.cy - f.wh / 2;
+      if (long) { put(f.trim, 0, sill - 0.08, 0.34, w, 0.14, 0.68); put('metal', 0, sill + 0.92, 0.64, w, 0.06, 0.05); for (let x = -w / 2 + 0.1; x < w / 2; x += 0.34) put('metal', x, sill + 0.45, 0.64, 0.025, 0.92, 0.025); }
+      else if (j < 9) for (let i = 0; i < bays; i++) { put('metal', bayAt(i), sill + 0.6, 0.14, f.ww + 0.1, 0.05, 0.05); for (let q = -2; q <= 2; q++) put('metal', bayAt(i) + q * f.ww / 4.4, sill + 0.3, 0.14, 0.025, 0.6, 0.025); } }
+    if (f.extra === 'balcony') for (let i = 0; i < bays; i++) if (r() < 0.45) for (let j = 1; j < Math.min(n, 9); j++) put('balcony', bayAt(i), floorAt(j) + 0.12, 0.04, (f.bw - 0.3) / 2.7, 1, 0.85);
+    if (f.extra === 'eyebrow') for (let j = 0; j < n; j++) put(f.trim, 0, floorAt(j + 0.5) + f.cy + f.wh / 2 + 0.14, 0.34, w + 0.1, 0.12, 0.72);
+    if (f.extra === 'ac') for (let i = 0, m = bays * 2; i < m; i++) { const x = bayAt(r() * bays | 0) + R(-0.4, 0.4), at = floorAt((r() * shown | 0) + 0.5) + f.cy - f.wh / 2 - 0.34; put('ac', x, at, 0.22, 0.8, 0.5, 0.45); put('fan', x + 0.14, at, 0.455, 0.9, 0.9, 1); }
+    if (f.extra === 'fins') for (let i = 0; i <= bays; i += glass ? 4 : 2) put('metal', (i - bays / 2) * f.bw, y + h / 2, -inset + 0.14, 0.09, h, 0.3);
+    if (f.extra === 'escape' && !k && bays > 2 && r() < 0.6) { const u = bayAt((r() * (bays - 1) | 0)) + f.bw / 2; for (let j = 1; j < Math.min(n, 8); j++) put('escape', u, floorAt(j) + 0.05, 0.08, (f.bw * 2) / 6.2, floorH / 3.4, 1); }
     y += h; if (!k) front = y;
   });
   // roof: plant room, tank or mast
   const inset = tiers[tiers.length - 1][1];
   put('trimDark', R(-width / 6, width / 6), y + 1.9, -inset - 6, R(3.5, 6), 3, 4);
-  if (floors > 12 && r() < 0.4) { put('helipad', 0, y + 0.85, -6, 8, 0.3, 8); for (const u of [-3.7, 3.7]) put('beacon', u, y + 1.1, -2.4, 0.3, 0.3, 0.3); }
+  if (city === 'paris') put('trimDark', 0, y + 1.2, -6, width - 0.8, 1.9, 9); // mansard
+  else if (floors > 12 && r() < 0.4) { put('helipad', 0, y + 0.85, -6, 8, 0.3, 8); for (const u of [-3.7, 3.7]) put('beacon', u, y + 1.1, -2.4, 0.3, 0.3, 0.3); }
   else if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1);
   if (floors > 16 && r() < 0.6) { const h = R(8, 20); put('pipe', 0, y + 3 + h / 2, -inset - 6, 0.3, h, 0.3); put('beacon', 0, y + 3 + h, -inset - 6, 0.4, 0.4, 0.4); }
   return front;

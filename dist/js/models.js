@@ -155,7 +155,9 @@ function fleetModel(t, road) {
   };
   const markers = (z0, z1, y) => { for (const k of [-1, 1]) for (let z = z0; z <= z1; z += 1.7) WL.push(rbox(0.04, 0.07, 0.16, k * (w + 0.01), y, z)); };
 
-  if (road && ROAD_BODIES[n]) {
+  if (road && ROAD_SHAPES[n]) {
+    ROAD_SHAPES[n](t, { P, D, G, RL, HL, WL, AD, w, L });
+  } else if (road && ROAD_BODIES[n]) {
     // Roof equipment is independent of the shared civilian body.
     if (n === 'taxi') {
       D.push(rbox(0.55, 0.045, 0.25, 0, 1.50, -0.12));

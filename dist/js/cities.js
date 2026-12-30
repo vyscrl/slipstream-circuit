@@ -210,12 +210,11 @@ function beach(scene, M, from, to, side) { // promenade wave mosaic, sand, then 
 function decoHotel(t, k) { // pastel Art Deco: stacked eyebrow ledges, a central name fin and neon trim
   const body = ['decoPink', 'decoMint', 'decoButter', 'decoSky', 'decoLilac', 'decoWhite'][k % 6], neon = ['neonPink', 'neonCyan', 'amber'][k % 3];
   const floors = 3 + (k * 7 % 3), h = floors * 3.5 + 1.2, w = 23;
-  t.box(body, w, h, 11, 0, h / 2, -3);
+  t.box(body, w, h + 0.4, 11, 0, h / 2 + 0.2, -3);
   for (const x of [-w / 2, w / 2]) t.cyl(body, 1.6, 1.6, h, x * 0.9, h / 2, 2.3, 16);
   for (let f = 1; f <= floors; f++) {
     const y = f * 3.5 + 0.4;
     t.box('white', w + 0.8, 0.22, 1.5, 0, y, 3); t.box(neon, w + 0.9, 0.09, 0.09, 0, y - 0.15, 3.8);
-    if (f < floors) for (let x = -w / 2 + 2.2; x < w / 2 - 1; x += 3.4) if (Math.abs(x) > 2.2) t.box((x * 3 + f + k | 0) % 3 ? 'lit' : 'dark', 2.2, 1.7, 0.15, x, y + 1.5, 2.56);
   }
   t.box(body, 4.2, h + 5, 1.4, 0, (h + 5) / 2, 3.1);
   for (const x of [-2.2, 2.2]) t.box(neon, 0.12, h + 5, 0.12, x, (h + 5) / 2, 3.85);
@@ -253,10 +252,10 @@ function buildPlaces(scene) {
   M.granite = std({ color: C(0x6a5c50), roughness: 0.92, emissive: C(0x1a0f0a) });
   M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
-  for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) M[name] = std({ color: C(hex), roughness: 0.7, emissive: C(hex).multiplyScalar(0.05) });
+  for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) { M[name] = facadeMaterial('deco'); M[name].color.copy(C(hex)).multiplyScalar(1.3); }
   // floodlights only read after dark: dim them under the daytime skies
   const dusk = 0.12 + 0.88 * TODS[W.map.tod].night;
-  for (const k in M) if (M[k].emissive) M[k].emissive.multiplyScalar(dusk);
+  for (const k in M) if (M[k].emissive && !M[k].extensions?.derivatives) M[k].emissive.multiplyScalar(dusk);
   const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };
   city.build(scene, M, L, put);
   for (const [a, b, side] of city.water) waterRibbon(scene, a * L, b * L, side);

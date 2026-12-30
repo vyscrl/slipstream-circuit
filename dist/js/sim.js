@@ -105,7 +105,17 @@ const TRAFFIC_TYPES = [
   { name: 'semi', len: 15.2, wid: 2.5, mass: 18000, w: 4, vk: 0.84, slow: true },
   { name: 'tanker', len: 13.2, wid: 2.45, mass: 16000, w: 2, vk: 0.8, slow: true, colors: ['#b9bec6', '#c9892b'] },
 ];
-const TRAFFIC_COLORS = ['#d9dadc', '#1b1c20', '#8a8d93', '#a31f2a', '#2a4f8a', '#e8e2c8', '#3b5a45', '#c9892b', '#6c3a7a', '#0f6a6e', '#e8d23a', '#d8582a', '#5a8fd8', '#f0f0f0'];
+// what is actually on the road: mostly white, black, grey and silver
+const PAINT_MIX = [['#e8e9ea', 24], ['#0e0f12', 20], ['#5a5e64', 18], ['#b4b8be', 15], ['#1c3560', 9], ['#8c1418', 8], ['#24402f', 2], ['#7a6448', 2], ['#c4681c', 2]];
+const roadPaint = () => { let r = rnd() * 100; return PAINT_MIX.find(p => (r -= p[1]) < 0)[0]; };
+// local liveries
+const TAXI_PAINT = { nyc: '#eab016', sf: '#e8a018', miami: '#e8d23a', rio: '#e8c21a', london: '#0a0b0d', paris: '#17181b', tokyo: '#12452c', hongkong: '#b81420', sydney: '#e9e9e6', dubai: '#d8ccb0' };
+const BUS_PAINT = { nyc: ['#dfe3e8', '#1f5a9a'], london: ['#b8121b'], hongkong: ['#b8121b', '#d8a21c'], paris: ['#dfe6e2', '#0f7a6e'], tokyo: ['#dfe3e8', '#2a8a58'], rio: ['#c9892b', '#1f5a9a'], sydney: ['#1f5a9a'], dubai: ['#c8b89a'], sf: ['#c9892b', '#dfe3e8'], miami: ['#1a8aa0'] };
+function trafficPaint(type) {
+  const city = W.map.city, list = type.name === 'taxi' ? [TAXI_PAINT[city] || '#eab016'] : type.name === 'bus' ? BUS_PAINT[city] || type.colors : type.colors;
+  return list ? list[(rnd() * list.length) | 0] : roadPaint();
+}
+const SIGNAL = 1.1; // seconds of indicator before a car starts to move over
 const TRAFFIC_WEIGHT = TRAFFIC_TYPES.reduce((a, t) => a + t.w, 0);
 
 const LANES = [-5.25, -1.8, 1.8, 5.25];
@@ -131,12 +141,11 @@ class Traffic {
     let ti = this.pickType(), type, lane, s;
     let ok = false;
     for (let k = 0; k < 60 && !ok; k++) {
-      type = TRAFFIC_TYPES[ti]; lane = (rnd() * (type.slow ? 2 : 4)) | 0; s = (this.centre + rng(lo, hi) + W.L) % W.L;
+      type = TRAFFIC_TYPES[ti]; lane = type.slow ? (rnd() * 2) | 0 : type.vk > 1.1 ? 2 + ((rnd() * 2) | 0) : (rnd() * 4) | 0; /* lorries right, quick ones left */ s = (this.centre + rng(lo, hi) + W.L) % W.L;
       ok = this.free(c, lane, s, type.len);
       if (!ok && k === 6) ti = 2; // crowded: try something short
     }
-    const colors = type.colors || TRAFFIC_COLORS;
-    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, home: (s - this.flow + W.L) % W.L, out: !ok, turn: 0, color: C(colors[(rnd() * colors.length) | 0]), crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
+    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, home: (s - this.flow + W.L) % W.L, out: !ok, turn: 0, color: C(trafficPaint(type)), next: -1, signal: 0, blink: 0, crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
     c.v = FLOW;
     if (!ok) { c.s = (this.centre + W.L / 2) % W.L; c.out = 1; } // no room: sit this one out, far away
     this.place(c);
@@ -147,15 +156,26 @@ class Traffic {
     for (let i = 0; i < n; i++) { const c = { lane: -1, s: 0, type: TRAFFIC_TYPES[0] }; this.cars.push(c); this.spawn(c, -BEHIND, AHEAD); if (Math.abs(wrapS(c.s - this.centre)) < 34) this.spawn(c, 60, AHEAD); }
   }
   // move over when the next lane has room: nothing close ahead or behind, and not the player
-  changeLane(c, player, ps) {
-    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > (c.type.slow ? 1 : 3)) return;
+  clearToMove(c, to, player, ps) {
     const near = (s, back, ahead) => { const d = wrapS(s - c.s); return d > -back && d < ahead; };
     const half = c.type.len / 2;
-    if (this.inRoute(to, c.s, c.type.len)) return;
+    if (this.inRoute(to, c.s, c.type.len)) return false;
     // never cut across the player's nose: the faster they close, the earlier cars must have finished moving
-    if (near(ps, 45 + half, clamp(((player.v || 0) - c.v) * 3, 30, 130) + half) && Math.abs(player.lat - LANES[to]) < 4.5) return;
-    if (this.cars.some(o => o !== c && o.lane === to && near(o.s, 13 + half + o.type.len / 2, 15 + half + o.type.len / 2))) return;
-    this.lanes[to].push(c); c.lane = to;
+    if (near(ps, 45 + half, clamp(((player.v || 0) - c.v) * (3 + SIGNAL), 30, 170) + half) && Math.abs(player.lat - LANES[to]) < 4.5) return false;
+    return !this.cars.some(o => o !== c && !o.out && (o.lane === to || o.next === to) && near(o.s, 13 + half + o.type.len / 2, 15 + half + o.type.len / 2));
+  }
+  // indicate first, then move if the space is still there
+  changeLane(c, player, ps) {
+    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > (c.type.slow ? 1 : 3)) return;
+    if (this.clearToMove(c, to, player, ps)) { c.next = to; c.signal = SIGNAL; }
+  }
+  signalStep(c, dt, player, ps) {
+    if (c.next >= 0 && (c.signal -= dt) <= 0) {
+      const to = c.next; c.next = -1;
+      if (this.clearToMove(c, to, player, ps)) { this.lanes[to].push(c); c.lane = to; }
+    }
+    const off = LANES[c.next >= 0 ? c.next : c.lane] - c.lat;
+    c.blink = Math.abs(off) > 0.25 ? Math.sign(off) : 0; // which indicator is flashing
   }
   update(dt, player, ps) {
     this.centre = ps; this.flow = (this.flow + FLOW * dt) % W.L;
@@ -183,7 +203,8 @@ class Traffic {
       c.v += clamp(Math.min(want, cruise) - c.v, -11 * dt, 5 * dt);
       // one that drifted into the route where nobody can see it is simply moved
       if ((c.rel < -30 || c.rel > 430) && Math.abs(lag) > 8 && this.inRoute(c.lane, c.s, 0)) { this.spawn(c, 600, AHEAD); continue; }
-      if (rnd() < dt * 0.03) this.changeLane(c, player, ps);
+      if (c.next < 0 && rnd() < dt * 0.035) this.changeLane(c, player, ps);
+      this.signalStep(c, dt, player, ps);
       const rate = c.type.name === 'bike' ? 3 : c.type.slow ? 1.1 : 1.8;
       const slide = clamp(LANES[c.lane] - c.lat, -rate * dt, rate * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
       c.s = (c.s + c.v * dt + W.L) % W.L; this.place(c);
