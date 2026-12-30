@@ -346,9 +346,11 @@ function buildRidge(scene, cfg, cx, cz, reach, r) {
       vec2 cell=floor(vec2(atan(vW.z,vW.x)*520.0,vW.y/5.0));
       float lamp=step(0.975,h21(cell))*smoothstep(130.0,10.0,vW.y);
       float d=length(cameraPosition-vW);
-      float haze=1.0-exp(-d*uHaze*0.45*(1.0-0.45*smoothstep(10.0,220.0,vW.y)));
-      c=mix(c,mix(uHor,uMid,smoothstep(40.0,380.0,vW.y)*0.55),haze);
-      c+=vec3(1.0,0.66,0.34)*lamp*uNight*1.4*(1.0-haze*0.6);
+      // the same air as the towers in front, a touch thicker so ridges always sit behind them
+      vec3 T=max(exp(-d*uHaze*(1.0-0.6*smoothstep(10.0,280.0,vW.y))*vec3(0.86,1.0,1.18)),vec3(0.2));
+      vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,vW.y)*0.7)+uSun*pow(max(dot(normalize(vW-cameraPosition),uSunDir),0.0),6.0)*0.24*(1.0-uNight*0.92);
+      c=c*T+air*(1.0-T);
+      c+=vec3(1.0,0.66,0.34)*lamp*uNight*1.4*mix(1.0,T.g,0.5);
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
