@@ -19,9 +19,9 @@ initMats();
 buildWorld(scene, renderer, QUALITY);
 const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod;
 initTod(todStart); regenEnv();
-const DENSITY = [['Light', 24], ['Medium', 55], ['Heavy', 100], ['Rush Hour', 170]];
+const DENSITY = [['Light', 40], ['Medium', 90], ['Heavy', 150], ['Rush Hour', 230]]; // cars within ~1.3 km of you
 let density = (() => { try { const v = localStorage.getItem('visceralTraffic'); return v === null ? 1 : clamp(+v | 0, 0, 3); } catch (e) { return 1; } })();
-const traffic = new Traffic(scene, 170); // buffers sized for the busiest level
+const traffic = new Traffic();
 traffic.setDensity(+QS.get('traffic') || DENSITY[density][1]);
 post = QS.get('post') === '0' ? null : new Post(renderer); if (post && !post.ok) post = null; if (post) renderer.toneMapping = THREE.NoToneMapping; if (post) post.size(innerWidth * pr, innerHeight * pr);
 const precip = W.map.precip ? new Precip(scene, W.map.precip) : null;
@@ -37,7 +37,7 @@ function renderPaintReflection() {
   cubeFace = (cubeFace + 1) % 6; if (++cubeReady < 6) return;
   for (const m of cur.modelPaint || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = 2.6; m.needsUpdate = true; }
 }
-const mirrorRT = new THREE.WebGLRenderTarget(320, 96); const mirrorCam = new THREE.PerspectiveCamera(38, 320 / 96, 0.3, 180);
+const mirrorRT = new THREE.WebGLRenderTarget(640, 186); const mirrorCam = new THREE.PerspectiveCamera(21, 640 / 186, 0.3, 260);
 const carsBuilt = []; let carIdx = QS.has('car') ? +QS.get('car') : CAR_SPECS.findIndex(s => s.id === 'enzo'), cur = null, veh = null;
 const headL = new THREE.SpotLight(0xfff0d8, 0, 90, 0.5, 0.65, 1); headL.position.set(0, 0.7, 2); const headT = new THREE.Object3D(); headT.position.set(0, 0.4, 30); headL.target = headT;
 const cabinL = new THREE.PointLight(0xffd9b0, 0, 4.2, 1.6); scene.add(cabinL);
@@ -58,25 +58,26 @@ function updateCockpitLight(dt) {
 }
 const _white = new THREE.Color(1, 1, 1);
 const headR = headL.clone(); headL.position.x = -0.6; headR.position.x = 0.6;
+initShowroom(renderer);
 function getCar(i) { if (!carsBuilt[i]) { carsBuilt[i] = buildCar(CAR_SPECS[i]); carsBuilt[i].root.traverse(o => { if (o.isMesh && o !== carsBuilt[i].parts.cab) o.receiveShadow = true; }); } return carsBuilt[i]; }
 function spawnPose(s, lane) { const q = posAt(s, lane); return { x: q.x, z: q.z, yaw: Math.atan2(q.tx, q.tz) }; }
-function selectCar(i, paint) {
-  if (cur) scene.remove(cur.root);
-  carIdx = (i + CAR_SPECS.length) % CAR_SPECS.length; cur = getCar(carIdx); scene.add(cur.root);
+function selectCar(i, paint, dir) {
+  const step = dir || Math.sign(i - carIdx) || 1;
+  if (cur && state !== 'menu') scene.remove(cur.root);
+  carIdx = (i + CAR_SPECS.length) % CAR_SPECS.length; cur = getCar(carIdx);
   if (paint != null) setPaint(cur, paint);
-  cur.body.add(headL, headR, headT); cur.mirrorTarget = null;
+  cur.mirrorTarget = null;
   cur.interior.mirrorMat.map = mirrorRT.texture; if (cur.interior.mirror) cur.interior.mirror.material = cur.interior.mirrorMat; cur.interior.mirrorMat.color.set(0xffffff); cur.interior.mirrorMat.needsUpdate = true;
-  mirrorRT.texture.wrapS = THREE.RepeatWrapping; mirrorRT.texture.repeat.x = -1; mirrorRT.texture.offset.x = 1;
   if (!veh) veh = new Vehicle(cur.spec); else { const o = { x: veh.x, z: veh.z, yaw: veh.yaw, vf: veh.vf, gear: veh.gear }; veh.setSpec(cur.spec); veh.reset(o.x, o.z, o.yaw); veh.vf = state === 'drive' ? Math.min(o.vf, veh.perf.top) : 0; veh.gear = o.gear; }
-  if (state === 'menu') { intro = 0; showSelection(); }
   setCockpitMode(cur, camMode === 0 && state === 'drive');
-  updateMenu();
+  if (state === 'menu') { showroomSelect(cur, step); showSelection(); }
+  else { scene.add(cur.root); cur.body.add(headL, headR, headT); updateMenu(); }
 }
 
 // ---------- state ----------
 let state = 'menu', camMode = QS.has('view') ? +QS.get('view') : W.map.canyon ? 2 : 0, paused = false;
 const keys = {}, look = { yaw: 0, pitch: 0, drag: null }, rq = { i: 0 };
-let showroomA = 0.8, roadHint = -1, lastS = 0, wanted = 0, units = 1, lightsOn = true, fpsOn = QS.has('fps'), dsm = 0, toastT = 0;
+let roadHint = -1, lastS = 0, wanted = 0, units = 1, lightsOn = true, fpsOn = QS.has('fps'), dsm = 0, toastT = 0;
 const camState = { yaw: 0, shake: 0 };
 let hornHeld = false, gpad = null, shotAuto = QS.has('auto');
 const surfDefs = [
@@ -88,29 +89,42 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on
 const MAKERS = /^(Mercedes-AMG|Aston Martin|[A-Za-z]+)/;
 const makerOf = s => s.id === 'concept' ? 'Concept' : /Corvette/.test(s.name) ? 'Chevrolet' : (s.name.match(MAKERS) || [''])[0];
 const modelOf = s => s.id === 'concept' ? s.name : s.name.replace(makerOf(s), '').trim() || s.name;
-let intro = 1, introShown = 0;
+let introShown = 0;
 function updateMenu() {
   const s = cur.spec, P = carPerf(s);
   $('carMaker').textContent = makerOf(s); $('carName').textContent = modelOf(s); $('carCount').textContent = `${carIdx + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.credit ? `${s.tag}  ·  ${s.credit}` : s.tag;
-  const stat = (id, v, text) => { $(id).style.width = Math.round(clamp(v, 0.04, 1) * 100) + '%'; $(id + 'V').textContent = text; };
-  stat('stTop', (P.topMph - 90) / 170, P.topMph + ' mph'); stat('stAcc', (8 - P.zeroSixty) / 5.8, P.zeroSixty.toFixed(1) + ' s'); stat('stPow', P.hp / 1000, P.hp + ' hp'); stat('stGrip', (s.phys.mu - 1.35) / 0.42, P.lb.toLocaleString() + ' lb');
+  const stat = (id, v, value, f) => { $(id).style.width = Math.round(clamp(v, 0.04, 1) * 100) + '%'; SHOW.goal[id] = { v: value, f }; };
+  stat('stTop', (P.topMph - 135) / 150, P.topMph, v => Math.round(v) + ' mph'); stat('stAcc', (7.2 - P.zeroSixty) / 5, P.zeroSixty, v => v.toFixed(1) + ' s'); stat('stPow', P.hp / 1000, P.hp, v => Math.round(v) + ' hp'); stat('stGrip', (P.lb - 1500) / 3500, P.lb, v => Math.round(v / 10) * 10 + ' lb');
   $('paintRow').innerHTML = ''; s.paints.forEach((pt, i) => { const b = document.createElement('button'); b.className = 'sw' + (i === cur.paintIdx ? ' on' : ''); b.style.background = '#' + pt.c.toString(16).padStart(6, '0'); b.title = pt.n; b.onclick = () => { setPaint(cur, i); updateMenu(); }; $('paintRow').appendChild(b); });
   $('paintName').textContent = s.paints[cur.paintIdx].n;
 }
-// selection: the card strip glides to the car, the panel slides in and the car rolls onto the set
+// the garage is browsed by maker; arrows step through whatever group is showing
+const BRANDS = [['All', () => true], ['BMW', /BMW/], ['Mercedes', /Mercedes/], ['Porsche', /Porsche/], ['Ferrari', /Ferrari/], ['Lamborghini', /Lamborghini/], ['McLaren', /McLaren/], ['Japan', /Toyota|Nissan|Mazda|Honda|Acura/], ['USA', /Chevrolet|Corvette|Ford|Dodge/], ['More', null]].map(([name, test]) => ({ name, test }));
+const inBrand = (b, s) => { if (typeof b.test === 'function') return true; if (b.test) return b.test.test(s.name); return !BRANDS.slice(1, -1).some(o => o.test.test(s.name)); };
+let brand = BRANDS[0];
+const groupOf = () => CAR_SPECS.map((s, i) => i).filter(i => inBrand(brand, CAR_SPECS[i]));
+function stepCar(d) { const g = groupOf(), at = g.indexOf(carIdx); selectCar(g[at < 0 ? 0 : (at + d + g.length) % g.length], 0, d); }
+function showBrand(b) {
+  brand = b; [...$('brands').children].forEach((el, k) => el.classList.toggle('on', BRANDS[k] === b));
+  [...$('strip').children].forEach((el, i) => el.classList.toggle('hide', !inBrand(b, CAR_SPECS[i])));
+  const g = groupOf(); if (!g.includes(carIdx)) selectCar(g[0], 0, 1); else showSelection();
+}
+// selection: the card strip glides to the car and the panel slides in while the stage swaps
 function showSelection() {
   updateMenu();
   const panel = document.querySelector('.car'); panel.classList.remove('in'); void panel.offsetWidth; panel.classList.add('in');
   const cards = $('strip').children;
   [...cards].forEach((b, i) => b.classList.toggle('on', i === carIdx));
-  if (cards[carIdx]) $('strip').scrollTo({ left: cards[carIdx].offsetLeft - ($('strip').clientWidth - cards[carIdx].offsetWidth) / 2, behavior: introShown++ ? 'smooth' : 'auto' });
-  for (const d of [1, -1, 2]) { const n = CAR_SPECS[(carIdx + d + CAR_SPECS.length) % CAR_SPECS.length]; if (n.model) loadModel(n.model.id, n.model.draco).catch(() => {}); }
+  if (cards[carIdx] && cards[carIdx].offsetWidth) $('strip').scrollTo({ left: cards[carIdx].offsetLeft - ($('strip').clientWidth - cards[carIdx].offsetWidth) / 2, behavior: introShown++ ? 'smooth' : 'auto' });
+  const g = groupOf(), at = g.indexOf(carIdx);
+  for (const d of [1, -1, 2]) { const n = CAR_SPECS[g[(at + d + g.length * 2) % g.length]]; if (n && n.model) loadModel(n.model.id, n.model.draco).catch(() => {}); }
 }
 
 function startDrive() {
   if (state === 'drive') return;
   if (!shotAuto) { snd.init(); snd.resume(); }
   steerSmooth = 0;
+  showroomLeave(); scene.add(cur.root); cur.body.add(headL, headR, headT);
   const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); veh.vf = 18; veh.gear = 2; sc.total = 0; showAll(false);
   { const at = QS.has('s') ? +QS.get('s') : 40; for (const c of traffic.cars) if (c.s - at > -30 && c.s - at < 45 && Math.abs(c.lat - 1.8) < 2) { c.s = (at + 50 + (c.s % 37)) % W.L; traffic.place(c); } }
   camState.yaw = p.yaw; roadHint = -1; $('menu').classList.add('hide'); $('hud').classList.remove('hide'); state = 'drive';
@@ -131,8 +145,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (state === 'menu') {
     if (!$('allCars').classList.contains('hide')) { if (e.code === 'Escape') showAll(false); return; }
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') selectCar(carIdx + 1, 0);
-    else if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectCar(carIdx - 1, 0);
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') stepCar(1);
+    else if (e.code === 'ArrowLeft' || e.code === 'KeyA') stepCar(-1);
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const n = cur.spec.paints.length; setPaint(cur, (cur.paintIdx + (e.code === 'ArrowUp' ? 1 : n - 1)) % n); updateMenu(); }
     else if (e.code === 'Enter' || e.code === 'Space') startDrive();
     return;
@@ -166,13 +180,13 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('pointerdown', event => {
   if (paused || event.button !== 0 || look.drag !== null) return;
   canvas.setPointerCapture(event.pointerId);
-  look.drag = event.pointerId;
+  look.drag = event.pointerId; SHOW.held = state === 'menu'; if (SHOW.held) SHOW.spin = 0;
   look.lx = event.clientX;
   look.ly = event.clientY;
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, event => {
-    if (look.drag === event.pointerId) look.drag = null;
+    if (look.drag === event.pointerId) { look.drag = null; SHOW.held = false; }
   });
 }
 canvas.addEventListener('pointermove', event => {
@@ -182,7 +196,7 @@ canvas.addEventListener('pointermove', event => {
   look.lx = event.clientX;
   look.ly = event.clientY;
   if (state === 'menu') {
-    showroomA -= dx * 0.008;
+    SHOW.yaw -= dx * 0.008; SHOW.spin = clamp(-dx * 0.25, -3, 3); // keeps turning after a flick
   } else {
     look.yaw = clamp(look.yaw + dx * 0.006, -2.2, 2.2);
     look.pitch = clamp(look.pitch - dy * 0.004, -0.5, 0.5);
@@ -209,14 +223,27 @@ function showAll(on) {
   $('allList').innerHTML = '';
   CAR_SPECS.forEach((s, i) => { const b = document.createElement('button'), P = carPerf(s); if (i === carIdx) b.className = 'on'; b.innerHTML = `${s.name}<small>${P.hp} hp  ·  ${P.topMph} mph</small>`; b.onclick = () => { selectCar(i, 0); showAll(false); }; $('allList').appendChild(b); });
 }
-CAR_SPECS.forEach((s, i) => { const b = document.createElement('button'); b.className = 'card'; b.innerHTML = `<small>${makerOf(s)}</small><b>${modelOf(s)}</b>`; b.onclick = () => { if (i !== carIdx) selectCar(i, 0); }; $('strip').appendChild(b); });
+CAR_SPECS.forEach((s, i) => {
+  const b = document.createElement('button'), at = (window.THUMBS || { ids: [] }).ids.indexOf(s.id); b.className = 'card';
+  b.innerHTML = `<i></i><small>${makerOf(s)}</small><b>${modelOf(s)}</b>`;
+  if (at >= 0) { const T = window.THUMBS, rows = Math.ceil(T.ids.length / T.cols); Object.assign(b.firstChild.style, { backgroundImage: `url(${T.src})`, backgroundSize: `${T.cols * 100}% ${rows * 100}%`, backgroundPosition: `${(at % T.cols) / (T.cols - 1) * 100}% ${Math.floor(at / T.cols) / (rows - 1) * 100}%` }); }
+  b.onclick = () => { if (i !== carIdx && !stripDragged) selectCar(i, 0); }; $('strip').appendChild(b);
+});
+BRANDS.forEach(b => { const el = document.createElement('button'); el.textContent = b.name; if (b === brand) el.className = 'on'; el.onclick = () => showBrand(b); $('brands').appendChild(el); });
+// drag the strip to flick through it
+let stripDragged = false;
+{ const st = $('strip'); let x0 = null, left = 0;
+  st.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { x0 = e.clientX; left = st.scrollLeft; stripDragged = false; } });
+  addEventListener('pointermove', e => { if (x0 == null) return; if (Math.abs(e.clientX - x0) > 6) { stripDragged = true; st.scrollLeft = left - (e.clientX - x0) * 1.3; } });
+  addEventListener('pointerup', () => { x0 = null; setTimeout(() => { stripDragged = false; }, 0); });
+}
 DENSITY.forEach(([name, n], i) => { const b = document.createElement('button'); b.textContent = name; if (i === density) b.className = 'on'; b.onclick = () => { density = i; traffic.setDensity(n); [...$('traffic').children].forEach((c, k) => c.classList.toggle('on', k === i)); try { localStorage.setItem('visceralTraffic', i); } catch (e) {} }; $('traffic').appendChild(b); });
 $('strip').addEventListener('wheel', e => { e.preventDefault(); $('strip').scrollLeft += e.deltaX + e.deltaY; }, { passive: false });
 $('btnAll').onclick = () => showAll(true); $('btnAllClose').onclick = () => showAll(false);
-$('btnDrive').onclick = startDrive; $('btnPrev').onclick = () => selectCar(carIdx - 1, 0); $('btnNext').onclick = () => selectCar(carIdx + 1, 0);
+$('btnDrive').onclick = startDrive; $('btnPrev').onclick = () => stepCar(-1); $('btnNext').onclick = () => stepCar(1);
 $('btnTouchPause').onclick = () => setPause(true);
 $('btnResume').onclick = () => setPause(false);
-$('btnMenu').onclick = () => { setPause(false); state = 'menu'; $('menu').classList.remove('hide'); $('hud').classList.add('hide'); veh.reset(veh.x, veh.z, veh.yaw); setCockpitMode(cur, false); snd.stopMusic(); snd.horn(false); };
+$('btnMenu').onclick = () => { setPause(false); state = 'menu'; $('menu').classList.remove('hide'); $('hud').classList.add('hide'); veh.reset(veh.x, veh.z, veh.yaw); setCockpitMode(cur, false); scene.remove(cur.root); for (const l of [headL, headR, headT]) if (l.parent) l.parent.remove(l); showroomSelect(cur, 1); showSelection(); snd.stopMusic(); snd.horn(false); };
 // touch pads
 const touch = { l: 0, r: 0, g: 0, b: 0, hb: 0, n: 0 };
 document.querySelectorAll('[data-t]').forEach(button => {
@@ -274,20 +301,13 @@ const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpE = new THRE
 function updateCar(dt) {
   const c = cur, v = veh;
   c.root.position.set(v.x, 0, v.z); c.root.rotation.y = v.yaw;
-  if (state === 'menu') {
-    const ready = !c.spec.model || c.ready;
-    if (ready) intro = Math.min(1, intro + dt / 0.9);
-    const e = 1 - Math.pow(1 - intro, 3), back = (1 - e) * 7;
-    c.root.position.set(v.x - Math.sin(v.yaw) * back, 0, v.z - Math.cos(v.yaw) * back);
-    v.wheelRot += dt * (1 - intro) * 30; $('spin').classList.toggle('hide', ready);
-  } else $('spin').classList.add('hide');
   const hover = c.spec.hover;
   c.body.rotation.x = v.pitch; c.body.rotation.z = v.roll * (hover ? 2.2 : 1); c.body.position.y = (hover ? 0.4 + Math.sin(performance.now() / 420) * 0.035 : 0) + Math.abs(v.roll) * 0.1;
   for (const w of c.wheels) {
     w.steer.rotation.y = w.front ? v.steer : 0; w.spin.rotation.x = w.side > 0 ? v.wheelRot : -v.wheelRot;
   }
   const ws = c.interior.wheelRim; ws.rotation.z = v.steer * 5.2 * 0 + steerSmooth * 1.6;
-  { const e = c.spec.eye; tmpV.set(e[0] * 0.2, e[1] + 0.12, e[2] + 0.55); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 0.42 + W.night * 0.18 : 0; }
+  { const e = c.spec.eye; tmpV.set(e[0] * 0.2, e[1] + 0.12, e[2] + 0.55); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 1.05 + W.night * 0.3 : 0; }
   // lights
   const night = W.night, hl = lightsOn && (night > 0.1 || true) ? 1 : 0;
   c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = headR.intensity = hl ? (0.2 + night * 2.2) * dim : 0;
@@ -313,14 +333,10 @@ function updateFx(dt) {
 function updateCamera(dt) {
   const v = veh, c = cur, spd = v.speed;
   c.root.updateMatrixWorld(true);
-  let fovT = (camMode === 0 ? 63 : camMode === 1 ? 76 : 66) + clamp(spd / 110, 0, 1) * (camMode === 0 ? 9 : camMode === 1 ? 22 : 18) + (state === 'menu' ? -22 : 0);
+  let fovT = (camMode === 0 ? 68 : camMode === 1 ? 76 : 66) + clamp(spd / 110, 0, 1) * (camMode === 0 ? 9 : camMode === 1 ? 22 : 18) ;
   fovT += v.boosting * (camMode === 0 ? 5 : camMode === 1 ? 12 : 4); camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.near = camMode === 0 ? 0.06 : 0.15; camera.updateProjectionMatrix();
   camState.shake = Math.max(0, camState.shake - dt * 2.5);
   const sh = camState.shake * 0.04 + v.boosting * 0.012 + clamp(spd / 100, 0, 1) * 0.0035 * (camMode === 0 ? 1 : 0.5) * (surf.dust ? 3 : 1);
-  if (state === 'menu') {
-    showroomA += dt * (0.16 + 1.6 * Math.pow(1 - intro, 2)); const r = 6.4 + (1 - intro) * 1.2, a = showroomA;
-    camera.position.set(v.x + Math.sin(a) * r, 1.5 + Math.sin(a * 0.5) * 0.3, v.z + Math.cos(a) * r); camera.lookAt(v.x, 0.25, v.z); return;
-  }
   if (look.drag === null) {
     const recenter = Math.exp(-4 * dt);
     look.yaw *= recenter;
@@ -333,7 +349,7 @@ function updateCamera(dt) {
     tmpE.set(v.pitch * 0.5, 0, v.roll * 0.45, 'YXZ'); tmpQ.setFromEuler(tmpE);
     const lyaw = look.back ? Math.PI : look.yaw;
     const steerLook = v.steer * 0.35 * (camMode === 0 ? 1 : 0) + clamp(v.vl * 0.012, -0.1, 0.1);
-    tmpE.set(look.pitch - (camMode === 0 ? 0.115 : 0), lyaw + steerLook + v.yaw + Math.PI, 0, 'YXZ');
+    tmpE.set(look.pitch - (camMode === 0 ? 0.1 : 0), lyaw + steerLook + v.yaw + Math.PI, 0, 'YXZ');
     camera.quaternion.setFromEuler(tmpE).multiply(tmpQ);
     const jit = sh * (camMode === 0 ? 0.45 : 1); camera.position.x += (rnd() - 0.5) * jit; camera.position.y += (rnd() - 0.5) * jit;
     return;
@@ -360,10 +376,9 @@ function updateCamera(dt) {
 }
 let mirrorTick = 0;
 function renderMirror() {
-  const c = cur, m = c.interior.mirror; m.getWorldPosition(mirrorCam.position);
-  mirrorCam.position.y += 0.03; mirrorCam.rotation.set(0, veh.yaw, 0, 'YXZ'); mirrorCam.rotation.x = 0.02; mirrorCam.updateMatrixWorld();
-  mirrorCam.updateMatrixWorld(); cullChunks(mirrorCam, 180, 60);
-  c.root.visible = false; const old = renderer.getRenderTarget(); renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(old); c.root.visible = true;
+  const c = cur; mirrorCam.position.set(veh.x, 1.45, veh.z); mirrorCam.rotation.set(-0.025, veh.yaw, 0, 'YXZ'); mirrorCam.updateMatrixWorld();
+  mirrorCam.updateMatrixWorld(); cullChunks(mirrorCam, 220, 90);
+  c.root.visible = false; const old = renderer.getRenderTarget(), tm = renderer.toneMapping; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(old); renderer.toneMapping = tm; c.root.visible = true;
 }
 function updateSun() {
   const s = W.sun, p = veh; const g = 1.5, qx = Math.round(p.x / g) * g, qz = Math.round(p.z / g) * g;
@@ -426,6 +441,7 @@ function frame(now) {
   }
   const dt = Math.min(0.05, elapsed);
   lastDt = dt;
+  if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; return; }
   fpsAvg += (1 / elapsed - fpsAvg) * 0.08;
   adaptSum += elapsed;
   adaptT++;
@@ -442,8 +458,7 @@ function frame(now) {
     }
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
-  if (state === 'drive') simFrame(dt);
-  else { veh.steer = Math.sin(now / 1200) * 0.2; veh.wheelRot += 0; veh.rpm = veh.p.idle + (Math.sin(now / 900) * 0.5 + 0.5) * 120; }
+  simFrame(dt);
   if (updateTod(dt)) regenEnv();
   updateTheme(state === 'drive' || state === 'menu' ? dt : 0);
   if (precip) { precip.mat.opacity = CY.rain; precip.mesh.visible = CY.rain > 0.01; }
@@ -454,23 +469,25 @@ function frame(now) {
     gearLabel = veh.reverse ? 'R' : String(veh.gear);
     if (frames % 2 === 0) drawCluster(cur, { kmh: veh.speed * 3.6, rpm: veh.rpm, redline: veh.p.redline, gearLabel, hb: veh.hb > 0.5, nitro: veh.nitro, boost: veh.boosting, lights: lightsOn });
     if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
-    if (frames % 3 === 1) renderMirror();
+    if (frames % 2 === 1) renderMirror();
+    { const I = cur.interior, f = veh.rpm / veh.p.redline; if (I.leds) I.leds.forEach((l, i) => l.material.color.setHex(f > 0.56 + i * 0.033 ? (i < 5 ? 0x2bff77 : i < 9 ? 0xffb020 : 0xff2038) : 0x0c0e10));
+      if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, CY.rain * 2.4, veh.speed); }
   }
   updateSun(); frames++;
-  if (camMode >= 2 || state === 'menu') renderPaintReflection();
+  if (camMode >= 2) renderPaintReflection();
   renderer.shadowMap.needsUpdate = true;
   traffic.render(W.night);
   cur.root.visible = !(state === 'menu' && cur.spec.model && !cur.ready); // no stand-in body while a car loads
   if (W.map.canyon) {
     roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
-    traffic.cars.length && CY.moving.types.forEach(set => hide.push(set[5]));
+    CY.moving.types.forEach(set => set.cyan && hide.push(set.cyan)); hide.push(...CY.moving.extras);
     CY.refl.render(renderer, scene, camera, hide);
   }
   if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.0 + (1 - W.night) * 0.6 + (W.map.canyon ? 0.25 : 0), bloom: 0.34 + W.night * 0.22, blur: sp * sp * 1.1 + veh.boosting * 0.8, ca: sp * 0.004 + veh.boosting * 0.004, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
-resize(); selectCar(carIdx, QS.has('paint') ? +QS.get('paint') : 0); intro = 0; showSelection();
+resize(); selectCar(carIdx, QS.has('paint') ? +QS.get('paint') : 0);
 { const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); }
 if (shotAuto) startDrive();
 $('loading').classList.add('hide');

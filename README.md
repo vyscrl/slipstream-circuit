@@ -1,6 +1,6 @@
 # Visceral's Race
 
-A browser highway racer built with three.js: 44 cars that accelerate and top out by their own power and weight, four neon-city maps plus All Nights (which slowly fades between them), four traffic levels, and cockpit, hood and chase views.
+A browser highway racer built with three.js: 44 cars (all reach at least 150 mph, each accelerating by its own power and weight), a showroom garage, four neon-city maps plus All Nights (which slowly fades between them), four traffic levels with 16 vehicle types, and cockpit, hood and chase views.
 
 **Play:** https://vyscrl.github.io/slipstream-circuit/
 

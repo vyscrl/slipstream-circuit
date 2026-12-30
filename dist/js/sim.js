@@ -4,12 +4,14 @@ const G = 9.81;
 const MPH = 2.23694, GEARS = [0.19, 0.31, 0.44, 0.57, 0.71, 0.85, 1.0];
 // every figure the car shows or drives with comes from its own power, weight, grip and top speed
 function carPerf(spec) {
-  const p = spec.phys, awd = /AWD/.test(spec.tag || ''), top = p.topKmh / 3.6, power = p.kw * 1000 * 0.85 / p.mass, roll = 0.15;
-  const drag = Math.max(0, power / top - roll) / (top * top); // engine and air balance exactly at the car's top speed
+  const p = spec.phys, awd = /AWD/.test(spec.tag || ''), power = 60 + p.kw * 1000 * 0.9 / p.mass, roll = 0.15; // the constant lets small cars get up to speed too
+  // every car does at least 150 mph; faster cars keep their lead over slower ones
+  const mph = 150 + Math.max(0, p.topKmh * 0.621371 - 121) * 0.92, top = mph / MPH;
+  const aim = top * 1.18, drag = Math.max(0, power / aim - roll) / (aim * aim); // a little headroom, so the top figure is actually reached
   const grip = G * Math.min(1.25, p.mu * 0.7), traction = grip * (awd ? 1 : 0.82);
   const push = (v, boost) => Math.min(traction * (1 + 0.1 * boost), power * (1 + 0.3 * boost) / Math.max(v, 4)) - roll - drag * v * v * (1 - 0.2 * boost);
   let v = 0, t = 0; while (v < 60 / MPH && t < 30) { v += push(v, 0) * 0.01; t += 0.01; }
-  return { top, push, grip, zeroSixty: t + 0.15, topMph: Math.round(p.topKmh * 0.621371), hp: Math.round(p.kw / 0.7457), lb: Math.round(p.mass * 2.20462 / 10) * 10, agility: clamp(p.mu / 1.6, 0.86, 1.1) * clamp(Math.pow(1500 / p.mass, 0.3), 0.85, 1.14) };
+  return { top, push, grip, zeroSixty: t + 0.15, topMph: Math.round(mph), hp: Math.round(p.kw / 0.7457), lb: Math.round(p.mass * 2.20462 / 10) * 10, agility: clamp(p.mu / 1.6, 0.86, 1.1) * clamp(Math.pow(1500 / p.mass, 0.3), 0.85, 1.14) };
 }
 class Vehicle {
   constructor(spec) { this.setSpec(spec); this.reset(0, 0, 0); }
@@ -38,7 +40,7 @@ class Vehicle {
     if (this.thr < 0.05 && this.brk < 0.05) a -= clamp(v, -1, 1) * (0.9 + v * v * 0.00045);
     a -= clamp(v, -1, 1) * this.hb * 5;
     if (v > top) a -= (v - top) * 0.6;
-    v += a * dt;
+    v = a > 0 && v <= top ? Math.min(v + a * dt, top) : v + a * dt;
     if (v < 0 && this.brk < 0.05) v = Math.min(0, v + dt * 10);
     const s = Math.abs(v);
     const reach = (8.6 + Math.min(s, 75) * 0.08) / (1 + Math.pow(s / 118, 1.35) * 0.4) * Math.min(1, s / 11.5) * (this.brk > 0.2 && v > 14 ? 1.2 : 1) * (1 + 0.35 * this.hb) * P.agility;
@@ -83,142 +85,98 @@ class Vehicle {
 }
 
 // ---------- traffic ----------
+// w: how common, vk: pace against its lane, slow: keeps to the two right-hand lanes
 const TRAFFIC_TYPES = [
-  { name: 'sedan', zMin: -2.3, zMax: 2.3, planF: 3.4, planR: 3.4, nTop: 2.4, nBot: 4, y0: prof([[-2.3, .35], [-1.6, .22], [1.6, .22], [2.3, .34]]), y1: prof([[-2.3, .9], [-1.6, .96], [0, .92], [1.0, .9], [2.0, .78], [2.3, .6]]), w: prof([[-2.3, .8], [-1.5, .9], [1.5, .9], [2.3, .8]]), cab: { zA: -1.4, zB: 0.8, n: 2.3, hr: prof([[-1.4, 0], [-.9, .3], [0, .44], [.5, .38], [.8, 0]]), wc: prof([[-1.4, .6], [-.8, .72], [.4, .74], [.8, .78]]) }, wbHalf: 1.3, R: 0.33, len: 4.6, wid: 1.8 },
-  { name: 'suv', zMin: -2.4, zMax: 2.4, planF: 3.6, planR: 3.8, nTop: 2.8, nBot: 4, y0: prof([[-2.4, .42], [-1.6, .3], [1.6, .3], [2.4, .42]]), y1: prof([[-2.4, 1.12], [-1.8, 1.14], [0, 1.1], [1.0, 1.08], [2.0, .95], [2.4, .8]]), w: prof([[-2.4, .85], [-1.6, .95], [1.6, .95], [2.4, .85]]), cab: { zA: -2.0, zB: 0.9, n: 2.6, hr: prof([[-2.0, 0], [-1.9, .5], [-.5, .66], [.5, .62], [.9, 0]]), wc: prof([[-2.0, .8], [-1.5, .86], [.4, .88], [.9, .86]]) }, wbHalf: 1.4, R: 0.37, len: 4.8, wid: 1.95 },
-  { name: 'hatch', zMin: -1.9, zMax: 1.9, planF: 3.2, planR: 3.4, nTop: 2.4, nBot: 4, y0: prof([[-1.9, .34], [-1.3, .22], [1.3, .22], [1.9, .32]]), y1: prof([[-1.9, .98], [-1.2, 1.0], [0, .94], [.8, .92], [1.6, .76], [1.9, .6]]), w: prof([[-1.9, .78], [-1.2, .86], [1.2, .86], [1.9, .78]]), cab: { zA: -1.7, zB: 0.7, n: 2.3, hr: prof([[-1.7, 0], [-1.4, .4], [-.4, .52], [.3, .46], [.7, 0]]), wc: prof([[-1.7, .62], [-1, .74], [.3, .76], [.7, .78]]) }, wbHalf: 1.2, R: 0.31, len: 3.8, wid: 1.72 },
+  // the first six also make up the parked and flying cars
+  { name: 'sedan', len: 4.6, wid: 1.8, mass: 1500, w: 16 },
+  { name: 'suv', len: 4.8, wid: 1.95, mass: 2100, w: 12, vk: 0.96 },
+  { name: 'hatch', len: 3.8, wid: 1.72, mass: 1150, w: 9 },
+  { name: 'van', len: 4.8, wid: 1.95, mass: 2300, w: 6, vk: 0.92 },
+  { name: 'pickup', len: 4.8, wid: 1.95, mass: 2200, w: 6, vk: 0.94 },
+  { name: 'coupe', len: 4.6, wid: 1.8, mass: 1350, w: 8, vk: 1.05 },
+  { name: 'taxi', len: 4.6, wid: 1.8, mass: 1550, w: 10, colors: ['#eab016'] },
+  { name: 'sports', len: 4.4, wid: 1.92, mass: 1350, w: 5, vk: 1.22 },
+  { name: 'limo', len: 7.6, wid: 1.9, mass: 2900, w: 2, vk: 0.9, colors: ['#0c0d10', '#e9e9e6'] },
+  { name: 'police', len: 4.7, wid: 1.85, mass: 1800, w: 3, vk: 1.14, colors: ['#171a22'] },
+  { name: 'ambulance', len: 5.6, wid: 2.1, mass: 3200, w: 2, vk: 1.12, colors: ['#e9eae6'] },
+  { name: 'bike', len: 2.3, wid: 0.8, mass: 320, w: 7, vk: 1.18 },
+  { name: 'boxtruck', len: 7.8, wid: 2.4, mass: 7000, w: 5, vk: 0.86, slow: true },
+  { name: 'bus', len: 11.6, wid: 2.5, mass: 12000, w: 4, vk: 0.8, slow: true, colors: ['#c9892b', '#1f5a9a', '#a31f2a', '#0f7a6e'] },
+  { name: 'semi', len: 15.2, wid: 2.5, mass: 18000, w: 4, vk: 0.84, slow: true },
+  { name: 'tanker', len: 13.2, wid: 2.45, mass: 16000, w: 2, vk: 0.8, slow: true, colors: ['#b9bec6', '#c9892b'] },
 ];
-(() => {
-  const suv = TRAFFIC_TYPES[1], sed = TRAFFIC_TYPES[0];
-  TRAFFIC_TYPES.push(Object.assign({}, suv, { name: 'van', y1: z => suv.y1(z) + 0.3, cab: Object.assign({}, suv.cab, { hr: z => suv.cab.hr(z) * 1.45 }) }));
-  TRAFFIC_TYPES.push(Object.assign({}, suv, { name: 'pickup', y1: z => z > 0.2 ? Math.min(suv.y1(z), 0.86 - Math.max(0, z - 1.4) * 0.12) : suv.y1(z), cab: Object.assign({}, suv.cab, { zB: 0.3, hr: z => z > 0.3 ? 0 : suv.cab.hr(z) * 0.95 }) }));
-  TRAFFIC_TYPES.push(Object.assign({}, sed, { name: 'coupe', y1: z => sed.y1(z) * 0.93, cab: Object.assign({}, sed.cab, { hr: z => sed.cab.hr(z) * 0.78 }) }));
-})();
 const TRAFFIC_COLORS = ['#d9dadc', '#1b1c20', '#8a8d93', '#a31f2a', '#2a4f8a', '#e8e2c8', '#3b5a45', '#c9892b', '#6c3a7a', '#0f6a6e', '#e8d23a', '#d8582a', '#5a8fd8', '#f0f0f0'];
+const TRAFFIC_WEIGHT = TRAFFIC_TYPES.reduce((a, t) => a + t.w, 0);
 
 const LANES = [-5.25, -1.8, 1.8, 5.25];
+const AHEAD = 1100, BEHIND = 220; // traffic lives in this window around the player, metres
+const wrapS = d => ((d % W.L) + W.L * 1.5) % W.L - W.L / 2;
 class Traffic {
-  constructor(scene, count) {
-    this.cars = []; this.meshes = [];
-    TRAFFIC_TYPES.forEach(t => {
-      t.arches = [{ z: t.wbHalf, r: t.R + 0.04, y: t.R }, { z: -t.wbHalf, r: t.R + 0.04, y: t.R }]; t.nTop = t.nTop; t.trim = null;
-      const sf = makeSurface(t), tubG = loftTub(t, sf), cabG = loftCabin(t, sf);
-      const colorize = (g, c, pick) => { const n = g.attributes.color.count; for (let i = 0; i < n; i++) g.attributes.color.setXYZ(i, c.r, c.g, c.b); };
-      colorize(tubG, new THREE.Color(1, 1, 1)); colorize(cabG, C(0x0b0d10));
-      // roof part in white: second group
-      const gr = cabG.groups[1]; const idx = cabG.index.array; for (let q = gr.start; q < gr.start + gr.count; q++) { const v = idx[q]; cabG.attributes.color.setXYZ(v, 1, 1, 1); }
-      cabG.index && (cabG.groups = []); tubG.groups = [];
-      const geo = mergeGeosIndexedColor([tubG, cabG]);
-      t.geo = geo; t.cap = count + 2; t.n = 0;
-      t.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45, envMapIntensity: 0.9 }), t.cap);
-      ENV_MATS.push(t.mesh.material); t.mesh.setColorAt(0, new THREE.Color(1,1,1)); t.mesh.count = 0; t.mesh.castShadow = true; t.mesh.frustumCulled = false; scene.add(t.mesh);
-      const wg = new THREE.CylinderGeometry(t.R, t.R, 0.24, 14).rotateZ(Math.PI / 2);
-      t.wheelMesh = new THREE.InstancedMesh(wg, M.tire, t.cap * 4); t.wheelMesh.count = 0; t.wheelMesh.frustumCulled = false; scene.add(t.wheelMesh);
-      const hg = new THREE.CylinderGeometry(t.R * 0.66, t.R * 0.66, 0.27, 10).rotateZ(Math.PI / 2);
-      t.hubMesh = new THREE.InstancedMesh(hg, new THREE.MeshStandardMaterial({ color: 0xb9bdc4, metalness: 0.9, roughness: 0.28, envMapIntensity: 1.2 }), t.cap * 4); ENV_MATS.push(t.hubMesh.material); t.hubMesh.count = 0; t.hubMesh.frustumCulled = false; scene.add(t.hubMesh);
-    });
-    this.dummy = new THREE.Object3D(); this.col = new THREE.Color();
-    for (let i = 0; i < count; i++) this.spawn(i, count);
-    const lens = new THREE.BoxGeometry(0.34, 0.12, 0.09);
-    this.lamps = [0xffefd5, 0xff273e].map(color => {
-      const material = new THREE.MeshBasicMaterial({ color });
-      const mesh = new THREE.InstancedMesh(lens, material, count * 2);
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      return mesh;
-    });
-  }
-  spawn(i, count, avoidS) {
-    const type = TRAFFIC_TYPES[(rnd() * TRAFFIC_TYPES.length) | 0], lane = avoidS == null ? i % 4 : (rnd() * 4) | 0, dir = 1;
-    const lat = LANES[lane];
-    let s = (i + rnd() * 0.8) / count * W.L; if (avoidS != null) s = avoidS;
-    const c = this.cars[i] || (this.cars[i] = {});
-    Object.assign(c, { type, ti: TRAFFIC_TYPES.indexOf(type), lane, dir, lat, s, v: 0, vmax: [23, 26, 29, 33][lane] * rng(0.9, 1.1) * (/van|suv|pickup/.test(type.name) ? 0.93 : 1), turn: 0, color: C(TRAFFIC_COLORS[(rnd() * TRAFFIC_COLORS.length) | 0]), crash: 0, nmF: undefined, nmGap: 99, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, wheel: 0 });
+  constructor() { this.cars = []; this.lanes = [[], [], [], []]; this.centre = 40; }
+  pickType() { let r = rnd() * TRAFFIC_WEIGHT; return TRAFFIC_TYPES.findIndex(t => (r -= t.w) < 0); }
+  free(c, lane, s, len) { return !this.cars.some(o => o !== c && o.lane === lane && Math.abs(wrapS(o.s - s)) < (len + o.type.len) / 2 + 7); }
+  // put a car somewhere between lo and hi metres from the player, on an empty bit of road
+  spawn(c, lo, hi) {
+    let ti = this.pickType(), type, lane, s;
+    for (let k = 0; k < 12; k++) {
+      type = TRAFFIC_TYPES[ti]; lane = (rnd() * (type.slow ? 2 : 4)) | 0; s = (this.centre + rng(lo, hi) + W.L) % W.L;
+      if (this.free(c, lane, s, type.len)) break;
+      if (k === 6) ti = 2; // crowded: try something short
+    }
+    const colors = type.colors || TRAFFIC_COLORS;
+    Object.assign(c, { type, ti, lane, lat: LANES[lane], s, vmax: [23, 26, 29, 33][lane] * rng(0.92, 1.08) * (type.vk || 1), turn: 0, color: C(colors[(rnd() * colors.length) | 0]), crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
     c.v = c.vmax * 0.9; this.place(c);
   }
-  place(c) {
-    const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx * c.dir, q.tz * c.dir) + (c.turn || 0);
+  place(c) { const q = posAt(c.s, c.lat); c.x = q.x; c.z = q.z; c.yaw = Math.atan2(q.tx, q.tz) + (c.turn || 0); }
+  setDensity(n) {
+    this.cars = [];
+    for (let i = 0; i < n; i++) { const c = { lane: -1, s: 0, type: TRAFFIC_TYPES[0] }; this.cars.push(c); this.spawn(c, -BEHIND, AHEAD); if (Math.abs(wrapS(c.s - this.centre)) < 34) this.spawn(c, 60, AHEAD); }
   }
-  setDensity(n) { this.cars = []; for (let i = 0; i < n; i++) this.spawn(i, n); }
   // move over when the next lane has room: nothing close ahead or behind, and not the player
   changeLane(c, player, ps) {
-    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > 3) return;
-    const near = (s, back, ahead) => { let d = ((s - c.s) % W.L + W.L * 1.5) % W.L - W.L / 2; return d > -back && d < ahead; };
-    if (near(ps, 45, 20) && Math.abs(player.lat - LANES[to]) < 3) return;
-    if (this.cars.some(o => o !== c && o.lane === to && near(o.s, 16, 18))) return;
-    c.lane = to;
+    const to = c.lane + (rnd() < 0.5 ? -1 : 1); if (to < 0 || to > (c.type.slow ? 1 : 3)) return;
+    const near = (s, back, ahead) => { const d = wrapS(s - c.s); return d > -back && d < ahead; };
+    const half = c.type.len / 2;
+    if (near(ps, 45 + half, 20 + half) && Math.abs(player.lat - LANES[to]) < 3) return;
+    if (this.cars.some(o => o !== c && o.lane === to && near(o.s, 13 + half + o.type.len / 2, 15 + half + o.type.len / 2))) return;
+    this.lanes[to].push(c); c.lane = to;
   }
   update(dt, player, ps) {
+    this.centre = ps;
+    for (const l of this.lanes) l.length = 0;
+    for (const c of this.cars) {
+      c.rel = wrapS(c.s - ps);
+      if (c.crash <= 0) this.lanes[c.lane].push(c);
+    }
+    for (const l of this.lanes) { l.sort((a, b) => a.rel - b.rel); l.forEach((c, i) => { c.lead = l[i + 1] || null; }); }
     for (const c of this.cars) {
       if (c.crash > 0) {
         c.crash -= dt; c.x += c.vx * dt; c.z += c.vz * dt; c.yaw += c.w * dt; const k = Math.pow(0.35, dt); c.vx *= k; c.vz *= k; c.w *= k;
-        if (c.crash <= 0) { const ahead = ps + (rnd() < 0.5 ? 1 : -1) * rng(500, 1500); this.spawn(this.cars.indexOf(c), this.cars.length, ((ahead % W.L) + W.L) % W.L); }
+        if (c.crash <= 0) this.spawn(c, 500, AHEAD);
         continue;
       }
-      // follow gap
+      // follow gap, bumper to bumper
       let gap = 1e9;
-      for (const o of this.cars) { if (o === c || o.crash > 0 || o.lane !== c.lane) continue; let d = (o.s - c.s) * c.dir; d = ((d % W.L) + W.L) % W.L; if (d < gap) gap = d; }
-      const pl = (ps - c.s) * c.dir; let pd = ((pl % W.L) + W.L) % W.L;
-      if (pd < gap && Math.abs(player.lat - c.lat) < 2.2) gap = pd;
-      const want = gap < 6 + c.v * 1.6 ? Math.max(0, (gap - 5.5) * 1.3) : c.vmax;
-      c.v += clamp(Math.min(want, c.vmax) - c.v, -9 * dt, 2.5 * dt);
-      if (rnd() < dt * (gap < 30 ? 0.18 : 0.025)) this.changeLane(c, player, ps);
-      const slide = clamp(LANES[c.lane] - c.lat, -1.8 * dt, 1.8 * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
-      c.s += c.v * dt * c.dir; if (c.s < 0) c.s += W.L; if (c.s >= W.L) c.s -= W.L;
-      this.place(c); c.wheel += c.v / c.type.R * dt;
-      // recycle if far from player along loop
-      let dd = Math.abs(((c.s - ps) % W.L + W.L) % W.L); dd = Math.min(dd, W.L - dd);
-      if (dd > W.L * 0.48 && rnd() < 0.002) { const ahead = ps + (rnd() < 0.5 ? 1 : -1) * rng(350, 900); this.spawn(this.cars.indexOf(c), this.cars.length, ((ahead % W.L) + W.L) % W.L); }
+      if (c.lead) gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2 + 4.6;
+      if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.3 + c.type.wid / 2) gap = Math.min(gap, -c.rel - c.type.len / 2 + 2.3);
+      const want = gap < 6 + c.v * 1.4 ? Math.max(0, (gap - 5.5) * 1.3) : c.vmax;
+      c.v += clamp(Math.min(want, c.vmax) - c.v, -11 * dt, 2.5 * dt);
+      if (rnd() < dt * (gap < 30 ? 0.2 : 0.025)) this.changeLane(c, player, ps);
+      const rate = c.type.name === 'bike' ? 3 : c.type.slow ? 1.1 : 1.8;
+      const slide = clamp(LANES[c.lane] - c.lat, -rate * dt, rate * dt); c.lat += slide; c.turn += ((dt > 0 ? Math.atan2(slide / dt, Math.max(c.v, 8)) : 0) - c.turn) * Math.min(1, dt * 6);
+      c.s = (c.s + c.v * dt + W.L) % W.L; this.place(c);
+      // left the window: come back at the far end
+      const d = wrapS(c.s - ps);
+      if (d < -BEHIND) this.spawn(c, 600, AHEAD); else if (d > AHEAD + 60) this.spawn(c, -BEHIND, -130);
     }
   }
-  render(night) {
-    if (W.map.canyon) { this.lamps.forEach(m => { m.visible = false; }); TRAFFIC_TYPES.forEach(t => { t.mesh.visible = t.wheelMesh.visible = t.hubMesh.visible = false; }); drawHoverTraffic(this.cars, performance.now() / 600); return; }
-    const d = this.dummy;
-    TRAFFIC_TYPES.forEach(t => { t.n = 0; t.wn = 0; });
-    let lampIndex = 0;
-    const hover = !!W.map.canyon, now = performance.now() / 600;
-    for (const [n, c] of this.cars.entries()) {
-      const lift = hover ? 0.55 + Math.sin(now + n * 1.7) * 0.07 : 0;
-      const t = c.type; d.position.set(c.x, lift, c.z); d.rotation.set(0, c.yaw, 0); d.scale.set(1, 1, 1); d.updateMatrix();
-      t.mesh.setMatrixAt(t.n, d.matrix); t.mesh.setColorAt(t.n, c.color); t.n++;
-      const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-      for (let k = 0; k < (hover ? 0 : 4); k++) {
-        const sx = k % 2 ? 1 : -1, sz = k < 2 ? 1 : -1, lx = sx * (t.w(sz * t.wbHalf) - 0.18), lz = sz * t.wbHalf;
-        d.position.set(c.x + lx * cy + lz * sy, t.R, c.z - lx * sy + lz * cy); d.rotation.set(c.wheel, c.yaw, 0, 'YXZ'); d.updateMatrix(); t.hubMesh.setMatrixAt(t.wn, d.matrix); t.wheelMesh.setMatrixAt(t.wn++, d.matrix);
-      }
-      d.rotation.set(0, c.yaw, 0);
-      for (const side of [-1, 1]) {
-        for (const [end, mesh] of this.lamps.entries()) {
-          const lz = end === 0 ? t.zMax - 0.12 : t.zMin + 0.12;
-          const lx = side * t.w(lz) * 0.68;
-          d.position.set(c.x + lx * cy + lz * sy, t.R + 0.13 + lift, c.z - lx * sy + lz * cy);
-          d.updateMatrix();
-          mesh.setMatrixAt(lampIndex, d.matrix);
-        }
-        lampIndex++;
-      }
-    }
-    for (const [end, mesh] of this.lamps.entries()) {
-      mesh.material.color.setHex(end === 0 ? 0xffefd5 : 0xff273e);
-      mesh.material.color.multiplyScalar(0.45 + night * 1.6);
-      mesh.count = lampIndex;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-    TRAFFIC_TYPES.forEach(t => { t.mesh.count = t.n; t.mesh.instanceMatrix.needsUpdate = true; if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true; t.wheelMesh.count = t.wn; t.wheelMesh.instanceMatrix.needsUpdate = true; t.hubMesh.count = t.wn; t.hubMesh.instanceMatrix.needsUpdate = true; });
-  }
-}
-function mergeGeosIndexedColor(list) {
-  let nv = 0, ni = 0; list.forEach(g => { nv += g.attributes.position.count; ni += g.index.count; });
-  const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), Cc = new Float32Array(nv * 3), I = new Uint32Array(ni);
-  let vo = 0, io = 0;
-  list.forEach(g => { P.set(g.attributes.position.array, vo * 3); N.set(g.attributes.normal.array, vo * 3); Cc.set(g.attributes.color.array, vo * 3); for (let i = 0; i < g.index.count; i++) I[io + i] = g.index.array[i] + vo; vo += g.attributes.position.count; io += g.index.count; });
-  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(Cc, 3)); out.setIndex(new THREE.BufferAttribute(I, 1)); return out;
+  render(night) { drawHoverTraffic(this.cars, performance.now() / 600, night); }
 }
 
 // ---------- collisions ----------
 function circlesOf(x, z, yaw, len, hw) {
-  const sy = Math.sin(yaw), cy = Math.cos(yaw), r = hw, off = Math.max(0, len / 2 - r - 0.1), out = [];
-  for (const o of [-off, 0, off]) out.push([x + sy * o, z + cy * o, r]);
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), r = hw, off = Math.max(0, len / 2 - r - 0.1), out = [], n = Math.max(2, Math.ceil(off * 2 / (r * 1.3)));
+  for (let i = 0; i <= n; i++) { const o = -off + off * 2 * i / n; out.push([x + sy * o, z + cy * o, r]); }
   return out;
 }
 function collideStatic(v, onHit) {
@@ -254,7 +212,7 @@ function collideStatic(v, onHit) {
 function collideTraffic(v, traffic, onHit) {
   const p = v.p, pc = circlesOf(v.x, v.z, v.yaw, p.len, p.halfW);
   for (const c of traffic.cars) {
-    const dx = c.x - v.x, dz = c.z - v.z; if (dx * dx + dz * dz > 100) continue;
+    const dx = c.x - v.x, dz = c.z - v.z, reach = c.type.len / 2 + 5; if (dx * dx + dz * dz > reach * reach) continue;
     const tc = circlesOf(c.x, c.z, c.yaw, c.type.len, c.type.wid / 2);
     for (const a of pc) for (const b of tc) {
       const ex = a[0] - b[0], ez = a[1] - b[1], d = Math.hypot(ex, ez), min = a[2] + b[2]; if (d >= min) continue;
@@ -263,9 +221,9 @@ function collideTraffic(v, traffic, onHit) {
       const cvx = c.crash > 0 ? c.vx : Math.sin(c.yaw) * c.v, cvz = c.crash > 0 ? c.vz : Math.cos(c.yaw) * c.v;
       const rvx = v.vx - cvx, rvz = v.vz - cvz, vn = rvx * nx + rvz * nz;
       if (vn < 0) {
-        const m1 = p.mass, m2 = 1500, j = -(1.25) * vn / (1 / m1 + 1 / m2);
+        const m1 = p.mass, m2 = c.type.mass, j = -(1.25) * vn / (1 / m1 + 1 / m2);
         v.impulse(nx * j, nz * j, a[0] - v.x, a[1] - v.z);
-        c.vx = cvx - nx * j / m2; c.vz = cvz - nz * j / m2; c.w += ((b[0] - c.x) * (-nz * j) - (b[1] - c.z) * (-nx * j)) / 3200 * -1; c.crash = 7; c.v = 0;
+        c.vx = cvx - nx * j / m2; c.vz = cvz - nz * j / m2; c.w += clamp(((b[0] - c.x) * (-nz * j) - (b[1] - c.z) * (-nx * j)) / (m2 * c.type.len * c.type.len / 10) * -1, -3, 3); c.crash = 7; c.v = 0;
         const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw); v.vx = sy * v.vf + cy * v.vl; v.vz = cy * v.vf - sy * v.vl;
         onHit && onHit(-vn);
       }

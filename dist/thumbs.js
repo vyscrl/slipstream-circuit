@@ -1,0 +1,1 @@
+window.THUMBS = { src: 'thumbs.jpg', cols: 5, ids: 'f458,concept,gt86,supra,m2,m8,m3e30,m3e36,m340i,m3f80,c63,a45,e63,amggt,amggtr,amgbs,c43,c8,c8dh,p1,m570,huracan,huracanf,aventador,countach,gallardo,sian,urus,p911,p930,gt3,r34,gtr,kenmeri,rx7,miata,mustang,challenger,camaro,db11,r8,sf90,f488,enzo'.split(',') };

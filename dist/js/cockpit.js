@@ -29,6 +29,124 @@ function facing(map, w, h, p, parent, tilt = -0.2) {
   m.position.copy(p); m.rotation.set(tilt, Math.PI, 0, 'YXZ'); parent.add(m); return m;
 }
 
+// ---------- cabin materials, mirror, lights and wet glass ----------
+let CABIN_TEX = null;
+function cabinTextures() { // leather grain and carbon weave, built once
+  if (CABIN_TEX) return CABIN_TEX;
+  const leather = pbrSet(256, 256, 4242, (a, h, ro, w, hh, r) => {
+    a.fillStyle = '#e8e8e8'; a.fillRect(0, 0, w, hh); h.fillStyle = '#808080'; h.fillRect(0, 0, w, hh); ro.fillStyle = grey(150); ro.fillRect(0, 0, w, hh);
+    for (let i = 0; i < 1500; i++) { const x = r() * w, y = r() * hh, s = 2 + r() * 5; h.fillStyle = `rgba(255,255,255,${0.15 + r() * 0.3})`; h.beginPath(); h.ellipse(x, y, s, s * (0.5 + r() * 0.5), r() * 3, 0, TAU); h.fill(); h.strokeStyle = 'rgba(0,0,0,.35)'; h.lineWidth = 1; h.stroke(); }
+    speckle(a, w, hh, r, 900, '90,90,90', 0.35, 2);
+  }, 1.6);
+  const carbon = pbrSet(256, 256, 99, (a, h, ro, w) => {
+    const n = 16, s = w / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const across = (i + j) % 4 < 2, g = a.createLinearGradient(i * s, j * s, i * s + (across ? 0 : s), j * s + (across ? s : 0));
+      g.addColorStop(0, '#6a6a6a'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#6a6a6a'); a.fillStyle = g; a.fillRect(i * s, j * s, s, s);
+      const k = h.createLinearGradient(i * s, j * s, i * s + (across ? 0 : s), j * s + (across ? s : 0)); k.addColorStop(0, '#303030'); k.addColorStop(0.5, '#c0c0c0'); k.addColorStop(1, '#303030'); h.fillStyle = k; h.fillRect(i * s, j * s, s, s);
+      ro.fillStyle = grey(across ? 60 : 105); ro.fillRect(i * s, j * s, s, s);
+    }
+  }, 1.2);
+  return (CABIN_TEX = { leather, carbon });
+}
+function surfaceUv(geo, scale) { // the donor has no usable uv: project along each vertex's strongest axis
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)), x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const [u, v] = ax > ay && ax > az ? [z, y] : ay > az ? [x, z] : [x, y]; uv[i * 2] = u * scale; uv[i * 2 + 1] = v * scale;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+// cut the donor's low windscreen header out of the driver's sightline
+function openHeader(group, body, eye) {
+  const v = new THREE.Vector3(), m = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  body.updateMatrixWorld(true); inv.copy(body.matrixWorld).invert();
+  group.traverse(o => {
+    if (!o.isMesh || !o.geometry.index) return;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const p = o.geometry.attributes.position, idx = o.geometry.index.array, keep = [], high = new Uint8Array(p.count);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); high[i] = v.y > eye.y - 0.012 && Math.abs(v.x) < 0.6 && v.z > eye.z - 0.3 && v.z < eye.z + 1.0 ? 1 : 0; }
+    for (let i = 0; i < idx.length; i += 3) if (!(high[idx[i]] || high[idx[i + 1]] || high[idx[i + 2]])) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+    if (keep.length < idx.length) { const g = o.geometry.clone(); g.setIndex(keep); o.geometry = g; }
+  });
+}
+function pill(w, h, r) {
+  const s = new THREE.Shape(), a = w / 2, b = h / 2;
+  s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b); return s;
+}
+// the rear-view mirror hangs from a slim header and is aimed at the driver
+function rearMirror(group, eye, mat) {
+  const W2 = 0.27, H2 = 0.078, at = V3(eye.x - 0.255, eye.y + 0.148, eye.z + 0.47);
+  const glass = new THREE.ShapeGeometry(pill(W2, H2, 0.026), 8), p = glass.attributes.position, uv = glass.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 - p.getX(i) / W2, p.getY(i) / H2 + 0.5); // left and right swap, like a mirror
+  const head = new THREE.Group(); head.position.copy(at); group.add(head);
+  const mir = new THREE.Mesh(glass, mat); mir.position.z = 0.012; head.add(mir);
+  const shell = new THREE.MeshStandardMaterial({ color: C(0x0b0b0e), roughness: 0.28, metalness: 0.4, envMapIntensity: 0.6 });
+  const back = new THREE.Mesh(new THREE.ExtrudeGeometry(pill(W2 + 0.016, H2 + 0.016, 0.032), { depth: 0.016, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 8 }), shell); back.position.z = -0.014; head.add(back);
+  head.lookAt(group.localToWorld(eye.clone()));
+  const bar = new THREE.Mesh(tube([[eye.x + 0.34, eye.y + 0.205, eye.z + 0.4], [eye.x, eye.y + 0.262, eye.z + 0.5], [eye.x - 0.38, eye.y + 0.268, eye.z + 0.52], [eye.x - 0.74, eye.y + 0.25, eye.z + 0.5], [eye.x - 1.02, eye.y + 0.19, eye.z + 0.4]], 0.017, 30), shell); group.add(bar);
+  group.add(new THREE.Mesh(tube([[at.x, at.y + 0.035, at.z + 0.01], [at.x - 0.005, at.y + 0.085, at.z + 0.035], [at.x - 0.01, eye.y + 0.268, eye.z + 0.52]], 0.007, 8), shell));
+  return mir;
+}
+// accent light strips laid onto the dash by casting from the driver's eye
+function ambientStrips(group, donor, eye, accent) {
+  group.updateMatrixWorld(true);
+  const rc = new THREE.Raycaster(), from = group.localToWorld(eye.clone()), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(1.7) });
+  for (const [x0, x1, dy, dz] of [[0.42, -0.98, -0.215, 0.5], [0.4, -0.95, -0.34, 0.44]]) {
+    const runs = [[]];
+    for (let k = 0; k <= 22; k++) {
+      const aim = group.localToWorld(V3(eye.x + x0 + (x1 - x0) * k / 22, eye.y + dy, eye.z + dz)), dir = aim.sub(from).normalize();
+      rc.set(from, dir); rc.far = 1.6;
+      const hit = rc.intersectObject(donor, true).find(h => !h.object.material.transparent), run = runs[runs.length - 1];
+      if (!hit) { if (run.length) runs.push([]); continue; }
+      const p = group.worldToLocal(hit.point.addScaledVector(dir, -0.008));
+      if (run.length && p.distanceTo(run[run.length - 1]) > 0.11) runs.push([p]); else run.push(p); // never bridge a gap in mid air
+    }
+    for (const pts of runs) {
+      if (pts.length < 4) continue;
+      const smooth = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; return V3((a.x + p.x * 2 + b.x) / 4, (a.y + p.y * 2 + b.y) / 4, (a.z + p.z * 2 + b.z) / 4); });
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(smooth), pts.length * 4, 0.0022, 5), mat));
+    }
+  }
+}
+function shiftLights(group, p) { // green, amber, red with the revs
+  const leds = [];
+  for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.006, 0.004), new THREE.MeshBasicMaterial({ color: 0x0a0a0a })); m.position.set(p.x + 0.077 - i * 0.014, p.y, p.z); group.add(m); leds.push(m); }
+  return leds;
+}
+// rain beads on the windscreen and two wipers that clear it
+function windscreen(group, eye) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const drops = document.createElement('canvas'); drops.width = 1024; drops.height = 512;
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.66), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  m.position.set(eye.x - 0.02, eye.y + 0.035, eye.z + 0.74); m.rotation.y = Math.PI; m.renderOrder = 12; group.add(m);
+  return { m, c, drops, tex, phase: 0, last: 0 };
+}
+function updateWindscreen(G, dt, rain, speed) {
+  G.m.visible = rain > 0.03; if (!G.m.visible) return;
+  const d = G.drops.getContext('2d'), x = G.c.getContext('2d'), w = 1024, h = 512;
+  for (let i = 0, n = Math.round(rain * dt * (150 + speed * 3)); i < n; i++) {
+    const px = rnd() * w, py = rnd() * h, r = 0.9 + rnd() * rnd() * 3.4;
+    d.fillStyle = 'rgba(190,215,255,.14)'; d.beginPath(); d.ellipse(px, py, r * 0.85, r, 0, 0, TAU); d.fill();
+    d.fillStyle = 'rgba(255,255,255,.45)'; d.beginPath(); d.arc(px - r * 0.25, py - r * 0.35, r * 0.28, 0, TAU); d.fill();
+    d.strokeStyle = 'rgba(0,0,0,.25)'; d.lineWidth = 1; d.beginPath(); d.arc(px, py, r, 0.2, 2.9); d.stroke();
+  }
+  G.phase = (G.phase + dt * 2.9) % TAU;
+  const swing = (1 - Math.cos(G.phase)) / 2, a = -Math.PI * 0.94 + swing * Math.PI * 0.7, pivots = [[w * 0.34, h * 1.12], [w * 0.8, h * 1.12]], L = h * 0.93;
+  d.save(); d.globalCompositeOperation = 'destination-out';
+  for (const [px, py] of pivots) { d.beginPath(); d.moveTo(px, py); d.arc(px, py, L, Math.min(a, G.last), Math.max(a, G.last) + 0.015); d.closePath(); d.fill(); }
+  d.restore(); G.last = a;
+  x.clearRect(0, 0, w, h); x.drawImage(G.drops, 0, 0); x.lineCap = 'round';
+  for (const [px, py] of pivots) {
+    const ex = px + Math.cos(a) * L, ey = py + Math.sin(a) * L;
+    x.strokeStyle = 'rgba(8,8,10,.95)'; x.lineWidth = 7; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * L * 0.62, py + Math.sin(a) * L * 0.62); x.stroke();
+    x.lineWidth = 11; x.beginPath(); x.moveTo(px + Math.cos(a) * L * 0.42, py + Math.sin(a) * L * 0.42); x.lineTo(ex, ey); x.stroke();
+    x.strokeStyle = 'rgba(150,170,200,.5)'; x.lineWidth = 1.5; x.stroke();
+  }
+  G.tex.needsUpdate = true;
+}
+
 function attachCockpit(car, S) {
   loadModel('cockpit', true).then(scene => {
     const src = scene.clone(true), holder = new THREE.Group(), group = new THREE.Group(); holder.add(src); group.add(holder);
@@ -53,15 +171,28 @@ function attachCockpit(car, S) {
         else if (n === 'plastic_gray') hide(0x26282e, 0.5, 0.3);
         else if (n === 'Ferrari_Yellow') hide(trimOf(S) === TRIM.ferrari ? 0xf2c200 : 0x26272b, 0.45);
         else if (n === 'metal_gray') hide(0x3b3e46, 0.36, 0.85);
+        else if (n === 'Carbon_Fiber') hide(0x17181d, 0.4, 0.45);
+        else if (n === '' || /DodgerBlue/.test(n)) hide(0x17171b, 0.55, 0.15);
         else if (/glass/i.test(n)) m = new THREE.MeshPhysicalMaterial({ name: n, color: C(0x0b141a), roughness: 0.02, transparent: true, opacity: 0.1, depthWrite: false });
-        m.envMapIntensity = n === 'Body_Color' ? 1.3 : /chrome|metal/i.test(n) ? 0.3 : 0.08; if (W.envRT) m.envMap = W.envRT.texture; ENV_MATS.push(m); mats.set(o.material, m);
+        m.envMapIntensity = n === 'Body_Color' ? 1.3 : /chrome/i.test(n) ? 0.4 : /metal/i.test(n) ? 0.25 : 0.1;
+        const tx = cabinTextures(), weave = n === 'Interior_dark' || n === 'plastic_gray' || n === 'Carbon_Fiber', hideLike = /Leather|Interior_light|Ferrari_Yellow|DodgerBlue/.test(n) || n === '';
+        if (hideLike) { m.map = tx.leather.map; m.normalMap = tx.leather.normalMap; m.normalScale = new THREE.Vector2(0.55, 0.55); m.roughnessMap = tx.leather.roughnessMap; m.roughness = 0.85; m.envMapIntensity = 0.14; }
+        if (weave) { m.map = tx.carbon.map; m.normalMap = tx.carbon.normalMap; m.normalScale = new THREE.Vector2(0.4, 0.4); m.roughnessMap = tx.carbon.roughnessMap; m.roughness = 1; m.metalness = 0.35; m.envMapIntensity = 0.45; }
+        if (hideLike || weave) m.color.multiplyScalar(weave ? 2.6 : 2.2);
+        if (W.envRT) m.envMap = W.envRT.texture; ENV_MATS.push(m); mats.set(o.material, m);
       }
       o.material = m;
+      if (o.material.normalMap && !o.userData.uv) { o.geometry = o.geometry.clone(); surfaceUv(o.geometry, /Interior_dark|plastic_gray|Carbon/.test(o.material.name) ? 9 : 7); }
     });
     car.body.add(group); car.body.updateMatrixWorld(true);
     const c = car.body.worldToLocal(centre(find('steering_wheel'))), pivot = new THREE.Group(), rim = new THREE.Group();
     pivot.position.copy(c); pivot.rotation.x = 0.38; group.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true); rim.attach(find('steering_wheel'));
     driverHands(rim, group, c);
+    const eye = V3(c.x, c.y + 0.285, c.z - 0.34);
+    { // twelve-o'clock stripe in the trim colour
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.022, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(0.8) })); mark.position.set(0, 0.164, -0.006); rim.add(mark);
+    }
+    openHeader(holder, car.body, eye);
     group.traverse(o => { if (o.isMesh && o.material && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
     if (badge) facing(canvasTex(128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e6e9ee'; x.font = `italic bold ${badge.length > 4 ? 22 : 36}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(badge, w / 2, h / 2); }, { repeat: false }), 0.07, 0.035, V3(0, 0, -0.048), rim, 0);
     const I = car.interior, at = (x, y, z) => V3(x, c.y + y, c.z + z);
@@ -70,17 +201,18 @@ function attachCockpit(car, S) {
     { // housings, so the screens read as part of the dash
       const shell = new THREE.MeshStandardMaterial({ color: C(0x0d0d10), roughness: 0.5, envMapIntensity: 0.35 });
       const house = (w, h, p, tilt) => { const g = new THREE.Group(); g.position.copy(p); g.rotation.set(tilt, Math.PI, 0, 'YXZ'); group.add(g);
-        for (const [geo, y, z] of [[rbox(w + 0.02, h + 0.018, 0.03), 0, -0.019], [rbox(w + 0.03, 0.014, 0.06), h / 2 + 0.012, -0.002]]) { const m = new THREE.Mesh(geo, shell); m.position.set(0, y, z); m.castShadow = m.receiveShadow = true; g.add(m); } };
-      house(0.235, 0.092, at(c.x, 0.168, 0.05), -0.14); house(0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), -0.22);
+        for (const [geo, y, z] of [[rbox(w + 0.012, h + 0.012, 0.022), 0, -0.015], [rbox(w + 0.018, 0.008, 0.045), h / 2 + 0.009, -0.006]]) { const m = new THREE.Mesh(geo, shell); m.position.set(0, y, z); m.castShadow = m.receiveShadow = true; g.add(m); } };
+      house(0.235, 0.092, at(c.x, 0.19, 0.05), -0.14);
+      I.leds = shiftLights(group, at(c.x, 0.248, 0.04)); house(0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), -0.22);
     }
-    facing(I.clusterTex, 0.235, 0.092, at(c.x, 0.168, 0.05), group, -0.14);
+    facing(I.clusterTex, 0.235, 0.092, at(c.x, 0.19, 0.05), group, -0.14);
     const dc = document.createElement('canvas'); dc.width = 384; dc.height = 224;
     const dt = new THREE.CanvasTexture(dc); dt.encoding = THREE.sRGBEncoding;
     facing(dt, 0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), group, -0.22);
     I.dashCanvas = dc; I.dashTex = dt; car.accent = '#' + accent.toString(16).padStart(6, '0');
-    const mir = facing(I.mirrorMat.map, 0.212, 0.056, at(c.x - 0.323, 0.297, -0.128), group, 0); mir.material = I.mirrorMat;
-    I.mirrorMat.side = THREE.DoubleSide; I.mirror = mir; I.wheelRim = rim; I.wheelPivot = pivot;
-    S.eye.splice(0, 3, c.x, c.y + 0.285, c.z - 0.4); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
+    I.mirrorMat.side = THREE.DoubleSide; I.mirrorMat.toneMapped = false; I.mirror = rearMirror(group, eye, I.mirrorMat);
+    ambientStrips(group, holder, eye, accent); I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
+    S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     car.donor = group; setCockpitMode(car, !!car.fp);
   }).catch(err => console.error(err.message || err));
 }

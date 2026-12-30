@@ -297,13 +297,14 @@ function buildCanyon(scene) {
 
   CY.key = new THREE.PointLight(0xffd9a0, 1.5, 11, 1.4); scene.add(CY.key);
   CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffb86a, 1.3, 26, 1.6); scene.add(p); return p; });
-  CY.fleet = new Fleet(scene, 260); CY.moving = new Fleet(scene, 180);
+  CY.fleet = new Fleet(scene, 260, 6); CY.moving = new Fleet(scene, 240); buildGlows(scene);
   buildFlyers(scene); buildParked();
   new THREE.TextureLoader().load(PHOTO.night_env.map, t => {
     t.encoding = THREE.sRGBEncoding; const pm = new THREE.PMREMGenerator(W.renderer); CY.envRT = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); regenEnv();
   });
   CY.refl = new PlanarMirror();
   buildDressing(scene);
+  buildScenery(scene);
   // glowing panels for the car's environment reflections
   W.envExtras = [[[5, 3, 1.4], 30, 8, -20], [[0.4, 2.6, 2.4], -30, 12, 5], [[1.3, 0.35, 0.2], 18, 3, 28], [[3, 2.4, 1.6], -8, 30, -12]].map(([c, x, y, z]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0], c[1], c[2]), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); return m; });
 }
@@ -393,14 +394,35 @@ function drawFlyers(dt, ps) {
   for (const c of CY.parked) if ((c.x - W.camX) ** 2 + (c.z - W.camZ) ** 2 < 260 * 260) F.add(c.ti, c.m, c.color);
   F.end();
 }
+const MAX_SEEN = 240;
+function buildGlows(scene) { // lamp halos and the light each hover car throws on the road
+  const g = new THREE.BufferGeometry(), n = MAX_SEEN * 2;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1));
+  CY.halo = new THREE.Points(g, W.glowMat); CY.halo.frustumCulled = false; CY.halo.renderOrder = 6; scene.add(CY.halo);
+  const mat = new THREE.MeshBasicMaterial({ map: W.tex.glowTex, color: new THREE.Color(0.1, 0.75, 1.0), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+  CY.under = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, MAX_SEEN); CY.under.frustumCulled = false; CY.under.renderOrder = 3; scene.add(CY.under);
+  CY.moving.extras = [CY.halo, CY.under];
+}
 function drawHoverTraffic(cars, now) {
-  const F = CY.moving; F.begin();
+  const F = CY.moving, pos = CY.halo.geometry.attributes.position, col = CY.halo.geometry.attributes.color, size = CY.halo.geometry.attributes.size; F.begin(); F.strobe(now);
+  let k = 0, u = 0;
+  const halo = (x, y, z, r, g, b, s) => { pos.setXYZ(k, x, y, z); col.setXYZ(k, r, g, b); size.setX(k, s); k++; };
   cars.forEach((c, n) => {
-    if ((c.x - W.camX) ** 2 + (c.z - W.camZ) ** 2 > 380 * 380) return;
-    _fo.position.set(c.x, 0.22 + Math.sin(now + n * 1.7) * 0.06, c.z); _fo.rotation.set(0, c.yaw, 0); _fo.scale.setScalar(1); _fo.updateMatrix();
+    const d2 = (c.x - W.camX) ** 2 + (c.z - W.camZ) ** 2;
+    if (d2 > 420 * 420) return;
+    const y = 0.22 + Math.sin(now + n * 1.7) * 0.06, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), L = c.type.len / 2;
+    _fo.position.set(c.x, y, c.z); _fo.rotation.set(0, c.yaw, 0); _fo.scale.setScalar(1); _fo.updateMatrix();
     F.add(c.ti, _fo.matrix, c.color);
+    if (u < MAX_SEEN && d2 < 200 * 200) { _fo.position.y = 0.05; _fo.scale.set(c.type.wid * 2.1, 1, c.type.len * 1.35); _fo.updateMatrix(); CY.under.setMatrixAt(u++, _fo.matrix); }
+    if (k < MAX_SEEN * 2 - 1 && d2 > 8 * 8) {
+      const bx = c.x - sy * (L + 0.12), bz = c.z - cy * (L + 0.12);
+      if ((W.camX - bx) * sy + (W.camZ - bz) * cy < 0) halo(bx, y + 0.76, bz, 1.0, 0.08, 0.05, 15); // only from behind
+      else if ((W.camX - c.x) * sy + (W.camZ - c.z) * cy > L) halo(c.x + sy * (L + 0.12), y + 0.56, c.z + cy * (L + 0.12), 1.0, 0.92, 0.72, 20); // headlamps, for the mirror
+      if (c.type.name === 'police' || c.type.name === 'ambulance') { const blue = Math.floor(now * 5) % 2; halo(c.x, y + (c.type.name === 'police' ? 1.55 : 2.6), c.z, blue ? 0.1 : 1, 0.12, blue ? 1 : 0.08, 38); }
+    }
   });
-  F.end();
+  F.end(); CY.under.count = u; CY.under.instanceMatrix.needsUpdate = true;
+  CY.halo.geometry.setDrawRange(0, k); pos.needsUpdate = col.needsUpdate = size.needsUpdate = true;
 }
 
 // ---------- planar reflection ----------
@@ -465,7 +487,7 @@ function cullChunks(view, far, detail) { // only the blocks this camera can see;
 }
 function updateCanyon(dt, view, ps) {
   CY.time += dt; CY.refl.u.uReflT.value = CY.time;
-  const cam = view.position; cullChunks(view, 310, 110);
+  const cam = view.position; cullChunks(view, 310, 130); updateScenery(dt, view, ps);
   W.camX = cam.x; W.camZ = cam.z; drawFlyers(dt, ps);
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;
   const i = Math.floor((((ps - 10) % W.L) + W.L) % W.L / 42);

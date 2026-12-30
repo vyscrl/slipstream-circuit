@@ -140,52 +140,130 @@ function hoverKit(car) {
 }
 
 // ---------- traffic fleet: one detailed hover model per traffic type ----------
-function fleetModel(t, i) {
-  const L = t.len / 2, w = t.wid / 2, P = [], D = [], G = [], RL = [], HL = [], C_ = [];
-  const box = t.name === 'van', bed = t.name === 'pickup', tall = t.name === 'suv' || t.name === 'hatch';
-  const roof = box ? 2.05 : tall ? 1.7 : t.name === 'coupe' ? 1.28 : 1.42;
-  P.push(loftHull([[-L, w * 0.88, 0.34, 0.78, 0.9], [-L * 0.8, w, 0.26, 0.9, 1.0], [L * 0.45, w * 0.98, 0.26, 0.86, 0.96], [L * 0.85, w * 0.86, 0.3, 0.68, 0.76], [L, w * 0.62, 0.38, 0.52, 0.56]]));
-  if (box) {
-    P.push(loftHull([[-L * 0.98, w * 0.94, 0.9, 1.9, roof, 0.8], [L * 0.2, w * 0.94, 0.9, 1.9, roof, 0.8]]));
-    G.push(loftHull([[L * 0.2, w * 0.9, 0.9, 1.55, 1.78, 0.7], [L * 0.62, w * 0.86, 0.9, 1.02, 1.1, 0.7]]));
-    for (let k = 0; k < 6; k++) D.push(rbox(t.wid * 0.9, 0.03, 0.05, 0, roof + 0.02, -L * 0.9 + k * L * 0.2));
-    D.push(rbox(0.03, 1.2, 0.04, 0, 1.4, -L * 0.99));
+// slots: 0 paint, 1 dark, 2 glass, 3 red lens, 4 head lens, 5 cyan, 6 warm light, 7 red strobe, 8 blue strobe, 9 side advert
+function fleetModel(t) {
+  const L = t.len / 2, w = t.wid / 2, P = [], D = [], G = [], RL = [], HL = [], C_ = [], WL = [], SA = [], SB = [], AD = [];
+  const n = t.name;
+  const lamps = (y, z0 = -L, z1 = L) => { for (const k of [-1, 1]) { RL.push(rbox(Math.min(0.34, w * 0.4), 0.11, 0.05, k * w * 0.68, y, z0 - 0.03)); HL.push(rbox(Math.min(0.3, w * 0.4), 0.07, 0.06, k * w * 0.45, y - 0.2, z1 + 0.01)); } };
+  const pods = zs => { for (const k of [-1, 1]) for (const z of zs) { D.push(rbox(0.36, 0.34, Math.min(0.9, t.len * 0.2), k * w * 0.9, 0.42, z)); C_.push(ringY(0.19, 0.035, k * w * 0.9, 0.22, z)); } };
+  const advert = (z0, z1, y0, y1, x) => { for (const k of [-1, 1]) AD.push(new THREE.PlaneGeometry(z1 - z0, y1 - y0).rotateY(k * Math.PI / 2).translate(k * x, (y0 + y1) / 2, (z0 + z1) / 2)); };
+  const cab = (z0, z1, top) => { // lorry cab between z0 and z1
+    P.push(loftHull([[z0, w * 0.96, 0.42, 1.5, top, 0.9], [z1 - 0.7, w * 0.96, 0.42, 1.5, top, 0.86], [z1, w * 0.9, 0.42, 1.35, 1.55, 0.8]]));
+    G.push(loftHull([[z1 - 0.75, w * 0.88, 1.5, top - 0.55, top - 0.2, 0.8], [z1 - 0.12, w * 0.84, 1.45, 1.55, 1.62, 0.8]]));
+    for (const k of [-1, 1]) { D.push(rbox(0.1, 0.5, 0.14, k * (w + 0.14), 1.9, z1 - 0.5)); WL.push(rbox(0.12, 0.05, 0.08, k * w * 0.7, top + 0.04, z1 - 0.8)); }
+    D.push(rbox(t.wid * 0.9, 0.5, 0.16, 0, 0.66, z1 + 0.02));
+  };
+  const markers = (z0, z1, y) => { for (const k of [-1, 1]) for (let z = z0; z <= z1; z += 1.7) WL.push(rbox(0.04, 0.07, 0.16, k * (w + 0.01), y, z)); };
+
+  if (n === 'bike') {
+    P.push(loftHull([[-L, 0.1, 0.55, 0.72, 0.85], [-0.5, 0.22, 0.4, 0.75, 0.9], [0.35, 0.26, 0.38, 0.85, 1.0], [L, 0.1, 0.5, 0.66, 0.72]]));
+    D.push(rbox(0.3, 0.2, 1.1, 0, 0.42, 0), rbox(0.42, 0.62, 0.34, 0, 1.3, -0.18, 0.55), rbox(0.2, 0.55, 0.22, -0.2, 0.82, -0.3, -0.5), rbox(0.2, 0.55, 0.22, 0.2, 0.82, -0.3, -0.5), rbox(0.56, 0.12, 0.5, 0, 1.32, 0.18, 0.2), rbox(0.66, 0.05, 0.05, 0, 1.08, 0.5));
+    G.push(new THREE.SphereGeometry(0.19, 12, 8).translate(0, 1.72, 0.04));
+    for (const z of [-0.85, 0.85]) { D.push(cylY(0.2, 0.24, 0.16, 0, 0.36, z, 14)); C_.push(ringY(0.22, 0.04, 0, 0.26, z)); }
+    RL.push(rbox(0.14, 0.07, 0.05, 0, 0.82, -L - 0.01)); HL.push(rbox(0.12, 0.09, 0.05, 0, 0.66, L));
+  } else if (n === 'semi' || n === 'boxtruck' || n === 'tanker') {
+    const cabLen = n === 'boxtruck' ? 2.1 : 2.9, front = L - cabLen;
+    cab(front + (n === 'boxtruck' ? 0 : 0.25), L, n === 'boxtruck' ? 2.5 : 3.0);
+    D.push(rbox(t.wid * 0.7, 0.3, t.len - 0.5, 0, 0.62, -0.1));
+    if (n === 'tanker') {
+      const len = front + L - 0.2, mid = (front - L) / 2;
+      P.push(cylZ(w * 0.95, w * 0.95, len, 0, 2.0, mid, 18));
+      for (const k of [-1, 1]) P.push(new THREE.SphereGeometry(w * 0.95, 18, 6, 0, TAU, 0, Math.PI / 2).rotateX(k * Math.PI / 2).scale(1, 1, 0.35).translate(0, 2.0, mid + k * len / 2));
+      for (let z = -L + 1.2; z < front - 0.6; z += 2.4) D.push(ringZ(w * 0.96, 0.05, 0, 2.0, z));
+      D.push(rbox(0.5, 0.08, len * 0.8, 0, 3.22, mid));
+    } else {
+      const top = n === 'semi' ? 3.55 : 3.1;
+      P.push(rbox(t.wid, top - 0.95, front + L - 0.2, 0, (top + 0.95) / 2, (front - L) / 2));
+      advert(-L + 0.5, front - 0.5, 1.3, top - 0.35, w + 0.02);
+      for (let z = -L + 0.1; z < front; z += 1.15) D.push(rbox(t.wid + 0.02, 0.04, 0.05, 0, top + 0.01, z));
+      D.push(rbox(0.04, top - 1.2, 0.04, 0, (top + 1) / 2, -L - 0.02));
+      for (const k of [-1, 1]) WL.push(rbox(0.16, 0.08, 0.05, k * w * 0.9, top - 0.12, -L - 0.02));
+    }
+    markers(-L + 0.4, front, 0.98);
+    pods(n === 'boxtruck' ? [-L + 0.9, L - 1.0] : [-L + 0.8, -L + 2.1, front - 0.6, L - 1.0]);
+    D.push(rbox(t.wid * 0.94, 0.3, 0.1, 0, 0.62, -L - 0.02)); lamps(0.92);
+  } else if (n === 'bus') {
+    P.push(loftHull([[-L, w * 0.94, 0.4, 2.7, 3.0, 0.82], [-L + 0.3, w, 0.34, 2.85, 3.18, 0.84], [L - 0.6, w, 0.34, 2.85, 3.18, 0.84], [L, w * 0.88, 0.42, 2.6, 2.85, 0.8]]));
+    for (const k of [-1, 1]) { for (let z = -L + 0.8; z < L - 1.7; z += 1.35) WL.push(rbox(0.04, 0.78, 1.12, k * (w - 0.005), 1.98, z + 0.56)); D.push(rbox(0.04, 1.9, 0.9, k * w, 1.45, L - 1.1), rbox(0.05, 0.14, t.len * 0.92, k * w, 1.32, 0)); }
+    G.push(rbox(t.wid * 0.82, 1.2, 0.08, 0, 1.85, L - 0.02), rbox(t.wid * 0.7, 0.7, 0.08, 0, 2.05, -L - 0.01));
+    WL.push(rbox(t.wid * 0.56, 0.2, 0.05, 0, 2.66, L + 0.01), rbox(t.wid * 0.4, 0.16, 0.05, 0, 2.66, -L - 0.02));
+    D.push(rbox(t.wid * 0.6, 0.18, t.len * 0.35, 0, 3.26, -L * 0.3));
+    pods([-L + 1.4, -L + 2.7, L - 1.8]); lamps(1.05);
   } else {
-    const back = bed ? -L * 0.05 : -L * (tall ? 0.78 : 0.55), front = L * 0.45;
-    G.push(loftHull([[back, w * 0.82, 0.92, 1.0, 1.04], [back + 0.35, w * 0.86, 0.92, roof - 0.2, roof - 0.02, 0.6], [front - 0.75, w * 0.86, 0.92, roof - 0.18, roof, 0.6], [front, w * 0.86, 0.9, 0.95, 0.98]]));
-    P.push(rbox(t.wid * 0.55, 0.05, Math.max(0.5, front - back - 1.15), 0, roof + 0.02, (back + front - 0.4) / 2));
-    if (bed) { for (const k of [-1, 1]) P.push(rbox(0.12, 0.3, L * 0.85, k * w * 0.86, 1.08, -L * 0.52)); D.push(rbox(0.75, 0.5, 0.8, -0.25, 1.25, -L * 0.5, 0, 0.2), cylY(0.28, 0.28, 0.7, 0.45, 1.34, -L * 0.65)); }
-    if (tall) for (const k of [-1, 1]) D.push(rbox(0.05, 0.05, 1.4, k * w * 0.5, roof + 0.1, -0.3));
+    const box = n === 'van' || n === 'ambulance', bed = n === 'pickup', tall = n === 'suv' || n === 'hatch', low = n === 'sports' || n === 'coupe';
+    const roof = n === 'ambulance' ? 2.45 : box ? 2.05 : tall ? 1.7 : n === 'sports' ? 1.18 : low ? 1.28 : 1.42;
+    const deck = n === 'sports' ? 0.82 : 0.96;
+    P.push(loftHull([[-L, w * 0.88, 0.34, 0.78, deck - 0.04], [-L * 0.8, w, 0.26, 0.9, deck + 0.04], [L * 0.45, w * 0.98, 0.26, deck - 0.1, deck], [L * 0.85, w * 0.86, 0.3, 0.68, n === 'sports' ? 0.68 : 0.76], [L, w * 0.62, 0.38, 0.52, 0.56]]));
+    if (box) {
+      P.push(loftHull([[-L * 0.98, w * 0.94, 0.9, roof - 0.15, roof, 0.8], [L * 0.2, w * 0.94, 0.9, roof - 0.15, roof, 0.8]]));
+      G.push(loftHull([[L * 0.2, w * 0.9, 0.9, 1.55, 1.78, 0.7], [L * 0.62, w * 0.86, 0.9, 1.02, 1.1, 0.7]]));
+      for (let k = 0; k < 6; k++) D.push(rbox(t.wid * 0.9, 0.03, 0.05, 0, roof + 0.02, -L * 0.9 + k * L * 0.2));
+      D.push(rbox(0.03, 1.2, 0.04, 0, 1.4, -L * 0.99));
+    } else {
+      const long = n === 'limo', back = bed ? -L * 0.05 : long ? -L * 0.72 : -L * (tall ? 0.78 : 0.55), front = long ? L * 0.56 : L * 0.45;
+      G.push(loftHull([[back, w * 0.82, 0.92, 1.0, 1.04], [back + 0.35, w * 0.86, 0.92, roof - 0.2, roof - 0.02, 0.6], [front - 0.75, w * 0.86, 0.92, roof - 0.18, roof, 0.6], [front, w * 0.86, 0.9, 0.95, 0.98]]));
+      P.push(rbox(t.wid * 0.55, 0.05, Math.max(0.5, front - back - 1.15), 0, roof + 0.02, (back + front - 0.4) / 2));
+      if (long) { for (let z = back + 1.1; z < front - 1; z += 1.05) for (const k of [-1, 1]) D.push(rbox(0.05, 0.42, 0.09, k * w * 0.78, 1.16, z)); for (const k of [-1, 1]) WL.push(rbox(0.03, 0.03, t.len * 0.6, k * w * 0.985, 0.62, 0)); }
+      if (bed) { for (const k of [-1, 1]) P.push(rbox(0.12, 0.3, L * 0.85, k * w * 0.86, 1.08, -L * 0.52)); D.push(rbox(0.75, 0.5, 0.8, -0.25, 1.25, -L * 0.5, 0, 0.2), cylY(0.28, 0.28, 0.7, 0.45, 1.34, -L * 0.65)); }
+      if (tall) for (const k of [-1, 1]) D.push(rbox(0.05, 0.05, 1.4, k * w * 0.5, roof + 0.1, -0.3));
+      if (n === 'taxi') { WL.push(rbox(0.5, 0.2, 0.24, 0, roof + 0.16, -0.15)); for (const k of [-1, 1]) for (let i = 0; i < 14; i++) D.push(rbox(0.03, 0.09, 0.16, k * (w * 0.985), 0.7 + (i % 2) * 0.09, -1.1 + i * 0.16)); }
+      if (n === 'sports') { D.push(rbox(t.wid * 0.92, 0.04, 0.32, 0, 1.16, -L + 0.18, -0.08)); for (const k of [-1, 1]) { D.push(rbox(0.05, 0.3, 0.14, k * w * 0.6, 1.0, -L + 0.2)); C_.push(rbox(0.025, 0.035, t.len * 0.6, k * w * 0.99, 0.34, 0)); } }
+    }
+    if (n === 'police' || n === 'ambulance') {
+      const y = roof + 0.11, z = n === 'police' ? -0.2 : L * 0.1;
+      SA.push(rbox(0.46, 0.14, 0.26, -0.28, y, z)); SB.push(rbox(0.46, 0.14, 0.26, 0.28, y, z)); D.push(rbox(1.1, 0.06, 0.32, 0, y - 0.09, z));
+      if (n === 'police') for (const k of [-1, 1]) WL.push(rbox(0.04, 0.24, 1.5, k * w * 0.985, 0.72, 0));
+      else for (const k of [-1, 1]) { SA.push(rbox(0.04, 0.2, t.len * 0.7, k * w * 0.96, 1.3, -0.5)); SB.push(rbox(0.3, 0.12, 0.05, k * 0.6, 2.2, -L * 0.985)); }
+    }
+    D.push(rbox(t.wid * 0.94, 0.2, 0.14, 0, 0.44, -L + 0.02), rbox(t.wid * 0.6, 0.14, 0.14, 0, 0.42, L - 0.03), rbox(t.wid * 0.7, 0.2, 0.05, 0, 0.66, -L - 0.01));
+    for (let k = 0; k < 5; k++) D.push(rbox(0.5, 0.025, 0.06, 0, 0.99, -L * 0.82 + k * 0.1));
+    D.push(cylY(0.006, 0.01, 0.6, -w * 0.7, roof - 0.1, -L * 0.45, 5));
+    for (const k of [-1, 1]) {
+      D.push(rbox(0.12, 0.18, t.len * 0.56, k * w * 0.98, 0.36, 0), rbox(0.07, 0.07, 0.15, k * (w + 0.05), 1.0, L * 0.34));
+      D.push(cylZ(0.14, 0.17, 0.2, k * w * 0.45, 0.45, -L - 0.05, 14, true)); C_.push(ringZ(0.09, 0.02, k * w * 0.45, 0.45, -L - 0.1));
+    }
+    pods([-L * 0.64, L * 0.64]); lamps(0.74);
+    for (let k = 0; k < 9; k++) RL.push(rbox(0.05, 0.035, 0.03, -0.24 + k * 0.06, 0.74, -L - 0.04));
   }
-  D.push(rbox(t.wid * 0.94, 0.2, 0.14, 0, 0.44, -L + 0.02), rbox(t.wid * 0.6, 0.14, 0.14, 0, 0.42, L - 0.03), rbox(t.wid * 0.7, 0.2, 0.05, 0, 0.66, -L - 0.01));
-  for (let k = 0; k < 5; k++) D.push(rbox(0.5, 0.025, 0.06, 0, 0.99, -L * 0.82 + k * 0.1));
-  D.push(cylY(0.006, 0.01, 0.6, -w * 0.7, roof - 0.1, -L * 0.45, 5));
-  for (const k of [-1, 1]) {
-    D.push(rbox(0.12, 0.18, t.len * 0.56, k * w * 0.98, 0.36, 0), rbox(0.07, 0.07, 0.15, k * (w + 0.05), 1.0, L * 0.34));
-    for (const z of [-L * 0.64, L * 0.64]) { D.push(rbox(0.36, 0.34, 0.78, k * w * 0.94, 0.42, z)); C_.push(ringY(0.19, 0.03, k * w * 0.94, 0.22, z)); }
-    D.push(cylZ(0.14, 0.17, 0.2, k * w * 0.45, 0.45, -L - 0.05, 14, true)); C_.push(ringZ(0.09, 0.02, k * w * 0.45, 0.45, -L - 0.1));
-    RL.push(rbox(0.34, 0.11, 0.05, k * w * 0.68, 0.74, -L - 0.03)); HL.push(rbox(0.3, 0.07, 0.06, k * w * 0.4, 0.52, L + 0.01));
-  }
-  for (let k = 0; k < 9; k++) RL.push(rbox(0.05, 0.035, 0.03, -0.24 + k * 0.06, 0.74, -L - 0.04));
-  return [P, D, G, RL, HL, C_].map((l, n) => mergeSurf(l, n ? 0.8 : 0.45));
+  return [P, D, G, RL, HL, C_, WL, SA, SB].map((l, i) => (l.length ? mergeSurf(l, i ? 0.8 : 0.45) : null)).concat(AD.length ? mergeAds(AD) : null);
+}
+function mergeAds(list) { // keep each panel's own 0..1 uv
+  const gs = list.map(g => g.toNonIndexed()), out = new THREE.BufferGeometry();
+  for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]]) { const a = new Float32Array(gs.reduce((s, g) => s + g.attributes[key].array.length, 0)); let o = 0; for (const g of gs) { a.set(g.attributes[key].array, o); o += g.attributes[key].array.length; } out.setAttribute(key, new THREE.BufferAttribute(a, size)); }
+  return out;
+}
+function advertTexture(k) { // invented brands
+  const [name, line, a, b] = [['NOVA COLA', 'ZERO GRAVITY', '#35d6ff', '#1a2aff'], ['KAIJU FREIGHT', 'WE MOVE MOUNTAINS', '#ff5a1f', '#7a0a30']][k];
+  return canvasTex(512, 160, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.2)'; x.beginPath(); x.arc(w * 0.86, h * 0.35, 74, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = 'italic 900 52px sans-serif'; x.fillText(name, 20, 86, w - 40); x.font = '700 22px sans-serif'; x.fillText(line, 24, 126); }, { repeat: false });
 }
 function fleetMaterials() {
-  const rough = photoTex('rust', 'rough', 1);
+  const rough = photoTex('rust', 'rough', 1), lit = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
   return [
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, roughnessMap: rough, metalness: 0.6, envMapIntensity: 1.8 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, roughnessMap: rough, metalness: 0.55, envMapIntensity: 1.8 }),
     new THREE.MeshStandardMaterial({ color: C(0x101214), roughness: 0.5, metalness: 0.7, envMapIntensity: 1.3 }),
     new THREE.MeshStandardMaterial({ color: C(0x05090c), roughness: 0.04, metalness: 0.6, envMapIntensity: 2.6 }),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 0.16, 0.08) }),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.2) }),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 1.5, 2.0) }),
+    lit(3.6, 0.16, 0.08), lit(3.2, 2.9, 2.2), lit(0.1, 1.5, 2.0), lit(2.2, 1.45, 0.65), lit(5, 0.1, 0.1), lit(0.1, 0.4, 6),
   ];
 }
 class Fleet {
-  constructor(scene, cap) {
+  constructor(scene, cap, kinds = TRAFFIC_TYPES.length) {
     const mats = fleetMaterials();
-    this.types = TRAFFIC_TYPES.map((t, i) => fleetModel(t, i).map(g => { const m = new THREE.InstancedMesh(g, mats[this.n = (this.n || 0) % 6], cap); this.n++; m.frustumCulled = false; if (m.material === mats[0]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; scene.add(m); return m; }));
+    this.strobes = [mats[7], mats[8]];
+    this.types = TRAFFIC_TYPES.slice(0, kinds).map(t => {
+      const set = [];
+      fleetModel(t).forEach((g, slot) => {
+        if (!g) return;
+        const mat = slot === 9 ? new THREE.MeshBasicMaterial({ map: advertTexture(t.name === 'boxtruck' ? 1 : 0), color: new THREE.Color(1.35, 1.35, 1.35) }) : mats[slot];
+        const m = new THREE.InstancedMesh(g, mat, cap); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); set.push(m);
+        if (slot === 0) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+        if (slot === 5) set.cyan = m;
+      });
+      return set;
+    });
+    this.extras = [];
   }
   begin() { this.types.forEach(set => set.forEach(m => { m.count = 0; })); }
-  add(ti, matrix, color) { const set = this.types[ti], i = set[0].count; if (i >= set[0].instanceMatrix.count) return; set.forEach(m => { m.setMatrixAt(i, matrix); m.count = i + 1; }); set[0].setColorAt(i, color); }
-  end() { this.types.forEach(set => set.forEach((m, k) => { m.instanceMatrix.needsUpdate = true; if (!k && m.instanceColor) m.instanceColor.needsUpdate = true; })); }
+  add(ti, matrix, color) { const set = this.types[ti], i = set[0].count; if (i >= set[0].instanceMatrix.count) return; for (const m of set) { m.setMatrixAt(i, matrix); m.count = i + 1; } set[0].setColorAt(i, color); }
+  strobe(t) { const on = Math.floor(t * 5) % 2; this.strobes[0].color.setRGB(on ? 6 : 0.5, 0.05, 0.05); this.strobes[1].color.setRGB(0.05, on ? 0.1 : 0.4, on ? 0.5 : 7); }
+  end() { this.types.forEach(set => set.forEach((m, k) => { m.visible = m.count > 0; if (!m.visible) return; m.instanceMatrix.needsUpdate = true; if (!k && m.instanceColor) m.instanceColor.needsUpdate = true; })); }
 }
