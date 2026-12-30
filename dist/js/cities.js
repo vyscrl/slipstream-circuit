@@ -362,7 +362,7 @@ addEventListener('DOMContentLoaded', () => {
     #routeOpen{width:100%;padding:10px 12px;text-align:left;color:#fff;font:inherit;letter-spacing:inherit}
     #routeOpen strong{display:block;margin-top:4px;font-size:13px;letter-spacing:normal}
     #routePicker{box-sizing:border-box;width:min(920px,calc(100% - 24px));max-height:85dvh;
-      padding:20px;border:1px solid #53617e;border-radius:18px;background:#101725;color:#fff}
+      margin:auto;padding:20px;border:1px solid #53617e;border-radius:18px;background:#101725;color:#fff}
     #routePicker::backdrop{background:#060913dc}
     #routePicker header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
     #routePicker h2{margin:0}
