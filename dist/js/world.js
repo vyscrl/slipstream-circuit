@@ -401,8 +401,6 @@ function buildWorld(scene, renderer, quality) {
       bCount++; s += w + rng(4, 12);
     }
   }
-  // distant skyline
-  for (let k = 0; k < Math.round(90 * W.map.skyline); k++) { const th = k / 90 * TAU, r = rng(1700, 2200), h = rng(60, 280) * Math.max(1, W.map.skyline), w = rng(40, 90); addBox(Math.cos(th) * r, Math.sin(th) * r, w, w, h, th, C(W.map.id === 'neon' ? '#4a3f8a' : '#7d86a6')); }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2)); bg.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3)); bg.setIndex(bi);
   W.bMat = new THREE.MeshStandardMaterial({ map: T.facade, emissiveMap: T.lit, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.7 });
   const bmesh = addMesh(bg, W.bMat, { cast: true, cull: false }); W.buildings = bmesh;
@@ -436,13 +434,33 @@ function buildWorld(scene, renderer, quality) {
   palms.castShadow = true; palms.frustumCulled = false; scene.add(palms);
 
   // ---------- street lamps ----------
-  const lg = mergeGeos([new THREE.CylinderGeometry(0.07, 0.1, 9, 8).translate(0, 4.5, 0), new THREE.BoxGeometry(2.4, 0.08, 0.08).translate(-1.2, 9, 0), new THREE.BoxGeometry(0.9, 0.12, 0.32).translate(-2.3, 8.93, 0)]);
-  const lamps = [], lampMesh = [];
-  for (let s = 10, k = 0; s < W.L; s += 42, k++) { const side = k % 2 ? 1 : -1, q = posAt(s, side * (ROAD_HALF + 1.6)); lamps.push({ x: q.x, z: q.z, tx: q.tx, tz: q.tz, side }); }
-  const lm = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ color: C(0x2a2d33), roughness: 0.6, metalness: 0.6 }), lamps.length);
-  lamps.forEach((l, i) => { dm.position.set(l.x, 0, l.z); dm.rotation.set(0, Math.atan2(-l.tz, l.tx) + (l.side > 0 ? Math.PI : 0) + 0, 0); dm.scale.setScalar(1); dm.updateMatrix(); lm.setMatrixAt(i, dm.matrix); colliderAdd({ kind: 'circle', x: l.x, z: l.z, r: 0.25 }); });
-  // arm points toward road: arm at local -x ; rotate so local -x → toward road (-side*R)
-  lamps.forEach((l, i) => { const rx = l.tz, rz = -l.tx; const dirx = -l.side * rx, dirz = -l.side * rz; dm.position.set(l.x, 0, l.z); dm.rotation.set(0, Math.atan2(-dirz, -dirx), 0); dm.updateMatrix(); lm.setMatrixAt(i, dm.matrix); l.hx = l.x + dirx * 2.3; l.hz = l.z + dirz * 2.3; });
+  const pole = C(0x3c4146), housing = C(0x262b32), collar = C(0x64686b);
+  const lg = mergeGeos([
+    new THREE.CylinderGeometry(0.07, 0.1, 9, 8).translate(0, 4.5, 0),
+    new THREE.CylinderGeometry(0.13, 0.19, 0.34, 8).translate(0, 0.32, 0),
+    new THREE.BoxGeometry(0.38, 0.08, 0.38).translate(0, 0.19, 0),
+    new THREE.BoxGeometry(0.075, 0.28, 0.012).translate(0, 1.0, 0.102),
+    new THREE.BoxGeometry(2.4, 0.1, 0.1).translate(-1.2, 9, 0),
+    new THREE.BoxGeometry(1.04, 0.14, 0.72).translate(-2.3, 8.94, 0),
+    new THREE.BoxGeometry(0.79, 0.11, 0.58).translate(-2.3, 9.05, 0),
+  ], [pole, housing, housing, collar, pole, housing, pole]);
+  const lamps = [];
+  for (let s = 10, k = 0; s < W.L; s += 42, k++) {
+    const side = k % 2 ? 1 : -1, q = posAt(s, side * (ROAD_HALF + 1.6));
+    lamps.push({ x: q.x, z: q.z, tx: q.tx, tz: q.tz, side });
+  }
+  const lm = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.49 }), lamps.length);
+  lamps.forEach((l, i) => {
+    const inwardX = -l.side * l.tz, inwardZ = l.side * l.tx;
+    l.hx = l.x + inwardX * 2.3;
+    l.hz = l.z + inwardZ * 2.3;
+    dm.position.set(l.x, 0, l.z);
+    dm.rotation.set(0, Math.atan2(inwardZ, -inwardX), 0);
+    dm.scale.setScalar(1);
+    dm.updateMatrix();
+    lm.setMatrixAt(i, dm.matrix);
+    colliderAdd({ kind: 'circle', x: l.x, z: l.z, r: 0.25 });
+  });
   lm.frustumCulled = false; scene.add(lm);
   // roadside delineator posts (speed cues): white posts with reflective cap
   {
@@ -457,7 +475,14 @@ function buildWorld(scene, renderer, quality) {
   // light pools + glow
   const poolMat = new THREE.MeshBasicMaterial({ map: T.glowTex, color: C(0xffc77a), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, lamps.length);
-  lamps.forEach((l, i) => { dm.position.set(l.hx, 0.04, l.hz); dm.rotation.set(0, 0, 0); dm.scale.set(24, 1, 24); dm.updateMatrix(); pools.setMatrixAt(i, dm.matrix); });
+  lamps.forEach((l, i) => {
+    // The lens throws light along the lane, with the center biased toward the road.
+    dm.position.set(l.hx - l.side * l.tz, 0.027, l.hz + l.side * l.tx);
+    dm.rotation.set(0, Math.atan2(l.tx, l.tz), 0);
+    dm.scale.set(17, 1, 26);
+    dm.updateMatrix();
+    pools.setMatrixAt(i, dm.matrix);
+  });
   pools.frustumCulled = false; pools.renderOrder = 3; scene.add(pools); W.poolMat = poolMat;
   // glow sprites (points)
   const gp = [], gc = [], gs = [];
