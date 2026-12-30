@@ -76,8 +76,8 @@ function initShowroom(renderer) {
   SHOW.sweep = new THREE.PointLight(0xffffff, 0, 9, 1.4); scene.add(SHOW.sweep);
   SHOW.colA = new THREE.Color(0xff2f8a); SHOW.colB = new THREE.Color(0x35d8ff); SHOW.goalA = SHOW.colA.clone(); SHOW.goalB = SHOW.colB.clone(); SHOW.clock = 0;
   scene.add(new THREE.HemisphereLight(0xb8c4ff, 0x140c1c, 0.3));
-  const key = new THREE.SpotLight(0xfff2e6, 2.1, 30, 0.62, 0.8, 1); key.position.set(3.5, 8, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.radius = 4; scene.add(key);
-  SHOW.rim = [[0xff3d8b, -7, -3], [0x3fd8ff, 7, -4]].map(([col, x, z]) => { const l = new THREE.DirectionalLight(col, 0.75); l.position.set(x, 3.2, z); scene.add(l); return l; });
+  const key = new THREE.SpotLight(0xfff2e6, 1.4, 30, 0.62, 0.8, 1); key.position.set(3.5, 8, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.radius = 4; scene.add(key);
+  SHOW.rim = [[0xff3d8b, -7, -3], [0x3fd8ff, 7, -4]].map(([col, x, z]) => { const l = new THREE.DirectionalLight(col, 0.45); l.position.set(x, 3.2, z); scene.add(l); return l; });
 }
 
 // cars carry street reflections when driving and studio reflections here
@@ -86,7 +86,7 @@ function dress(car, env) {
   car.root.traverse(o => {
     for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial && m.envMap !== env) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; }
   });
-  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 0.95;
+  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 0.95 - 0.55 * Math.min(1, (m.color.r + m.color.g + m.color.b) / 2.2) // pale paint needs far less;
 }
 const carReady = car => !car.spec.model || car.ready;
 
@@ -126,7 +126,8 @@ function updateShowroom(dt) {
   SHOW.rings[1].material.color.copy(B).multiplyScalar(2.2); SHOW.rings[2].material.color.copy(B).multiplyScalar(2.4); SHOW.rings[3].material.color.copy(A).multiplyScalar(2.2);
   SHOW.blades[0].color.copy(A).multiplyScalar(2.6); SHOW.blades[1].color.copy(B).multiplyScalar(2.6);
   SHOW.rim[0].color.copy(A); SHOW.rim[1].color.copy(B); SHOW.sign.material.color.copy(A).lerp(_white, 0.25).multiplyScalar(1.1 + SHOW.pulse * 1.4); SHOW.sign.rotation.y = t * 0.035;
-  SHOW.beams.forEach((b, i) => { b.material.uniforms.uCol.value.copy(i % 2 ? B : A).lerp(_white, 0.35); b.material.uniforms.uInt.value = 0.2 + Math.sin(t * 0.8 + i * 2.1) * 0.05 + SHOW.pulse * 0.14; });
+  SHOW.beams.forEach((b, i) => { b.material.uniforms.uCol.value.copy(i % 2 ? B : A).lerp(_white, 0.35); const front = (b.position.x * Math.sin(SHOW.yaw) + b.position.z * Math.cos(SHOW.yaw)) / 6.2; // never haze over the car
+    b.material.uniforms.uInt.value = (0.2 + Math.sin(t * 0.8 + i * 2.1) * 0.05 + SHOW.pulse * 0.14) * clamp(-front * 2, 0, 1); });
   const tick = SHOW.ticks.instanceColor;
   for (let i = 0; i < 96; i++) { const run = Math.pow(0.5 + 0.5 * Math.cos(TAU * (i / 96 * 3 - t * 0.45)), 6); _ca.copy(A).multiplyScalar(0.25 + run * 3.5 + SHOW.pulse * 2); tick.setXYZ(i, _ca.r, _ca.g, _ca.b); }
   tick.needsUpdate = true; SHOW.dust.rotation.y = t * 0.02; SHOW.dust.position.y = Math.sin(t * 0.23) * 0.12;
@@ -147,6 +148,6 @@ function renderShowroom(post) {
   const size = Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr);
   if (size !== SHOW.size) { SHOW.size = size; SHOW.mirror.size(innerWidth * pr, innerHeight * pr); }
   SHOW.mirror.render(R, SHOW.scene, SHOW.cam, [SHOW.floor, SHOW.ticks, SHOW.dust, ...SHOW.rings]);
-  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 1.45, bloom: 0.26, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
+  if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 2.1, bloom: 0.22, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
   else R.render(SHOW.scene, SHOW.cam);
 }
