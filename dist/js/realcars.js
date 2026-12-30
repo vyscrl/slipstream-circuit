@@ -290,7 +290,8 @@ function attachModel(car, S) {
     if (parts.length) {
       const c = car.body.worldToLocal(centre(parts[0])), pivot = new THREE.Group(), rim = new THREE.Group();
       pivot.position.copy(c); pivot.rotation.x = 0.38; car.body.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true);
-      parts.forEach(p => rim.attach(p)); car.interior.wheelRim = rim;
+      parts.forEach(p => rim.attach(p)); car.ownWheel = pivot;
+      if (!car.donor) car.interior.wheelRim = rim; // the detailed cockpit brings its own, whichever loads first
       const [ey, ez] = M_.eye || [0.27, -0.42]; S.eye.splice(0, 3, c.x, c.y + ey, c.z + ez); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     }
     if (S.id === 'concept') {
