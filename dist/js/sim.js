@@ -132,7 +132,7 @@ class Traffic {
     for (let k = 0; k < 60 && !ok; k++) {
       type = TRAFFIC_TYPES[ti]; lane = (rnd() * (type.slow ? 2 : 4)) | 0; s = (this.centre + rng(lo, hi) + W.L) % W.L;
       ok = this.free(c, lane, s, type.len);
-      if (k === 6) ti = 2; // crowded: try something short
+      if (!ok && k === 6) ti = 2; // crowded: try something short
     }
     const colors = type.colors || TRAFFIC_COLORS;
     Object.assign(c, { type, ti, lane, lat: LANES[lane], s, home: (s - this.flow + W.L) % W.L, out: !ok, turn: 0, color: C(colors[(rnd() * colors.length) | 0]), crash: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0 });
