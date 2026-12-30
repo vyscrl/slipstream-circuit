@@ -65,3 +65,38 @@ with new material masks and separate procedural wheels. Licences: [CC BY 4.0](ht
 Facades from [ambientCG](https://ambientcg.com) (CC0 1.0): Facade001, 002, 018A, 018B, 019A, 019B, 020A, 020B.
 Skies from [Poly Haven](https://polyhaven.com/hdris) (CC0): Kloofendal 48d Partly Cloudy, Belfast Sunset, Qwantani Dusk 2,
 Qwantani Night and Kloofendal Overcast (pure sky versions). `tools/make-photo-world.sh` packs them into `dist/js/photo-world.js`.
+
+# People
+
+Pedestrians are avatars and animations from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT):
+Female_Adult_01, 04, 07, 17 and Male_Adult_01, 04, 06, 12, with the neutral walk, run and idle clips.
+`tools/bake-people.py` decimates them, reduces the skeleton, relaxes the fingers, shrinks and packs the colour textures,
+adds an umbrella-holding arm pose and writes `dist/models/people.js`.
+
+MIT License. Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+# Heavy vehicles
+
+Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through Objaverse.
+`tools/bake-heavy.py` changed them for this game: rescaled, interiors and hidden faces removed, mesh simplified,
+wheels separated, textures shrunk, lamps and plates added and body paint made recolourable, then packed into
+`dist/models/heavy.js`. The box truck was also lowered. The double-decker is this project's own adaptation of the
+city bus, with a second deck made from its window band.
+
+| Vehicle in game | Source model | Author | Licence |
+| --- | --- | --- | --- |
+| City bus, double-decker | [Окончательно+3](https://sketchfab.com/3d-models/c42b7bae122e421fb0c080a49178e498) (a MAZ 203 bus) | fedorovpavel396 | CC BY 4.0 |
+| Box truck | [Japanese Box Truck (Fictional)](https://sketchfab.com/3d-models/656908d5ba1d4754850437966f8f0a14) | Calne | CC BY 4.0 |

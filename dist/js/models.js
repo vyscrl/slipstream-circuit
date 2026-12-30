@@ -285,6 +285,7 @@ function fleetMaterials() {
 class Fleet {
   constructor(scene, cap, kinds = TRAFFIC_TYPES.length, road = false) {
     const mats = fleetMaterials();
+    this.road = road;
     this.strobes = [mats[7], mats[8]];
     this.types = TRAFFIC_TYPES.slice(0, kinds).map(t => {
       const set = [];
@@ -311,7 +312,7 @@ class Fleet {
   begin() { this.types.forEach(set => set.forEach(m => { m.count = 0; })); }
   add(ti, matrix, color, parked = false, braking = false, night = 1) {
     const set = this.types[ti];
-    if (!set.length) return;
+    if (!set.length || (this.road && heavyDrawn.has(TRAFFIC_TYPES[ti].name))) return;
     const i = set[0].count;
     if (i >= set[0].instanceMatrix.count) return;
     for (const m of set) {

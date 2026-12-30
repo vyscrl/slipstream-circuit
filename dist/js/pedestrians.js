@@ -1,161 +1,238 @@
 'use strict';
-// ---------- pedestrians: tapered bodies in coats, with skin, hair, trousers and shoes, and a real walking gait ----------
-const PED_NEAR = 24, PED_FAR = 48;
-function pedestrianGeometry(detailed, capacity) {
-  // part: 0 coat (tinted per person), 1 skin, 2 hair, 3 trousers, 4 shoes, 5 bag, 6 hat, 7 backpack, 8 phone, 9 long coat hem
-  // swing: ±1 upper limb, ±2 forearm or shin (bends at elbow or knee); then the hip or shoulder height
-  const list = [], P = [], N = [], A = [], I = [];
-  const add = (geo, part, swing = 0, pivot = 0) => list.push([geo, part, swing, pivot]);
-  const lathe = (pts, sx, sz, seg = 10) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg).scale(sx, 1, sz); return g; };
-  if (!detailed) {
-    add(new THREE.BoxGeometry(0.39, 0.77, 0.26).translate(0, 1.08, 0), 0);
-    add(new THREE.IcosahedronGeometry(0.13).scale(0.85, 1, 0.9).translate(0, 1.61, 0), 1);
-    for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.14, 0.73, 0.17).translate(side * 0.09, 0.39, 0), 3, side, 0.76);
-      add(new THREE.BoxGeometry(0.09, 0.57, 0.12).translate(side * 0.24, 1.11, 0), 0, -side, 1.4);
-    }
-  } else {
-    add(lathe([[0.001, 0.62], [0.235, 0.62], [0.215, 0.8], [0.185, 1.02], [0.205, 1.2], [0.225, 1.36], [0.18, 1.46], [0.075, 1.5], [0.001, 1.5]], 1, 0.66), 0); // coat
-    add(lathe([[0.085, 1.44], [0.095, 1.5], [0.07, 1.54]], 1, 0.9, 8), 0); // collar
-    add(new THREE.CylinderGeometry(0.052, 0.058, 0.1, 8).translate(0, 1.53, 0.005), 1);
-    add(new THREE.SphereGeometry(0.1, 10, 8).scale(0.92, 1.2, 1.02).translate(0, 1.66, 0.012), 1);
-    add(new THREE.SphereGeometry(0.108, 10, 6, 0, TAU, 0, 1.75).scale(0.97, 1.16, 1.06).rotateX(-0.42).translate(0, 1.675, -0.006), 2);
-    for (const x of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.084, 0.064, 0.36, 8).translate(x * 0.092, 0.6, 0), 3, x, 0.8);
-      add(new THREE.CylinderGeometry(0.064, 0.048, 0.38, 8).translate(x * 0.092, 0.25, 0), 3, 2 * x, 0.8);
-      add(new THREE.BoxGeometry(0.095, 0.075, 0.25).translate(x * 0.092, 0.045, 0.045), 4, 2 * x, 0.8);
-      add(new THREE.CylinderGeometry(0.06, 0.05, 0.3, 7).rotateZ(x * 0.09).translate(x * 0.243, 1.26, 0), 0, -x, 1.4);
-      add(new THREE.CylinderGeometry(0.048, 0.04, 0.28, 7).rotateZ(x * 0.09).translate(x * 0.268, 0.98, 0), 0, -2 * x, 1.4);
-      add(new THREE.SphereGeometry(0.044, 6, 5).translate(x * 0.283, 0.82, 0.005), 1, -2 * x, 1.4);
-    }
-    add(new THREE.BoxGeometry(0.1, 0.24, 0.3).translate(0.3, 0.93, -0.03), 5);
-    add(new THREE.CylinderGeometry(0.095, 0.125, 0.1, 10).translate(0, 1.775, 0), 6);
-    add(new THREE.BoxGeometry(0.3, 0.38, 0.15).translate(0, 1.22, -0.2), 7);
-    add(new THREE.BoxGeometry(0.07, 0.13, 0.018).translate(0.283, 0.79, 0.04), 8, -2, 1.4);
-    add(new THREE.CylinderGeometry(0.22, 0.27, 0.34, 10, 1, true).scale(1, 1, 0.7).translate(0, 0.58, 0), 9);
-    // Seams, cuffs and bag straps stay in the same instanced batch as the clothes.
-    add(new THREE.BoxGeometry(0.016, 0.49, 0.012).translate(0, 1.16, 0.151), 10);
-    for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.095, 0.018, 0.015).rotateZ(side * 0.22).translate(side * 0.1, 0.96, 0.12), 10);
-      add(new THREE.CylinderGeometry(0.047, 0.044, 0.042, 7).translate(side * 0.278, 0.868, 0), 10, -2 * side, 1.4);
-      add(new THREE.BoxGeometry(0.035, 0.43, 0.022).translate(side * 0.125, 1.19, 0.137), 7);
-    }
-  }
-  for (const [geo, part, swing, pivot] of list) {
-    const first = P.length / 3;
-    P.push(...geo.attributes.position.array);
-    N.push(...geo.attributes.normal.array);
-    for (let i = 0; i < geo.attributes.position.count; i++) A.push(part, swing, pivot);
-    for (let i = 0; i < (geo.index?.count ?? geo.attributes.position.count); i++) I.push(first + (geo.index ? geo.index.getX(i) : i));
-    geo.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setIndex(I);
-  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  out.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 3));
-  out.setAttribute('aWalk', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage));
+// ---------- pedestrians: photo-textured people, skinned in the vertex shader from baked animation frames ----------
+// Meshes, atlases and bone tables come from models/people.js (tools/bake-people.py), fetched once the game is running.
+const PED_PHONE = matchMedia('(pointer: coarse)').matches;
+const PED_NEAR = PED_PHONE ? 10 : 24, PED_FAR = PED_PHONE ? 30 : 48;
+const PED_AVATARS = PED_PHONE ? 5 : 8;
+const PED_Y = 0.15; // pavement height
+
+const crowd = { people: [], seen: [], avatars: [], pose: new THREE.Object3D(), requested: false };
+
+function pedestrianBytes(text) {
+  const raw = atob(text), out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
 }
-function pedestrianMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, emissive: C(0x10131a), side: THREE.DoubleSide });
-  m.onBeforeCompile = sh => {
-    sh.vertexShader = 'attribute vec3 aPart, aWalk;\n' + sh.vertexShader
-      .replace('#include <color_vertex>', `
-  { float look = aWalk.z, p = aPart.x;
-    vec3 skin = mix(vec3(0.62,0.38,0.26), vec3(0.13,0.065,0.04), fract(look*3.7)), hair = mix(vec3(0.012,0.01,0.01), vec3(0.24,0.13,0.05), step(0.72, fract(look*5.1)));
-    vec3 trousers = fract(look*7.3) < 0.4 ? vec3(0.02,0.028,0.05) : fract(look*7.3) < 0.7 ? vec3(0.05,0.045,0.04) : fract(look*7.3) < 0.85 ? vec3(0.04,0.09,0.2) : vec3(0.2,0.16,0.1);
-    vec3 extra = 0.04 + 0.3 * abs(sin(look * vec3(23.0, 41.0, 67.0)));
-    vColor = p > 9.5 ? instanceColor * 0.42 : p < 0.5 || p > 8.5 ? instanceColor : p < 1.5 ? skin : p < 2.5 ? hair : p < 3.5 ? trousers : p < 4.5 ? vec3(0.015) : p < 5.5 ? vec3(0.09,0.05,0.03) : p < 7.5 ? extra * 0.6 : vec3(0.5,0.65,0.9); }`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-  { float look = aWalk.z, p = aPart.x, side = sign(aPart.y), lower = step(1.5, abs(aPart.y));
-    bool arm = aPart.z > 1.0, phone = aWalk.y == 0.0 && fract(look * 11.0) < 0.55 && side < 0.0 && arm;
-    float a = sin(aWalk.x) * aWalk.y * side;
-    if (lower > 0.5) { // knees fold on the forward swing, elbows stay a little bent
-      float joint = arm ? 1.12 : 0.43;
-      float bend = arm ? 0.2 + aWalk.y * 0.7 * max(0.0, sin(aWalk.x) * side) + (phone ? 1.5 : 0.0) : -aWalk.y * 1.7 * max(0.0, cos(aWalk.x) * side);
-      float dy = transformed.y - joint, z = transformed.z;
-      transformed.y = joint + z * sin(bend) + dy * cos(bend); transformed.z = z * cos(bend) - dy * sin(bend);
+
+function pedestrianGeometry(lod, capacity) {
+  const bytes = pedestrianBytes(lod.data), view = new DataView(bytes.buffer), n = lod.count, stride = 21;
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const o = i * stride;
+    for (let a = 0; a < 3; a++) {
+      position[i * 3 + a] = view.getInt16(o + a * 2, true) / 1000;
+      normal[i * 3 + a] = view.getInt8(o + 6 + a) / 127;
     }
-    if (aPart.y != 0.0) { if (phone) a = 0.25; float dy = transformed.y - aPart.z, z = transformed.z;
-      transformed.y = aPart.z + z * sin(a) + dy * cos(a); transformed.z = z * cos(a) - dy * sin(a); }
-    bool hide = (p > 4.5 && p < 5.5 && look < 0.55) || (p > 5.5 && p < 6.5 && fract(look * 13.0) > 0.28) || (p > 6.5 && p < 7.5 && (fract(look * 17.0) > 0.25 || look < 0.55))
-      || (p > 7.5 && p < 8.5 && !phone) || (p > 8.5 && p < 9.5 && fract(look * 19.0) > 0.35);
-    if (hide) transformed = vec3(0.0, 1.0, 0.0); }`);
+    uv[i * 2] = view.getUint16(o + 9, true) / 65535; uv[i * 2 + 1] = view.getUint16(o + 11, true) / 65535;
+    bone.set(bytes.subarray(o + 13, o + 17), i * 4); weight.set(bytes.subarray(o + 17, o + 21), i * 4);
+  }
+  const index = new Uint16Array((bytes.length - n * stride) / 2);
+  for (let i = 0; i < index.length; i++) index[i] = view.getUint16(n * stride + i * 2, true);
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('aBone', new THREE.BufferAttribute(bone, 4));
+  geo.setAttribute('aWeight', new THREE.BufferAttribute(weight, 4, true));
+  geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  return geo;
+}
+
+// one row per animation frame, three texels (a 3x4 matrix) per bone
+function pedestrianFrames(avatar, bones) {
+  const bytes = pedestrianBytes(avatar.anim), view = new DataView(bytes.buffer);
+  const data = new Float32Array(bytes.length / 2);
+  for (let i = 0; i < data.length; i++) data[i] = view.getInt16(i * 2, true) / (i % 4 === 3 ? 8192 : 32767);
+  const tex = new THREE.DataTexture(data, bones * 3, avatar.rows, THREE.RGBAFormat, THREE.FloatType);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function pedestrianMaterial(map, frames, size) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0, side: THREE.DoubleSide,
+    emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.07 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uFrames = { value: frames };
+    sh.uniforms.uFrameSize = { value: size };
+    sh.vertexShader = `attribute vec4 aBone, aWeight;
+attribute vec3 aAnim;
+uniform sampler2D uFrames;
+uniform vec2 uFrameSize;
+` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', `
+  vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    float w = aWeight[i];
+    if (w <= 0.0) continue;
+    float x = aBone[i] * 3.0 + 0.5;
+    for (int f = 0; f < 2; f++) {
+      float k = w * (f == 0 ? 1.0 - aAnim.z : aAnim.z), y = ((f == 0 ? aAnim.x : aAnim.y) + 0.5) / uFrameSize.y;
+      r0 += k * texture2D(uFrames, vec2(x / uFrameSize.x, y));
+      r1 += k * texture2D(uFrames, vec2((x + 1.0) / uFrameSize.x, y));
+      r2 += k * texture2D(uFrames, vec2((x + 2.0) / uFrameSize.x, y));
+    }
+  }
+  vec3 objectNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));`)
+      .replace('#include <begin_vertex>', `
+  vec4 bind = vec4(position, 1.0);
+  vec3 transformed = vec3(dot(r0, bind), dot(r1, bind), dot(r2, bind));`);
+    // the lower left quarter of the atlas is hair and lashes; its mask sits to the right of it
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+  if (vUv.y < 0.5 && texture2D(map, vUv + vec2(0.5, 0.0)).r < 0.4) discard;
+  #include <map_fragment>`);
   };
   m.customProgramCacheKey = () => 'pedestrian';
   return m;
 }
 
-const crowd = { people: [], pose: new THREE.Object3D() };
+function pedestrianInstances(scene, geo, mat, capacity) {
+  const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+  return mesh;
+}
+
+function loadPedestrians() {
+  crowd.requested = true;
+  const script = document.createElement('script');
+  script.src = 'models/people.js';
+  script.onload = () => PEOPLE_DATA.avatars.slice(0, PED_AVATARS).forEach((avatar, slot) => {
+    const image = new Image();
+    image.onload = () => {
+      let source = image;
+      if (PED_PHONE) {
+        source = document.createElement('canvas');
+        source.width = source.height = 512;
+        source.getContext('2d').drawImage(image, 0, 0, 512, 512);
+      }
+      const map = new THREE.Texture(source);
+      map.encoding = THREE.sRGBEncoding;
+      map.anisotropy = 4;
+      map.needsUpdate = true;
+      const frames = pedestrianFrames(avatar, PEOPLE_DATA.bones);
+      const material = pedestrianMaterial(map, frames, new THREE.Vector2(PEOPLE_DATA.bones * 3, avatar.rows));
+      crowd.avatars[slot] = {
+        clips: avatar.clips, hand: avatar.hand,
+        near: pedestrianInstances(crowd.scene, pedestrianGeometry(avatar.near, PED_NEAR), material, PED_NEAR),
+        far: pedestrianInstances(crowd.scene, pedestrianGeometry(avatar.far, PED_FAR), material, PED_FAR),
+      };
+    };
+    image.src = avatar.atlas;
+  });
+  document.head.appendChild(script);
+}
+
+// canopy with a shaft down to the hand; the origin is the grip
+function pedestrianUmbrella() {
+  const canopy = new THREE.ConeGeometry(0.52, 0.22, 10, 1, true).translate(0, 0.72, 0);
+  const shaft = new THREE.CylinderGeometry(0.011, 0.011, 0.9, 5).translate(0, 0.38, 0);
+  const tone = (geo, v) => new THREE.Color(v, v, v);
+  return mergeGeos([canopy, shaft], [tone(canopy, 1), tone(shaft, 0.12)]);
+}
 
 function buildPedestrians(scene) {
   const rng = localRand(47291);
   const r = () => rng(), R = (lo, hi) => lo + (hi - lo) * r();
   const pick = list => list[Math.floor(r() * list.length)];
-  const inst = (geo, mat, capacity) => {
-    const mesh = new THREE.InstancedMesh(geo, mat, capacity);
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    scene.add(mesh);
-    return mesh;
-  };
-  const material = pedestrianMaterial();
-  crowd.close = inst(pedestrianGeometry(true, PED_NEAR), material, PED_NEAR);
-  crowd.far = inst(pedestrianGeometry(false, PED_FAR), material, PED_FAR);
-  crowd.umbrellas = inst(new THREE.ConeGeometry(0.56, 0.3, 8, 1, true).translate(0, 1.97, 0),
-    new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.66 }), PED_NEAR + PED_FAR);
+  crowd.scene = scene;
+  crowd.umbrellas = pedestrianInstances(scene, pedestrianUmbrella(),
+    new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.66, vertexColors: true }), PED_NEAR + PED_FAR);
+  // a soft contact patch under each person
+  const patch = canvasTex(64, 64, x => {
+    const g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g.addColorStop(0, 'rgba(0,0,0,0.8)'); g.addColorStop(0.45, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  }, { repeat: false });
+  crowd.shadows = pedestrianInstances(scene, new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2).translate(0, 0.014, 0),
+    new THREE.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), PED_NEAR + PED_FAR);
   crowd.people.length = 0;
-  const coats = ['#1d222c', '#5a2a30', '#2c4a52', '#8a7a5a', '#d8d4cc', '#33283e', '#b3542a', '#1f3a2a', '#c9a24a', '#8c2f3c', '#3a6ea8', '#e8a0a8', '#101114', '#6a7078'];
   const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0'];
-  // walkers, joggers, people standing about on their phones, and pairs side by side
+  // walkers, joggers, people standing about, and pairs side by side
   for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) {
     const kind = r(), dir = r() < 0.5 ? -1 : 1, v = (kind < 0.25 ? 0 : kind > 0.94 ? R(2.6, 3.4) : R(0.8, 1.7)) * dir;
-    const one = () => ({ s, side, lat: R(9.2, 10.1), v, k: R(0.88, 1.1), wide: R(0.88, 1.16), umbrella: r() < 0.7, coat: C(pick(coats)), shade: C(pick(shades)), ph: r() * TAU });
-    crowd.people.push(one());
-    if (r() < 0.22 && Math.abs(v) < 2) { const mate = one(); mate.lat = crowd.people[crowd.people.length - 1].lat + 0.62; crowd.people.push(mate); }
+    const one = () => ({ s, side, lat: R(9.2, 10.1), v, k: R(0.95, 1.04), umbrella: r() < 0.7, shade: C(pick(shades)),
+      look: Math.floor(r() * 840), ph: r(), turn: v ? 0 : R(-0.8, 0.8) });
+    const first = one();
+    crowd.people.push(first);
+    if (r() < 0.22 && Math.abs(v) < 2) {
+      const mate = one();
+      mate.lat = first.lat + 0.62;
+      mate.look = first.look + 1 + Math.floor(r() * 3); // never the same face twice side by side
+      if (!v) { first.turn = -side * 0.55; mate.turn = side * 0.55; } // chatting
+      crowd.people.push(mate);
+    }
   }
 }
 
 function updatePedestrians(dt, view, ps) {
-  const { close, far, umbrellas, pose } = crowd;
+  if (!crowd.requested) loadPedestrians();
+  const { umbrellas, shadows, pose, avatars } = crowd;
   const rain = CY.rain > 0.05;
-  for (const mesh of [close, far, umbrellas]) mesh.count = 0;
+  umbrellas.count = shadows.count = 0;
+  const ready = avatars.filter(Boolean);
+  for (const a of ready) a.near.count = a.far.count = 0;
+  if (!ready.length) return;
+  const seen = crowd.seen;
+  seen.length = 0;
   for (const person of crowd.people) {
     person.s = (person.s + person.v * dt + W.L) % W.L;
     const along = wrapS(person.s - ps);
     if (along < -55 || along > 140 || placeHeadlands(person.s) || goldenGate(person.s)) continue;
     const q = posAt(person.s, person.side * person.lat);
-    const distance = (q.x - view.position.x) ** 2 + (q.z - view.position.z) ** 2;
-    if (distance > 120 ** 2) continue;
+    person.d = (q.x - view.position.x) ** 2 + (q.z - view.position.z) ** 2;
+    if (person.d > 120 ** 2) continue;
+    person.x = q.x; person.z = q.z; person.heading = Math.atan2(q.tx, q.tz);
+    seen.push(person);
+  }
+  // nearest first, so the budgets always go to the people who are easiest to see
+  seen.sort((a, b) => a.d - b.d);
+  let near = 0, far = 0;
+  for (const person of seen) {
     // Hysteresis keeps the silhouette stable as the camera crosses the transition.
-    person.detailed = distance < (person.detailed ? 32 : 26) ** 2;
-    const mesh = person.detailed && close.count < PED_NEAR ? close : far;
-    if (mesh.count >= mesh.instanceMatrix.count) continue;
-    const speed = Math.abs(person.v), running = speed > 2;
-    const phase = CY.time * (running ? 3.2 : 4.4) * speed + person.ph;
-    const direction = person.v < 0 ? -1 : 1;
-    const bob = speed ? Math.abs(Math.sin(phase)) * 0.023 : 0;
-    pose.position.set(q.x, 0.15 + bob, q.z);
-    pose.rotation.set(0, Math.atan2(q.tx * direction, q.tz * direction), speed ? Math.sin(phase) * 0.025 : 0);
-    pose.scale.set(person.k * person.wide, person.k, person.k * person.wide);
+    person.detailed = person.d < (person.detailed ? 32 : 26) ** 2;
+    const close = person.detailed && near < PED_NEAR;
+    if (!close && far >= PED_FAR) continue;
+    close ? near++ : far++;
+    const avatar = ready[person.look % ready.length], mesh = close ? avatar.near : avatar.far;
+    const speed = Math.abs(person.v), running = speed > 2, holding = rain && person.umbrella && !running;
+    const name = running ? 'run' : (speed ? 'walk' : 'idle') + (holding ? 'Hold' : '');
+    const [row, frames, step, seconds] = avatar.clips[name];
+    // the cycle follows the ground covered, so the feet do not slide
+    const cycle = speed ? CY.time * speed / (step * person.k) : CY.time / seconds;
+    const at = ((cycle + person.ph) % 1) * frames, a = Math.floor(at) % frames;
+    const heading = person.heading + (person.v < 0 ? Math.PI : 0) + person.turn;
+    pose.position.set(person.x, PED_Y, person.z);
+    pose.rotation.set(0, heading, 0);
+    pose.scale.setScalar(person.k);
     pose.updateMatrix();
     const slot = mesh.count++;
     mesh.setMatrixAt(slot, pose.matrix);
-    mesh.setColorAt(slot, person.coat);
-    mesh.geometry.attributes.aWalk.setXYZ(slot, phase, running ? 0.95 : speed ? 0.5 : 0, person.ph / TAU);
-    if (rain && person.umbrella) {
+    mesh.geometry.attributes.aAnim.setXYZ(slot, row + a, row + (a + 1) % frames, at - Math.floor(at));
+    shadows.setMatrixAt(shadows.count++, pose.matrix);
+    if (holding) {
+      const grip = V3(...avatar.hand).applyMatrix4(pose.matrix);
+      pose.position.copy(grip);
+      pose.rotation.set(0, heading, 0.14); // lean the canopy over the head
+      pose.updateMatrix();
       const index = umbrellas.count++;
       umbrellas.setMatrixAt(index, pose.matrix);
       umbrellas.setColorAt(index, person.shade);
     }
   }
-  for (const mesh of [close, far, umbrellas]) {
+  for (const a of ready) for (const mesh of [a.near, a.far]) {
     if (!mesh.count) continue;
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
-    if (mesh.geometry.attributes.aWalk) mesh.geometry.attributes.aWalk.needsUpdate = true;
+    mesh.geometry.attributes.aAnim.needsUpdate = true;
   }
+  if (umbrellas.count) {
+    umbrellas.instanceMatrix.needsUpdate = true;
+    umbrellas.instanceColor.needsUpdate = true;
+  }
+  if (shadows.count) shadows.instanceMatrix.needsUpdate = true;
 }

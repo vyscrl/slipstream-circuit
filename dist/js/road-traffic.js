@@ -66,6 +66,41 @@ function roadBodyMaterial() {
   return mat;
 }
 
+// Bus, double-decker and box truck: textured models from tools/bake-heavy.py, fetched after boot.
+// Until they arrive the side-profile shapes in traffic-shapes.js are drawn instead.
+const heavyDrawn = new Set(); // traffic types whose fallback shape Fleet must now skip
+// roughness, metalness, lamp, paint mask: paint, glass, trim, metal, tail, head, plain, rubber
+const HEAVY_SURFACES = [[0.28, 0.5, 0, 1], [0.08, 0.66, 0, 0], [0.55, 0.15, 0, 0], [0.3, 0.8, 0, 0],
+  [0.18, 0.2, 1, 0], [0.12, 0.5, -1, 0], [0.45, 0.1, 0, 0], [0.85, 0, 0, 0]];
+const heavyName = type => type === 'boxtruck' ? 'truck'
+  : W.map.city === 'london' || W.map.city === 'hongkong' ? 'decker' : 'bus';
+
+function heavyGeometry([count, data], capacity, unit) {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  const stream = new DataView(bytes.buffer);
+  const position = new Float32Array(count * 3), normal = new Int8Array(count * 3);
+  const color = new Float32Array(count * 3), response = new Float32Array(count * 4), uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const offset = i * 18;
+    for (let j = 0; j < 3; j++) {
+      position[i * 3 + j] = stream.getInt16(offset + 2 * j, true) / unit;
+      normal[i * 3 + j] = stream.getInt8(offset + 6 + j);
+      color[i * 3 + j] = Math.pow(bytes[offset + 10 + j] / 255, 2.2);
+    }
+    response.set(HEAVY_SURFACES[bytes[offset + 9]], i * 4);
+    for (let j = 0; j < 2; j++) uv[i * 2 + j] = stream.getUint16(offset + 14 + 2 * j, true) / 65535;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes.buffer, count * 18), 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  geo.setAttribute('surface', new THREE.BufferAttribute(response, 4));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (capacity) geo.setAttribute('lampPower', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2));
+  return geo;
+}
+
 function trafficWheel(detailed) {
   const pieces = [], colors = [];
   const add = (geometry, color) => { pieces.push(geometry); colors.push(C(color)); };
@@ -138,6 +173,36 @@ class RoadFleet {
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.shadows = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade, capacity, false);
     this.shadows.renderOrder = 2;
+    this.heavy = {};
+    setTimeout(() => {
+      const script = document.createElement('script');
+      script.src = 'models/heavy.js';
+      script.onload = () => this.addHeavy(batch, capacity);
+      document.head.appendChild(script);
+    }, 0);
+  }
+  addHeavy(batch, capacity) {
+    for (const [name, data] of Object.entries(window.HEAVY_BODIES)) {
+      new THREE.TextureLoader().load(data.tex, map => {
+        map.flipY = false;
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = 4;
+        const paint = roadBodyMaterial();
+        paint.map = map;
+        paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
+        const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
+        const set = this.heavy[name] = { axles: data.axles };
+        set.bodies = [data.near, data.far].map((level, i) => {
+          const mesh = batch(heavyGeometry(level, capacity, 1000), paint, capacity, i === 0);
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+          return mesh;
+        });
+        set.wheels = [data.wheel, data.wheelFar].map((level, i) => batch(heavyGeometry(level, 0, 10000), rim, capacity * 4, i === 0));
+        if (name === 'truck') heavyDrawn.add('boxtruck');
+        else if (name === heavyName('bus')) heavyDrawn.add('bus');
+      });
+    }
+    delete window.HEAVY_BODIES;
   }
   begin() {
     for (const m of this.batches) m.count = 0;
@@ -145,12 +210,14 @@ class RoadFleet {
   add(c, matrix, d2, variant, parked, braking, night) {
     const type = TRAFFIC_TYPES[c.ti], choices = ROAD_BODIES[type.name];
     const local = this.local;
-    let axles = this.axles[c.ti], lengthScale = 1;
-    if (choices) {
-      const id = choices[variant % choices.length], data = TRAFFIC_BODIES[id];
-      const body = this.bodies[id][d2 < 52 * 52 ? 0 : 1];
+    let axles = this.axles[c.ti], lengthScale = 1, wheelSet = this.wheels;
+    const heavy = heavyDrawn.has(type.name) && this.heavy[heavyName(type.name)];
+    if (choices || heavy) {
+      const id = choices && choices[variant % choices.length], data = heavy || TRAFFIC_BODIES[id];
+      const body = (heavy ? heavy.bodies : this.bodies[id])[d2 < 52 * 52 ? 0 : 1];
       const i = body.count++;
-      lengthScale = type.len / data.length;
+      if (!heavy) lengthScale = type.len / data.length;
+      else wheelSet = heavy.wheels;
       this.world.makeScale(1, 1, lengthScale).premultiply(matrix);
       body.setMatrixAt(i, this.world);
       body.setColorAt(i, c.color);
@@ -158,7 +225,7 @@ class RoadFleet {
         parked ? 0 : c.flash > 0 ? 7 : 0.35 + night * 2.3);
       axles = data.axles;
     }
-    const wheels = this.wheels[d2 < 38 * 38 ? 0 : 1];
+    const wheels = wheelSet[d2 < 38 * 38 ? 0 : 1];
     for (const [x, z, radius, width] of axles) {
       for (let side = -1; side <= 1; side += 2) {
         if (!x && side < 0) continue;
