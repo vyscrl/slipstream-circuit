@@ -486,15 +486,14 @@ function frame(now) {
     adaptSum = 0;
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
     // and wait twice as long after every try that did not hold
-    if (ms > 17.8 && pr > 0.75) {
-      pr = Math.max(0.75, pr - 0.15);
+    const msaa = post && post.samples > 0;
+    if (ms > 17.8 && (msaa || pr > 0.75)) { // multisampling goes first, then resolution
+      if (msaa) post.setSamples(0); else { pr = Math.max(0.75, pr - 0.15); resize(); }
       if (probing) backoff = Math.min(64, backoff * 2);
       probing = false; calm = 0;
-      resize();
-    } else if (pr < prMax && (ms < 11.5 || (ms < 17.2 && ++calm >= backoff))) {
-      pr = Math.min(prMax, pr + 0.1);
+    } else if ((pr < prMax || (post && !msaa)) && (ms < 11.5 || (ms < 17.2 && ++calm >= backoff))) {
+      if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else post.setSamples(2);
       probing = true; calm = 0;
-      resize();
     } else probing = false;
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
@@ -514,7 +513,7 @@ function frame(now) {
         gearLabel, hb: veh.hb > 0.5, nitro: veh.nitro, boost: veh.boosting, lights: lightsOn });
     }
     if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
-    if (now >= mirrorAt) { mirrorAt = now + 28; renderMirror(); }
+    if (now >= mirrorAt && frames % 2 === 0) { mirrorAt = now + 28; renderMirror(); } // not on a road-reflection frame
     { const I = cur.interior, f = veh.rpm / veh.p.redline; if (I.leds) I.leds.forEach((l, i) => l.material.color.setHex(f > 0.56 + i * 0.033 ? (i < 5 ? 0x2bff77 : i < 9 ? 0xffb020 : 0xff2038) : 0x0c0e10));
       if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, CY.rain * 2.4, veh.speed); }
   }

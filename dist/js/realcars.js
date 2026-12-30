@@ -303,6 +303,7 @@ function attachModel(car, S) {
       I.glass = windscreen(I.nativeCabin, V3(...S.eye));
     }
     mergeStatic(holder); wheels.forEach(mergeStatic);
+    for (const root of [holder, ...wheels]) root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.renderOrder) o.renderOrder = -15; }); // nearest thing on screen: draw it first
     car.parts.cab = new THREE.Group();
     setPaint(car, car.paintIdx || 0);
     car.ready = true;

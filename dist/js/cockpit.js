@@ -280,7 +280,7 @@ function attachCockpit(car, S) {
     group.traverse(o => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (!m.transparent) o.layers.enable(AO_LAYER);
+      if (!m.transparent) { o.layers.enable(AO_LAYER); o.renderOrder = o.renderOrder || -15; } // the cabin first, so hidden street is never shaded
       if (m.isMeshStandardMaterial && !car.cabinMats.includes(m)) { car.cabinMats.push(m); m.userData.street = m.userData.glass ? 1.6 : gloss(m.name || ''); }
     });
     car.donor = group; setCockpitMode(car, !!car.fp);
