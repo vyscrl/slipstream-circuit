@@ -1,6 +1,6 @@
 # Visceral's Race
 
-A browser highway racer built with three.js: 44 cars (all reach at least 150 mph, each accelerating by its own power and weight), a showroom garage, five near-future city maps (Rio de Janeiro, Tokyo, New York, Golden Gate and Miami) plus the arcade Rain Canyon, four traffic levels with 16 vehicle types, and cockpit, hood and chase views.
+A browser highway racer built with three.js: 44 cars (all reach at least 150 mph, each accelerating by its own power and weight), a showroom garage, ten near-future city maps (Rio, Tokyo, New York, Golden Gate, Miami, London, Paris, Dubai, Hong Kong and Sydney) plus the arcade Rain Canyon, four traffic levels with 16 vehicle types, and cockpit, hood and chase views.
 
 **Play:** https://vyscrl.github.io/slipstream-circuit/
 

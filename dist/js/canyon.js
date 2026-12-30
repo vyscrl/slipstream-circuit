@@ -213,7 +213,7 @@ function buildCanyon(scene) {
       const midtown = W.map.city === 'nyc';
       const st = shibuya ? pick(['metal', 'concrete', 'plaster']) : midtown ? pick(['brick', 'concrete', 'brick']) : pick(styles);
       const tint = pick(W.map.city ? CITIES[W.map.city].tints.map(c => new THREE.Color(c)) : tints);
-      const low = W.map.city === 'miami' || W.map.city === 'rio';
+      const low = ['miami', 'rio', 'paris', 'london', 'sydney'].includes(W.map.city);
       const floors = midtown ? 10 + (r() * 14 | 0) : shibuya ? 5 + (r() * 8 | 0) : low ? 3 + (r() * r() * 10 | 0) : 5 + (r() * r() * 18 | 0);
       let top = BASE + floors * FH; const depth = 12, city = cityAt(mid), photo = pickFacade(city, r);
       const at = (u, out) => [q.x + ax * u + nx * out, q.z + az * u + nz * out];
@@ -255,7 +255,7 @@ function buildCanyon(scene) {
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
       else put(FACADES[photo].trim, 0, BASE + 0.05, 0.3, width, 0.34, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
-      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIAS.length)); }
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
       for (let i = 0; i < bays; i++) { // ground floor
         const u = -width / 2 + BW * (i + 0.5);
         put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
@@ -275,12 +275,12 @@ function buildCanyon(scene) {
       if (!photo && r() < 0.4) for (let f = 1; f < Math.min(floors, 7); f++) { put('metal', 0, BASE + FH * f + 0.1, 0.6, BW * 2, 0.08, 1.2); put('metal', 0, BASE + FH * f + 1.0, 1.18, BW * 2, 0.06, 0.06); }
       for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // blade signs, facing traffic
         const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = pick(BLADE_POOL[city]);
-        put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, BLADES.length), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
+        put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, BLADE_CELLS), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
       }
-      if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), FASCIAS.length));
+      if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), FASCIA_CELLS));
       if (!photo && r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
       if (!photo && r() < 0.45) { const u = R(-width / 3, width / 3), h = R(2, 3.6); put('tank', u, top + 1 + h / 2, -2.5, R(2, 3.4), h, R(2, 3.4)); put('metal', u, top + 0.9, -2.5, 1.8, 1, 1.8); }
-      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), BLADES.length));
+      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), BLADE_CELLS));
       if (!photo && r() < 0.4) { // setback tower
         const th = top + R(14, 55), tw = width * 0.65;
         put('core', 0, th / 2, -depth - 3.3, tw, th, 8);
@@ -349,6 +349,11 @@ const THEMES = {
   tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], rain: 0.3, palm: 0, grade: 0.45 },
   nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], rain: 0.08, palm: 0, grade: 0.35 },
   sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], rain: 0, palm: 0, grade: 0.2 },
+  london: { tod: 8, a: [4.2, 2.0, 0.7], b: [0.5, 1.8, 3.6], s: [1, 1, 1.05], rain: 0.22, palm: 0, grade: 0.3 },
+  paris: { tod: 6, a: [4.8, 2.4, 0.6], b: [0.6, 1.8, 3.2], s: [1.2, 1.0, 0.82], rain: 0, palm: 0, grade: 0.15 },
+  dubai: { tod: 2, a: [5.0, 2.2, 0.35], b: [0.2, 3.0, 3.6], s: [1.2, 1.0, 0.8], rain: 0, palm: 1, grade: 0.2 },
+  hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], rain: 0.2, palm: 0, grade: 0.4 },
+  sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], rain: 0, palm: 0, grade: 0.15 },
   miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], rain: 0, palm: 1, grade: 0.15 },
 };
 const _ca = new THREE.Color(), _cb = new THREE.Color();

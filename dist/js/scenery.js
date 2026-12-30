@@ -91,7 +91,7 @@ function buildScenery(scene) {
   // lantern festoons across the street, a few strings at a time
   for (let s = 55; s < W.L - 40; s += R(120, 190)) for (let k = 0; k < 4; k++) {
     const ss = s + k * 7;
-    if (goldenGate(ss) || (W.map.city && W.map.city !== 'tokyo')) continue;
+    if (goldenGate(ss) || (W.map.city && !['tokyo', 'hongkong'].includes(W.map.city))) continue;
     const p = at(ss, 0), y = 9.6 + (k % 2) * 0.6, key = k % 2 ? 'lampGold' : 'lampRed';
     b.put(s, 'string', p.x, y, p.z, p.a, 1, 1, 1);
     for (let u = -10.5; u <= 10.6; u += 2.1) { const t = 1 - (u / 13.4) ** 2; b.put(s, key, p.x + p.tz * u, y - 1.1 * t - 0.36, p.z - p.tx * u, p.a, 0.48, 0.48, 0.48); }

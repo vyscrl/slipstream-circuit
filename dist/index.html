@@ -40,10 +40,10 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .opts{position:absolute;right:34px;top:70px;width:214px;display:flex;flex-direction:column;gap:10px}
 .opts .glass{border-radius:12px;padding:10px 12px;font-size:10px;letter-spacing:.3em;font-weight:800}
 #traffic{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}#traffic button{padding:7px 4px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.04em;background:rgba(255,255,255,.07)}
-#maps{display:flex;flex-direction:column;gap:5px;margin-top:8px}
-.map{height:34px;text-align:left;padding:0 10px;display:flex;align-items:center;border:1px solid var(--line)!important;border-radius:8px;opacity:.6;transition:opacity .2s,transform .2s,border-color .2s;background:var(--art)}
+#maps{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}
+.map{height:30px;min-width:0;text-align:left;padding:0 6px;display:flex;align-items:center;border:1px solid var(--line)!important;border-radius:8px;opacity:.6;transition:opacity .2s,transform .2s,border-color .2s;background:var(--art)}
 .map:hover{opacity:1;transform:translateX(-3px)}.map.on{opacity:1;border-color:#fff!important;box-shadow:0 0 18px rgba(255,47,109,.45)}
-.map b{font-size:11px;font-weight:800;letter-spacing:.08em;text-shadow:0 1px 8px #000}.map small{display:none}
+.map b{font-size:9.5px;line-height:1.15;font-weight:800;letter-spacing:.03em;text-shadow:0 1px 8px #000}.map small{display:none}
 #traffic button.on{background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710}
 .side{position:absolute;right:34px;bottom:24px;width:214px;display:flex;flex-direction:column;gap:10px}
 #btnDrive{font-size:34px;font-weight:900;font-style:italic;letter-spacing:.14em;height:104px;border-radius:14px;background:linear-gradient(100deg,var(--hot),var(--amber));color:#1a0710;box-shadow:0 8px 40px rgba(255,47,109,.45);transition:transform .15s,filter .15s}
@@ -197,6 +197,7 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 <script defer src="js/models.js"></script>
 <script defer src="js/places.js"></script>
 <script defer src="js/cities.js"></script>
+<script defer src="js/cities-world.js"></script>
 <script defer src="js/buildings.js"></script>
 <script defer src="js/billboards.js"></script>
 <script defer src="js/headbeams.js"></script>

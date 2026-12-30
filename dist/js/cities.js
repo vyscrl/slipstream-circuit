@@ -248,17 +248,22 @@ function streetSigns(scene, M) { // overhead guide sign where each neighbourhood
 function buildPlaces(scene) {
   const M = placeMaterials(), L = W.L, city = CITY();
   const std = o => new THREE.MeshStandardMaterial(o);
+  M.gold = std({ color: C(0xc89a4a), metalness: 0.6, roughness: 0.42, emissive: C(0x6a4410) });
+  M.sail = std({ color: C(0xe8eaec), roughness: 0.4, emissive: C(0x3a3c44), side: THREE.DoubleSide });
   M.granite = std({ color: C(0x6a5c50), roughness: 0.92, emissive: C(0x1a0f0a) });
   M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
   for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) M[name] = std({ color: C(hex), roughness: 0.7, emissive: C(hex).multiplyScalar(0.05) });
+  // floodlights only read after dark: dim them under the daytime skies
+  const dusk = 0.12 + 0.88 * TODS[W.map.tod].night;
+  for (const k in M) if (M[k].emissive) M[k].emissive.multiplyScalar(dusk);
   const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };
   city.build(scene, M, L, put);
   for (const [a, b, side] of city.water) waterRibbon(scene, a * L, b * L, side);
   if (city.bridge) {
     const centre = city.bridge.at * L;
     for (const side of [-1, 1]) waterRibbon(scene, centre - 210, centre + 210, side, WALK);
-    (city.bridge.style === 'golden' ? goldenGateBridge : brooklynBridge)(scene, M, centre);
+    ({ golden: goldenGateBridge, brooklyn: brooklynBridge, tower: towerBridge, harbour: harbourBridge })[city.bridge.style](scene, M, centre);
   }
   placeWalls(scene, M); streetSigns(scene, M);
 }

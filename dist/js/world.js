@@ -10,10 +10,15 @@ const squircle = (a, b) => th => { const c = Math.cos(th), s = Math.sin(th), r =
 const wavy = (a, b, k, j) => th => [a * (1 + k * Math.sin(3 * th + j) + 0.03 * Math.sin(5 * th)), b * (1 + k * Math.sin(2 * th + j))];
 const MAPS = [
   NEON_MAP({ id: 'rio', art: 'linear-gradient(160deg,#14306a,#1f7a52 55%,#ff9d55)', city: 'rio', name: 'Rio de Janeiro', blurb: 'Guanabara Bay under the Redeemer', theme: 'rio', tod: 12, shape: wavy(1050, 760, 0.08, 0.6), hillH: 1.1, hill: 0x16301f }),
-  NEON_MAP({ id: 'tokyo', art: 'linear-gradient(160deg,#0a0c2a,#5a1470 55%,#ff2f9d)', city: 'tokyo', name: 'Tokyo Shuto', blurb: 'Neon canyons and stacked expressways', theme: 'tokyo', tod: 13, shape: wavy(900, 780, 0.07, 1.9) }),
+  NEON_MAP({ id: 'tokyo', art: 'linear-gradient(160deg,#0a0c2a,#5a1470 55%,#ff2f9d)', city: 'tokyo', name: 'Tokyo', blurb: 'Neon canyons and stacked expressways', theme: 'tokyo', tod: 13, shape: wavy(900, 780, 0.07, 1.9) }),
   NEON_MAP({ id: 'nyc', art: 'linear-gradient(160deg,#071030,#2a4a8a 55%,#e0934a)', city: 'nyc', name: 'New York', blurb: 'Midtown, the river road and the bridge', theme: 'nyc', tod: 14, shape: squircle(1080, 760) }),
   NEON_MAP({ id: 'sf', art: 'linear-gradient(160deg,#2a4470,#8a8a90 50%,#c0442c)', city: 'sf', name: 'Golden Gate', blurb: 'Bayfront, fog and the red bridge', theme: 'sf', tod: 15, shape: wavy(1150, 800, 0.05, 0.2), hillH: 0.8, hill: 0x2a3424 }),
   NEON_MAP({ id: 'miami', art: 'linear-gradient(160deg,#1c1a5c,#d04a9e 55%,#35e6d0)', city: 'miami', name: 'Miami', blurb: 'Ocean Drive at twilight', theme: 'miami', tod: 16, shape: squircle(1200, 620), hillH: 0 }),
+  NEON_MAP({ id: 'london', art: 'linear-gradient(160deg,#3a4658,#6a7486 55%,#b0443a)', city: 'london', name: 'London', blurb: 'Big Ben, the Eye and Tower Bridge', theme: 'london', tod: 8, shape: wavy(980, 740, 0.07, 2.7), hillH: 0.2, hill: 0x26301f }),
+  NEON_MAP({ id: 'paris', art: 'linear-gradient(160deg,#3560a8,#c89a6a 55%,#ffc47a)', city: 'paris', name: 'Paris', blurb: 'Through the Arc, under the Tower', theme: 'paris', tod: 6, shape: squircle(1020, 800), hillH: 0.2, hill: 0x2a3020 }),
+  NEON_MAP({ id: 'dubai', art: 'linear-gradient(160deg,#33396a,#c2806a 55%,#ffb45a)', city: 'dubai', name: 'Dubai', blurb: 'Desert gold under the Khalifa', theme: 'dubai', tod: 2, shape: squircle(1260, 700), hillH: 0.3, hill: 0x6a5030 }),
+  NEON_MAP({ id: 'hongkong', art: 'linear-gradient(160deg,#07031a,#3a1a6a 55%,#1fd0c0)', city: 'hongkong', name: 'Hong Kong', blurb: 'Harbour neon under the Peak', theme: 'hongkong', tod: 10, shape: wavy(940, 720, 0.09, 4.1), hillH: 1.0, hill: 0x10201c }),
+  NEON_MAP({ id: 'sydney', art: 'linear-gradient(160deg,#27457e,#8a86b4 55%,#f2b4a0)', city: 'sydney', name: 'Sydney', blurb: 'Opera House and the harbour arch', theme: 'sydney', tod: 5, shape: wavy(1080, 760, 0.06, 3.3), hillH: 0.4, hill: 0x23301f }),
   NEON_MAP({ id: 'canyon', art: 'linear-gradient(160deg,#12333a,#6b5a34 55%,#c78a3a)', name: 'Rain Canyon', blurb: 'Arcade: amber and teal in the downpour', theme: 'rain', tod: 4, shape: squircle(760, 660) }),
 ];
 const MAP_IDX = (() => {
