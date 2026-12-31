@@ -66,13 +66,13 @@ function roadBodyMaterial() {
   return mat;
 }
 
-// Bus, double-decker and box truck: textured models from tools/bake-heavy.py, fetched after boot.
+// Bus, double-decker, box truck and motorcycle: textured models from tools/bake-heavy.py, fetched after boot.
 // Until they arrive the side-profile shapes in traffic-shapes.js are drawn instead.
 const heavyDrawn = new Set(); // traffic types whose fallback shape Fleet must now skip
 // roughness, metalness, lamp, paint mask: paint, glass, trim, metal, tail, head, plain, rubber
-const HEAVY_SURFACES = [[0.28, 0.5, 0, 1], [0.08, 0.66, 0, 0], [0.55, 0.15, 0, 0], [0.3, 0.8, 0, 0],
+const HEAVY_SURFACES = [[0.28, 0.5, 0, 1], [0.06, 0.9, 0, 0], [0.55, 0.15, 0, 0], [0.3, 0.8, 0, 0],
   [0.18, 0.2, 1, 0], [0.12, 0.5, -1, 0], [0.45, 0.1, 0, 0], [0.85, 0, 0, 0]];
-const heavyName = type => type === 'boxtruck' ? 'truck'
+const heavyName = type => type === 'boxtruck' ? 'truck' : type === 'bike' ? 'bike'
   : W.map.city === 'london' || W.map.city === 'hongkong' ? 'decker' : 'bus';
 
 function heavyGeometry([count, data], capacity, unit) {
@@ -199,7 +199,7 @@ class RoadFleet {
         });
         set.wheels = [data.wheel, data.wheelFar].map((level, i) => batch(heavyGeometry(level, 0, 10000), rim, capacity * 4, i === 0));
         if (name === 'truck') heavyDrawn.add('boxtruck');
-        else if (name === heavyName('bus')) heavyDrawn.add('bus');
+        else if (name === 'bike' || name === heavyName('bus')) heavyDrawn.add(name);
       });
     }
     delete window.HEAVY_BODIES;
@@ -221,8 +221,11 @@ class RoadFleet {
       this.world.makeScale(1, 1, lengthScale).premultiply(matrix);
       body.setMatrixAt(i, this.world);
       body.setColorAt(i, c.color);
-      body.geometry.attributes.lampPower.setXY(i, parked ? 0 : braking ? 4.4 : 0.33 + night * 1.6,
-        parked ? 0 : c.flash > 0 ? 7 : 0.35 + night * 2.3);
+      // The textured vehicles have small, separate lenses: kept near the bloom threshold so they
+      // read as lamps instead of white and red blobs.
+      body.geometry.attributes.lampPower.setXY(i, parked ? 0 : heavy ? (braking ? 1.7 : 0.14 + night * 0.4)
+        : braking ? 4.4 : 0.33 + night * 1.6,
+        parked ? 0 : heavy ? (c.flash > 0 ? 2.2 : 0.15 + night * 0.85) : c.flash > 0 ? 7 : 0.35 + night * 2.3);
       axles = data.axles;
     }
     const wheels = wheelSet[d2 < 38 * 38 ? 0 : 1];
@@ -237,7 +240,7 @@ class RoadFleet {
       }
     }
     if (d2 < 115 * 115) {
-      this.world.makeScale(type.wid * 1.36, 1, type.len * 1.17);
+      this.world.makeScale(type.wid * (type.name === 'bike' ? 0.95 : 1.36), 1, type.len * 1.17);
       this.world.elements[13] = 0.016;
       this.shadows.setMatrixAt(this.shadows.count++, this.world.premultiply(matrix));
     }

@@ -93,10 +93,13 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through Objaverse.
 `tools/bake-heavy.py` changed them for this game: rescaled, interiors and hidden faces removed, mesh simplified,
 wheels separated, textures shrunk, lamps and plates added and body paint made recolourable, then packed into
-`dist/models/heavy.js`. The box truck was also lowered. The double-decker is this project's own adaptation of the
-city bus, with a second deck made from its window band.
+`dist/models/heavy.js`. The double-decker is this project's own adaptation of the city bus, with a second deck made
+from its window band. The box truck is the cab and chassis below with a box body, doors and invented lettering built
+by the same script. The motorcycle's yellow paint was made recolourable, and its rider is the Microsoft Rocketbox
+avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as riding gear and given a helmet.
 
 | Vehicle in game | Source model | Author | Licence |
 | --- | --- | --- | --- |
 | City bus, double-decker | [Окончательно+3](https://sketchfab.com/3d-models/c42b7bae122e421fb0c080a49178e498) (a MAZ 203 bus) | fedorovpavel396 | CC BY 4.0 |
-| Box truck | [Japanese Box Truck (Fictional)](https://sketchfab.com/3d-models/656908d5ba1d4754850437966f8f0a14) | Calne | CC BY 4.0 |
+| Box truck (cab and chassis) | [Isuzu FFR](https://sketchfab.com/3d-models/29931659dfe84909a226a625cf5a8f75) | mekanismo | CC BY 4.0 |
+| Motorcycle | [Motorcycle](https://sketchfab.com/3d-models/693e83d86e1e4e5b95e4314dbdd95d40) | Silas6 | CC BY 4.0 |

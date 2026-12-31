@@ -27,6 +27,11 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`,
 });
 
+// A lamp that cannot reach a pixel (out of range, outside its cone, or switched off) skips the whole lighting
+// sum there. three.js works out directLight.visible and then ignores it.
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin
+  .replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );');
+
 const CLOUD_COVER = { Morning: 0.42, Midday: 0.34, Sunset: 0.5, Night: 0.3, Downpour: 0.92, Dawn: 0.45, 'Golden Hour': 0.46, 'Blue Hour': 0.42, Overcast: 0.88, Fog: 0.7,
   'Neon Night': 0.5, 'Neon Sunset': 0.52, 'Rio Dusk': 0.46, 'Tokyo Rain': 0.82, 'New York Night': 0.48, 'Bay Fog': 0.55, 'Miami Twilight': 0.5, 'Skyway Blue': 0.4 };
 

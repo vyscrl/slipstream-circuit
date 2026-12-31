@@ -317,6 +317,8 @@ function buildCanyon(scene) {
   if (W.map.city) buildPlaces(scene);
   buildBillboards(scene);
   b.finish();
+  // the street never moves: do not recompose thousands of matrices every frame
+  for (const c of CY.chunks) c.g.traverse(o => { if (o.isInstancedMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); } });
   CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
   for (let k = 0; k < 8; k++) CY.neon.s.push(b.mat('sign' + k));
   for (let k = 0; k < 6; k++) CY.neon.s.push(b.mat('board' + k));
@@ -491,12 +493,13 @@ function drawHoverTraffic(cars, now, night) {
     const rear = along < -L;
     if (rear || along > L) {
       const offset = (rear ? -1 : 1) * (L + 0.055);
-      const y = c.type.name === 'suv' ? 1.04 : c.type.slow ? 0.93 : 0.74;
-      for (const side of [-1, 1]) {
+      const bike = c.type.name === 'bike';
+      const y = bike ? (rear ? 0.8 : 1.05) : c.type.name === 'suv' ? 1.04 : c.type.slow ? 0.93 : 0.74;
+      for (const side of bike ? [0] : [-1, 1]) { // a motorcycle has one lamp at each end
         const x = c.x + sy * offset + cy * side * c.type.wid * 0.32;
         const z = c.z + cy * offset - sy * side * c.type.wid * 0.32;
         if (rear) halo(x, y, z, braking ? 1.9 : 0.8, 0.035, 0.013, braking ? 19 : 9);
-        else halo(x, y - 0.1, z, 0.8, 0.88, 1, c.flash > 0 && (now * 4) % 1 < 0.6 ? 46 : 14);
+        else halo(x, y - 0.1, z, 0.8, 0.88, 1, c.flash > 0 && (now * 4) % 1 < 0.6 ? (bike ? 30 : 46) : bike ? 9 : 14);
       }
     }
     if (c.blink && (now * 1.8) % 1 < 0.55) { // amber indicator, front and rear corners
@@ -528,7 +531,7 @@ class PlanarMirror {
     this.u = { tRefl: { value: this.rt.texture }, uReflMat: { value: this.mat }, uReflT: { value: 0 } };
     this.plane = new THREE.Plane(); this.clip = new THREE.Vector4(); this.q = new THREE.Vector4(); this.look = new THREE.Vector3(); this.up = new THREE.Vector3(); this.on = true;
   }
-  size(w, h) { this.rt.setSize(Math.max(64, w * 0.5 | 0), Math.max(64, h * 0.5 | 0)); }
+  size(w, h) { const k = Math.min(0.5, 640 / w); this.rt.setSize(Math.max(64, w * k | 0), Math.max(64, h * k | 0)); } // ripples hide the detail past this
   apply(mat, strength, grain) {
     const road = grain === 'asphalt';
     const wet = this.wet;
@@ -624,7 +627,7 @@ float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mi
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere(new THREE.Vector3(), 100);
 function cullChunks(view, far, detail) { // only the blocks this camera can see; small hardware only nearby
   view.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
-  const p = view.position;
+  const p = _sph.center.setFromMatrixPosition(view.matrixWorld).clone(); // a reflection face sits at (0,0,0) inside its cube camera
   for (const c of CY.chunks) {
     const d2 = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; _sph.center.set(c.x, 30, c.z); c.g.visible = d2 < far * far && (d2 < 90 * 90 || _fr.intersectsSphere(_sph));
     if (c.g.visible) for (const m of c.g.children) if (m.userData.fx && m.material.type !== 'ShaderMaterial') m.visible = d2 < detail * detail;

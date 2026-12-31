@@ -47,9 +47,51 @@ function exitTex(city, number, place, metres) {
   }, { repeat: false, aniso: 16 });
 }
 
+// ---------- light levels: what glows, and how much, follows the sky ----------
+// One place for it. Lamps and neon are off by day; a sign face is paint in daylight and a lit box at night,
+// held under the bloom threshold so its lettering survives. Vehicle lamps are not touched here.
+const GLOW = { basic: new Set(), sheet: new Set(), flood: new Set(), ready: false };
+const SIGN_LEVEL = { day: 0.62, night: 1.1 }, NEON_LEVEL = { day: 0.55, night: 2.3 };
+function roadSheet(map, opts) { // sheeting: paint lit by the sun; after dark mostly its own dim return, so the headlights cannot wash it white
+  const m = new THREE.MeshStandardMaterial(Object.assign({ map, emissiveMap: map, emissive: 0xffffff, roughness: 0.92, metalness: 0, envMapIntensity: 0.15 }, opts));
+  GLOW.sheet.add(m); return m;
+}
+function collectGlows() {
+  const roots = [...CY.chunks.map(c => c.g), ...PLACES.groups.map(p => p.g), ...SC.blimps.map(b => b.g), ...SC.trains.flatMap(t => t.cars)];
+  for (const root of roots) root.traverse(o => {
+    for (const m of [].concat(o.material || [])) {
+      if (m.userData.flood) GLOW.flood.add(m);
+      else if (m.isMeshBasicMaterial && m.blending !== THREE.AdditiveBlending && !m.userData.lit) {
+        const c = m.color, peak = Math.max(c.r, c.g, c.b);
+        if (m.map || peak > 1) { m.userData.lit = c.clone().multiplyScalar(1 / Math.max(peak, 1e-3)); m.userData.peak = peak; GLOW.basic.add(m); }
+      }
+    }
+  });
+  GLOW.ready = true;
+}
+function tuneGlows() {
+  const t = W.tod; if (!t) return;
+  const n = sstep(0.05, 0.8, t.night);
+  for (const m of GLOW.sheet) { m.emissiveIntensity = lerp(0.55, 0.3, n); m.color.setScalar(lerp(0.9, 0.12, n)); }
+  ROOM_LIT.value = lerp(0.4, 0.9, n);
+  if (!GLOW.ready) return;
+  for (const m of GLOW.basic) {
+    const L = m.map ? SIGN_LEVEL : NEON_LEVEL;
+    m.color.copy(m.userData.lit).multiplyScalar(Math.min(m.userData.peak, lerp(L.day, L.night, n)));
+  }
+  for (const m of GLOW.flood) m.emissive.copy(m.userData.flood).multiplyScalar(0.04 + 0.7 * n);
+  for (const l of SC.lights) l.m.material.uniforms.uInt.value = 0.16 * n;
+  if (CY.neon) CY.neon.beamA.uniforms.uInt.value = CY.neon.beamB.uniforms.uInt.value = 0.11 * t.lamp;
+}
+applyTod = (base => function () { base(); tuneGlows(); })(applyTod);
+// the theme paints the neon on the first frame, so levels are taken after it
+updateTheme = (base => function (...a) { base.apply(this, a); if (!GLOW.ready && CY.neon && themeDone) { collectGlows(); tuneGlows(); } })(updateTheme);
+
 // overhead gantry at the start of each neighbourhood: lattice truss, two lit sign faces
 streetSigns = function (scene, M) {
   const city = W.map.city;
+  // galvanised, not polished: a flat mirror post threw the low sun back as a white column
+  M.steel.roughness = 0.68; M.steel.metalness = 0.3; M.steel.envMapIntensity = 0.6;
   CITY().zones.forEach(([f, name, street], i) => {
     const s = f * W.L + (f ? 8 : 90);
     if (goldenGate(s)) return;
@@ -58,8 +100,11 @@ streetSigns = function (scene, M) {
     for (const x of [-9.6, 9.6]) { t.box('steel', 0.34, 8.6, 0.34, x, 4.3); t.box('paving', 0.9, 0.7, 0.9, x, 0.35); }
     for (const y of [7.55, 8.55]) for (const z of [-0.3, 0.3]) t.strut('steel', V3(-9.6, y, z), V3(9.6, y, z), 0.07);
     for (let x = -9.6; x < 9.5; x += 1.2) for (const z of [-0.3, 0.3]) { t.strut('steel', V3(x, 7.55, z), V3(x + 0.6, 8.55, z), 0.035); t.strut('steel', V3(x + 0.6, 8.55, z), V3(x + 1.2, 7.55, z), 0.035); }
-    t.panel(guideTex(city, name, street, route, i % 2), 7.6, 3.33, 3.9, 6.9, -0.42, Math.PI, 1.05);
-    t.panel(exitTex(city, 2 + i * 3, next, `${[250, 400, 600, 800][i % 4]} m`), 3.4, 2.98, -4.6, 6.75, -0.42, Math.PI, 1.05);
+    for (const [map, w, h, x, y] of [[guideTex(city, name, street, route, i % 2), 7.6, 3.33, 3.9, 6.9], [exitTex(city, 2 + i * 3, next, `${[250, 400, 600, 800][i % 4]} m`), 3.4, 2.98, -4.6, 6.75]]) {
+      t.panel(map, w, h, x, y, -0.42, Math.PI).material = roadSheet(map);
+      t.box('steel', w + 0.1, h + 0.1, 0.06, x, y, -0.37); // backing tray, with two hanger channels clamped to the truss
+      for (const u of [-w * 0.3, w * 0.3]) { t.box('dark', 0.12, h + 0.35, 0.06, x + u, y + 0.1, -0.33); for (const at of [7.55, 8.55]) t.box('steel', 0.22, 0.14, 0.12, x + u, at, -0.3); }
+    }
     for (const x of [1.4, 3.9, 6.4, -4.6]) { t.box('dark', 0.08, 0.08, 1.0, x, 8.75, -0.8); t.box('lit', 0.5, 0.08, 0.14, x, 8.7, -1.3); }
     t.done();
   });
@@ -88,9 +133,9 @@ const PLATES = [
 
 function buildRoadFurniture(scene) {
   const o = new THREE.Object3D(), r = localRand(3131);
-  const faces = PLATES.map(draw => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, w, h); }, { repeat: false }),
-    alphaTest: 0.5, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.22 }));
-  faces.forEach(m => { m.emissiveMap = m.map; });
+  const faces = PLATES.map(draw => roadSheet(canvasTex(256, 256, (x, w, h) => { x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, w, h); }, { repeat: false }), { alphaTest: 0.5 }));
+  // the same outline in bare aluminium, so a plate is not invisible from behind
+  const backs = faces.map(f => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.drawImage(f.map.image, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8b9096'; x.fillRect(0, 0, w, h); }, { repeat: false }), alphaTest: 0.5, roughness: 0.55, metalness: 0.5 }));
   const spots = faces.map(() => []), posts = [];
   let k = 0;
   for (let s = 75; s < W.L - 30; s += 85 + r() * 70, k++) {
@@ -103,6 +148,7 @@ function buildRoadFurniture(scene) {
     const m = new THREE.InstancedMesh(plate, mat, spots[i].length);
     spots[i].forEach(([x, z, yaw], n) => { o.position.set(x, 2.55, z); o.rotation.set(0, yaw, 0); o.updateMatrix(); m.setMatrixAt(n, o.matrix); });
     m.frustumCulled = false; scene.add(m);
+    const back = new THREE.InstancedMesh(plate.clone().rotateY(Math.PI).translate(0, 0, -0.008), backs[i], spots[i].length); back.instanceMatrix = m.instanceMatrix; back.frustumCulled = false; scene.add(back);
   });
   const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 3, 6).translate(0, 1.5, -0.04), new THREE.MeshStandardMaterial({ color: C(0x8a9096), metalness: 0.8, roughness: 0.4 }), posts.length);
   posts.forEach(([x, z, yaw], n) => { o.position.set(x, 0, z); o.rotation.set(0, yaw, 0); o.updateMatrix(); post.setMatrixAt(n, o.matrix); });

@@ -6,14 +6,19 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: QS.get('post') === '0', powerPreference: 'high-performance' });
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-const scene = new THREE.Scene();
+const scene = new THREE.Scene(); scene.autoUpdate = false; // frame() updates it once; it is drawn up to four times a frame
+// reading each shader's log makes the driver finish it on the spot; skip that so they can build side by side
+renderer.debug.checkShaderErrors = QS.has('glcheck'); renderer.extensions.has('KHR_parallel_shader_compile') && renderer.extensions.get('KHR_parallel_shader_compile');
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3600); scene.add(camera);
 W.scene = scene; W.renderer = renderer;
 const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
-let prMax = Math.min(window.devicePixelRatio || 1, 1.15), pr = prMax;
+// sharpness is capped by total pixels, so a big window costs no more than a small one
+const PIXEL_BUDGET = QS.get('q') === 'low' ? 1.1e6 : 1.75e6, PR_MIN = 0.65;
+const pixelCap = () => Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, 1.15, Math.sqrt(PIXEL_BUDGET / (innerWidth * innerHeight))));
+let prMax = pixelCap(), pr = prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * pr, innerHeight * pr); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize);
+addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 initMats();
 buildWorld(scene, renderer, QUALITY);
@@ -33,15 +38,16 @@ let cubeFace = 0, cubeReady = 0;
 const showFarCity = on => { if (W.far) W.far.towers.visible = W.far.masts.visible = W.far.pts.visible = on; };
 function renderPaintReflection() {
   cubeCam.position.set(veh.x, 1.0, veh.z); cubeCam.updateMatrixWorld();
-  const view = cubeCam.children[cubeFace]; cullChunks(view, 120, 60);
+  const view = cubeCam.children[cubeFace]; cullChunks(view, 90, 30);
   cur.root.visible = false; showFarCity(false); const old = renderer.getRenderTarget(); renderer.setRenderTarget(cubeRT, cubeFace); renderer.render(scene, view); renderer.setRenderTarget(old); cur.root.visible = true; showFarCity(true);
+  if (W.map.canyon) cullChunks(camera, 310, 130); // give the main view its street back
   cubeFace = (cubeFace + 1) % 6; if (++cubeReady < 6) return;
   for (const m of cur.modelPaint || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = 1.8; m.needsUpdate = true; }
   for (const m of cur.cabinMats || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = m.userData.street; m.needsUpdate = true; }
 }
-const mirrorRT = new THREE.WebGLRenderTarget(896, 252); const mirrorCam = new THREE.PerspectiveCamera(22, 896 / 252, 0.35, 290);
+const mirrorRT = new THREE.WebGLRenderTarget(640, 180, { type: THREE.HalfFloatType }); const mirrorCam = new THREE.PerspectiveCamera(22, 640 / 180, 0.35, 230);
 const carsBuilt = []; let carIdx = QS.has('car') ? +QS.get('car') : CAR_SPECS.findIndex(s => s.id === 'enzo'), cur = null, veh = null;
-const headL = new THREE.SpotLight(0xfff0d8, 0, 90, 0.54, 0.65, 1); headL.position.set(0, 0.7, 2); const headT = new THREE.Object3D(); headT.position.set(0, 0.4, 30); headL.target = headT;
+const headL = new THREE.SpotLight(0xfff0d8, 0, 72, 0.54, 0.65, 1.8); headL.position.set(0, 0.7, 2); const headT = new THREE.Object3D(); headT.position.set(0, 0.4, 30); headL.target = headT;
 const cabinL = new THREE.PointLight(0xffd9b0, 0, 4.2, 1.6); scene.add(cabinL);
 // cockpit key light: passing street lamps sweep real shadows across the dash, wheel and hands.
 // It stays in the scene at zero intensity outside first person so shaders never recompile.
@@ -84,7 +90,7 @@ function selectCar(i, paint, dir) {
   if (!veh) veh = new Vehicle(cur.spec); else { const o = { x: veh.x, z: veh.z, yaw: veh.yaw, vf: veh.vf, gear: veh.gear }; veh.setSpec(cur.spec); veh.reset(o.x, o.z, o.yaw); veh.vf = state === 'drive' ? Math.min(o.vf, veh.perf.top) : 0; veh.gear = o.gear; }
   setCockpitMode(cur, camMode === 0 && state === 'drive');
   if (state === 'menu') { showroomSelect(cur, step); showSelection(); }
-  else { scene.add(cur.root); cur.body.add(headL, headT); updateMenu(); }
+  else { scene.add(cur.root); updateMenu(); }
 }
 
 // ---------- state ----------
@@ -137,7 +143,7 @@ function startDrive() {
   if (state === 'drive') return;
   if (!shotAuto) { snd.init(); snd.resume(); }
   steerSmooth = 0;
-  showroomLeave(); scene.add(cur.root); cur.body.add(headL, headT);
+  showroomLeave(); scene.add(cur.root); scene.add(headL, headT);
   const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); veh.vf = 18; veh.gear = 2; sc.total = 0; showAll(false);
   { const at = QS.has('s') ? +QS.get('s') : 40; for (const c of traffic.cars) if (c.s - at > -30 && c.s - at < 45 && Math.abs(c.lat - 1.8) < 2) { c.s = (at + 50 + (c.s % 37)) % W.L; traffic.place(c); } }
   camState.yaw = p.yaw; roadHint = -1; $('menu').classList.add('hide'); $('hud').classList.remove('hide'); state = 'drive';
@@ -157,6 +163,7 @@ addEventListener('keydown', e => {
   if (e.repeat && !['KeyQ', 'KeyE'].includes(e.code)) return;
   keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (state === 'menu') {
+    if (warming) return; // still behind the loading screen
     if (!$('allCars').classList.contains('hide')) { if (e.code === 'Escape') showAll(false); return; }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') stepCar(1);
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') stepCar(-1);
@@ -317,6 +324,7 @@ function updateCar(dt) {
   c.root.position.set(v.x, 0, v.z); c.root.rotation.y = v.yaw;
   const hover = c.spec.hover;
   c.body.rotation.x = v.pitch; c.body.rotation.z = v.roll * (hover ? 2.2 : 1); c.body.position.y = (hover ? 0.4 + Math.sin(performance.now() / 420) * 0.035 : 0) + Math.abs(v.roll) * 0.1;
+  c.root.updateMatrixWorld(true); c.body.localToWorld(headL.position.set(0, 0.7, 2)); c.body.localToWorld(headT.position.set(0, 0.4, 30));
   for (const w of c.wheels) {
     w.steer.rotation.y = w.front ? v.steer : 0; w.spin.rotation.x = w.side > 0 ? v.wheelRot : -v.wheelRot;
   }
@@ -324,7 +332,7 @@ function updateCar(dt) {
   { const e = c.spec.eye; tmpV.set(e[0] * 0.55, e[1] + 0.07, e[2] + 0.2); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 0.75 + W.night * 0.25 : 0; }
   // lights
   const night = W.night, hl = lightsOn ? 1 : 0;
-  c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = hl ? (0.35 + night * 3.8) * dim : 0;
+  c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = hl ? (0.35 + night * 3.4) * dim : 0; // the fall-off keeps white lorries down the road from glowing
   c.matTail.emissiveIntensity = v.brk > 0.15 ? 3.2 : (hl ? 0.9 + night * 0.8 : 0.25);
   for (const m of c.modelHead || []) m.emissiveIntensity = c.matHead.emissiveIntensity * 0.65;
   for (const m of c.modelTail || []) m.emissiveIntensity = c.matTail.emissiveIntensity;
@@ -395,24 +403,22 @@ function renderMirror() {
   // Tracking from the rear glass keeps the near lane visible on crests and in corners.
   car.root.localToWorld(mirrorCam.position.set(0, car.spec.eye[1] + 0.14, -0.85));
   mirrorCam.rotation.set(-0.09, veh.yaw, 0, 'YXZ');
-  cullChunks(mirrorCam, 255, 65);
+  cullChunks(mirrorCam, 180, 40);
   const target = renderer.getRenderTarget();
-  const toneMapping = renderer.toneMapping;
   const shadows = renderer.shadowMap.needsUpdate;
   const visible = car.root.visible;
   try {
     car.root.visible = false;
     renderer.shadowMap.needsUpdate = false;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.setRenderTarget(mirrorRT);
     showFarCity(false);
     renderer.render(scene, mirrorCam);
     showFarCity(true);
   } finally {
     renderer.setRenderTarget(target);
-    renderer.toneMapping = toneMapping;
     renderer.shadowMap.needsUpdate = shadows;
     car.root.visible = visible;
+    if (W.map.canyon) cullChunks(camera, 310, 130);
   }
 }
 function updateSun() {
@@ -466,7 +472,7 @@ let lastDt = 0.016;
 const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vector3();
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
-let calm = 0, backoff = 4, probing = false;
+let calm = 0, backoff = 8, probing = false, warming = true;
 const _sun = new THREE.Vector3();
 function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
   _sun.copy(W.sunDir).applyQuaternion(_tmpCam.copy(camera.quaternion).invert());
@@ -488,18 +494,17 @@ function frame(now) {
   lastDt = dt;
   if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; return; }
   fpsAvg += (1 / elapsed - fpsAvg) * 0.08;
-  adaptSum += elapsed;
-  adaptT++;
-  if (adaptT >= 60) {
+  if (elapsed < 0.1 && !warming) { adaptSum += elapsed; adaptT++; }
+  if (adaptT >= 30) {
     const ms = adaptSum / adaptT * 1000;
     adaptT = 0;
     adaptSum = 0;
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0;
-    if (ms > 17.8 && (msaa || pr > 0.75)) { // multisampling goes first, then resolution
-      if (msaa) post.setSamples(0); else { pr = Math.max(0.75, pr - 0.15); resize(); }
-      if (probing) backoff = Math.min(64, backoff * 2);
+    if (ms > 18 && (msaa || pr > PR_MIN)) { // multisampling goes first, then resolution
+      if (msaa) post.setSamples(0); else { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
+      if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (post && !msaa)) && (ms < 11.5 || (ms < 17.2 && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else post.setSamples(2);
@@ -523,20 +528,19 @@ function frame(now) {
         gearLabel, hb: veh.hb > 0.5, nitro: veh.nitro, boost: veh.boosting, lights: lightsOn });
     }
     if (frames % 6 === 0) drawDash(cur, veh, roadHint, snd.music);
-    if (now >= mirrorAt && frames % 2 === 0) { mirrorAt = now + 28; renderMirror(); } // not on a road-reflection frame
     { const I = cur.interior, f = veh.rpm / veh.p.redline; if (I.leds) I.leds.forEach((l, i) => l.material.color.setHex(f > 0.56 + i * 0.033 ? (i < 5 ? 0x2bff77 : i < 9 ? 0xffb020 : 0xff2038) : 0x0c0e10));
       if (I.glass && frames % 2 === 0) updateWindscreen(I.glass, dt * 2, (CY.rain || 0) * 2.4, veh.speed); }
   }
   updateSun(); frames++;
-  if (now >= paintAt && camMode !== 1 && frames % 2 === 1) { // never on a road-reflection frame
-    paintAt = now + (camMode === 0 ? 90 : 48);
-    renderPaintReflection();
-  }
   traffic.render(W.night);
   cur.root.visible = !(state === 'menu' && cur.spec.model && !cur.ready); // no stand-in body while a car loads
   if (W.map.canyon) {
     roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
   }
+  scene.updateMatrixWorld();
+  // the mirror and the paint take turns with the road reflection, so no frame pays for all three
+  if (now >= paintAt && camMode !== 1 && frames % 2 === 1) { paintAt = now + (camMode === 0 ? 120 : 80); renderPaintReflection(); } // rare, so it goes first
+  else if (camMode === 0 && state === 'drive' && now >= mirrorAt && frames % 2 === 1) { mirrorAt = now + 28; renderMirror(); }
   // the wet road holds its last reflection for a frame; it is re-projected, so it does not swim
   if (W.map.canyon && CY.refl.wet.value > 0.01 && frames % 2 === 0) {
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
@@ -544,16 +548,58 @@ function frame(now) {
     if (W.far) hide.push(W.far.towers, W.far.masts, W.far.pts);
     // distant landmarks are lost in the ripples, and were nearly half this pass's draw calls
     if (typeof PLACES !== 'undefined') for (const p of PLACES.groups) if ((p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 > 180 * 180) hide.push(p.g);
-    cullChunks(camera, 190, 75); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
+    cullChunks(camera, 150, 60); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
   }
   renderer.shadowMap.needsUpdate = true; // drawn with the main view, so the player's car is never missing
-  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.0 + (1 - W.night) * 0.6 + (W.map.canyon ? 0.25 : 0), bloom: 0.34 + W.night * 0.22, blur: camMode === 0 ? 0 : sp * sp * 1.1 + veh.boosting * 0.8, ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
+  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 25) / 90, 0, 1) : 0; post.render(scene, camera, { threshold: 1.15 + (1 - W.night) * 0.75 + (W.map.canyon ? 0.25 : 0), bloom: 0.2 + W.night * 0.15, blur: camMode === 0 ? 0 : sp * sp * 1.1 + veh.boosting * 0.8, ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
 RUN.init(); resize(); selectCar(carIdx, QS.has('paint') ? +QS.get('paint') : 0);
 { const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); }
 if (shotAuto) startDrive();
-$('loading').classList.add('hide');
 window.__bootMs = Math.round(performance.now());
 window.__g = { veh, W, scene, camera, renderer, cur: () => cur, setCar: selectCar };
 requestAnimationFrame(frame);
+
+// ---------- warm-up: build shaders and upload the street while the loading screen still covers it ----------
+// Cars, lorries, people and photographs arrive late. Without this each one froze the first seconds of a drive,
+// and pressing RACE froze again while the whole city was built for the graphics chip.
+function warmScene() {
+  const menu = state === 'menu', root = cur.root, home = root.parent;
+  if (menu) {
+    const keep = [root.position.clone(), root.rotation.y];
+    scene.add(root, headL, headT);
+    updateCar(0); updateCamera(0.016); updateSun(); traffic.render(W.night);
+    if (W.map.canyon) updateCanyon(0, camera, 40);
+    scene.updateMatrixWorld();
+    // compile() first, so the shaders build side by side; then one real pass of every view uploads the street
+    renderer.setRenderTarget(post ? post.rt : null); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); renderer.setRenderTarget(null);
+    renderMirror(); for (let i = 0; i < 6; i++) renderPaintReflection();
+    scene.remove(root, headL, headT); if (home) home.add(root);
+    root.position.copy(keep[0]); root.rotation.y = keep[1];
+    if (home === SHOW.scene) dress(cur, SHOW.env); // hand the car its studio reflections back
+  } else {
+    scene.updateMatrixWorld();
+    renderer.setRenderTarget(post ? post.rt : null); renderer.compile(scene, camera); renderer.setRenderTarget(null);
+    renderMirror();
+  }
+}
+function warmUp() {
+  const began = performance.now();
+  if (W.map.canyon && !crowd.requested) loadPedestrians();
+  if (!shotAuto) snd.init(); // building the audio graph costs 0.2 s: pay it here, not on RACE (it stays silent until then)
+  const wait = () => {
+    const spec = cur.spec, late = performance.now() - began;
+    const car = !spec.model || (cur.ready && (spec.id === 'concept' || cur.donor));
+    const street = !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS));
+    const arrived = car && street;
+    if (!(arrived && late > 700) && late < 4500) return setTimeout(wait, 100);
+    // one more beat for the textures that came with the last script
+    setTimeout(() => {
+      try { warmScene(); } catch (e) { console.warn('warm-up skipped', e); }
+      $('loading').classList.add('hide'); warming = false;
+    }, 250);
+  };
+  wait();
+}
+warmUp();

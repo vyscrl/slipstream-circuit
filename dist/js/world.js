@@ -489,7 +489,7 @@ function buildWorld(scene, renderer, quality) {
   for (const b of beacons) { gp.push(b[0], b[1], b[2]); gc.push(1, 0.1, 0.08); gs.push(34); }
   lamps.forEach(l => { gp.push(l.hx, 8.9, l.hz); gc.push(1, 0.72, 0.4); gs.push(60); });
   // neon accents on buildings
-  for (let n = 0; n < 160; n++) { const s = rng(0, W.L), side = rnd() < 0.7 ? -IN : IN, q = posAt(s, side * (WALK + 3)); const col = rnd() < 0.5 ? [1, 0.2, 0.65] : [0.1, 0.9, 1]; gp.push(q.x, rng(4, 14), q.z); gc.push(col[0], col[1], col[2]); gs.push(rng(40, 80)); }
+  for (let n = 0; n < 160; n++) { const s = rng(0, W.L), side = rnd() < 0.7 ? -IN : IN, q = posAt(s, side * (WALK + 3)); const col = rnd() < 0.5 ? [1, 0.2, 0.65] : [0.1, 0.9, 1], y = rng(4, 14), size = rng(40, 80); if (!MP.canyon) { gp.push(q.x, y, q.z); gc.push(col[0], col[1], col[2]); gs.push(size); } } // the city kit has real neon; these floated as orbs over open water
   const ggeo = new THREE.BufferGeometry(); ggeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); ggeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); ggeo.setAttribute('size', new THREE.Float32BufferAttribute(gs, 1));
   W.glowMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { uInt: { value: 0 }, uTex: { value: T.glowTex }, uScale: { value: 600 } },
     vertexShader: 'attribute float size; attribute vec3 color; varying vec3 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/(-mv.z); gl_Position=projectionMatrix*mv; }',
@@ -616,7 +616,7 @@ function applyTod() {
   W.sunDir = dir; u.uSunDir.value.copy(dir);
   W.sun.color.copy(t.sun); W.sun.intensity = t.sunI; W.hemi.color.copy(t.hemiS); W.hemi.groundColor.copy(t.hemiG); W.hemi.intensity = t.hemiI;
   W.scene.fog.color.copy(t.fog); W.scene.fog.density = t.fogD;
-  W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.8; W.glowMat.uniforms.uInt.value = 0.15 + t.lamp * 1.3;
+  W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.34; W.glowMat.uniforms.uInt.value = t.lamp * 0.9; // lamps are off by day, and their pools only tint the road
   if (W.map.canyon) {
     CY.rain = t.rain;
     CY.refl.wet.value = t.wet;

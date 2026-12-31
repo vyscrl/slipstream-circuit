@@ -254,8 +254,7 @@ function buildPlaces(scene) {
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
   for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) { M[name] = facadeMaterial('deco'); M[name].color.copy(C(hex)).multiplyScalar(1.3); }
   // floodlights only read after dark: dim them under the daytime skies
-  const dusk = 0.12 + 0.88 * TODS[W.map.tod].night;
-  for (const k in M) if (M[k].emissive && !M[k].extensions?.derivatives) M[k].emissive.multiplyScalar(dusk);
+  for (const k in M) if (M[k].emissive && !M[k].extensions?.derivatives) M[k].userData.flood = M[k].emissive.clone(); // signs.js dims these by the current sky
   const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };
   city.build(scene, M, L, put);
   for (const [a, b, side] of city.water) waterRibbon(scene, a * L, b * L, side);
@@ -302,6 +301,7 @@ function buildTransitStops(scene, M) {
   M.transitLight = new THREE.MeshStandardMaterial({
     color: C(accent), emissive: C(accent), emissiveIntensity: 1.6, roughness: 0.35,
   });
+  M.transitLight.userData.flood = M.transitLight.emissive.clone();
   const zones = CITY().zones;
   for (let i = 0; i < zones.length; i++) {
     const [fraction, name] = zones[i];

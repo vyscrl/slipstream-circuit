@@ -155,7 +155,7 @@ class Post {
         vec3 pre(vec3 c){
           // A single invalid HDR sample otherwise spreads through all four blur levels.
           if (!all(greaterThanEqual(c,vec3(0.0)))) return vec3(0.0);
-          c = min(c, vec3(16.0));
+          c = min(c, vec3(4.0)); // one very hot lamp must not grow into a white ball
           float l = max(c.r,max(c.g,c.b));
           return c * max(l-thr,0.0) / max(l,1e-4);
         }

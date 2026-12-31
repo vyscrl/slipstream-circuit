@@ -291,7 +291,8 @@ class Fleet {
       const set = [];
       fleetModel(t, road).forEach((g, slot) => {
         if (!g) return;
-        const mat = slot === 9 ? new THREE.MeshBasicMaterial({ map: advertTexture(t.name === 'boxtruck' ? 1 : 0), color: new THREE.Color(1.35, 1.35, 1.35) }) : mats[slot];
+        const mat = slot === 9 ? new THREE.MeshStandardMaterial({ map: advertTexture(t.name === 'boxtruck' ? 1 : 0), emissive: 0xffffff, emissiveIntensity: 0.16, roughness: 0.55 }) : mats[slot];
+        if (slot === 9) mat.emissiveMap = mat.map;
         const m = new THREE.InstancedMesh(g, mat, cap); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); set.push(m);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         if (road && slot < 3) {

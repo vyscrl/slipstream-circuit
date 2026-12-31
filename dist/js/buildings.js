@@ -76,13 +76,15 @@ function bladeAtlas() { // 8 x 2 cells of 128 x 512, letters stacked
 }
 
 // ---------- shop windows: each pane looks into a lit room with stock, counters and customers ----------
+const ROOM_LIT = { value: 1 }; // shop lamps, turned down under a daytime sky (signs.js)
 function shopGlass() {
   const m = new THREE.MeshStandardMaterial({ color: C(0x080c10), roughness: 0.06, metalness: 0.5, envMapIntensity: 1.0 });
   m.onBeforeCompile = sh => {
+    sh.uniforms.uRoomLit = ROOM_LIT;
     sh.vertexShader = 'varying vec3 vSW, vST, vSN, vSC; varying vec2 vSS, vSU;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   mat4 im = modelMatrix * instanceMatrix;
   vSW = (im * vec4(position, 1.0)).xyz; vSC = im[3].xyz; vST = normalize(im[0].xyz); vSN = normalize(im[2].xyz); vSS = vec2(length(im[0].xyz), length(im[1].xyz)); vSU = uv;`);
-    sh.fragmentShader = `varying vec3 vSW, vST, vSN, vSC; varying vec2 vSS, vSU;
+    sh.fragmentShader = `uniform float uRoomLit; varying vec3 vSW, vST, vSN, vSC; varying vec2 vSS, vSU;
 float sh1(vec3 p){ return fract(sin(dot(floor(p*3.0+0.5), vec3(12.989,78.233,37.719)))*43758.545); }
 float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.545); }
 vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0, 0.0, 1.0); }
@@ -134,7 +136,7 @@ vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0,
     float slat = 0.5 + 0.5*smoothstep(0.2, 0.5, abs(fract(vSU.y*vSS.y*7.0)-0.5)*2.0);
     vec3 shut = vec3(0.045,0.05,0.055)*slat;
     float curb = smoothstep(0.0, 0.1, vSU.y); // stall riser shadow
-    totalEmissiveRadiance += mix(shut, c*(0.5+0.55*id2)*mix(0.35,1.0,curb), open);
+    totalEmissiveRadiance += mix(shut, c*(0.5+0.55*id2)*mix(0.35,1.0,curb), open) * uRoomLit;
   }`);
   };
   m.customProgramCacheKey = () => 'shopglass';

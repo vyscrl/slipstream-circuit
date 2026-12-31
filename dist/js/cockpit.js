@@ -132,20 +132,48 @@ function rearMirror(group, eye, mat) {
   group.add(new THREE.Mesh(tube([[at.x, at.y + 0.035, at.z + 0.01], [at.x - 0.005, at.y + 0.085, at.z + 0.035], [at.x - 0.01, eye.y + 0.268, eye.z + 0.52]], 0.007, 8), shell));
   return mir;
 }
+// Each strip's rays all lie in one plane through the eye, so only triangles that cross that plane can be hit.
+// Raycasting the whole cabin 46 times froze the game for 0.4 s.
+function trianglesOnPlane(donor, plane, from, far) {
+  const out = [];
+  donor.traverse(o => {
+    if (!o.isMesh || o.material.transparent) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
+    const flip = o.matrixWorld.determinant() < 0, side = o.material.side, world = [], d = new Float32Array(pos.count);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); world.push(v.x, v.y, v.z); d[i] = plane.distanceToPoint(v); }
+    for (let i = 0; i < n; i += 3) {
+      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
+      if ((d[a] > 0 && d[b] > 0 && d[c] > 0) || (d[a] < 0 && d[b] < 0 && d[c] < 0)) continue;
+      const t = [a, b, c].map(k => new THREE.Vector3(world[k * 3], world[k * 3 + 1], world[k * 3 + 2]));
+      if (t.every(p => p.distanceTo(from) > far + 0.6)) continue;
+      if ((side === THREE.BackSide) !== flip) t.reverse();
+      t.cull = side !== THREE.DoubleSide;
+      out.push(t);
+    }
+  });
+  return out;
+}
+function firstHit(tris, from, dir, far) {
+  const ray = new THREE.Ray(from, dir), v = new THREE.Vector3();
+  let best = null, dist = far;
+  for (const t of tris) if (ray.intersectTriangle(t[0], t[1], t[2], t.cull, v)) { const d = v.distanceTo(from); if (d < dist) { dist = d; best = v.clone(); } }
+  return best;
+}
 // accent light strips laid onto the dash by casting from the driver's eye
 function ambientStrips(group, donor, eye, accent) {
   group.updateMatrixWorld(true);
-  const rc = new THREE.Raycaster(), from = group.localToWorld(eye.clone()), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(1.7) });
+  const from = group.localToWorld(eye.clone()), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(1.7) });
   const stitchMat = new THREE.MeshStandardMaterial({ color: C(accent).lerp(C(0x9a8d80), 0.65), roughness: 0.82 });
   const stitchGeo = new THREE.CylinderGeometry(0.0011, 0.0011, 0.006, 5);
   for (const [x0, x1, dy, dz] of [[0.42, -0.98, -0.215, 0.5], [0.4, -0.95, -0.34, 0.44]]) {
-    const runs = [[]];
+    const runs = [[]], at = x => group.localToWorld(V3(eye.x + x, eye.y + dy, eye.z + dz));
+    const near = trianglesOnPlane(donor, new THREE.Plane().setFromCoplanarPoints(from, at(x0), at(x1)), from, 1.6);
     for (let k = 0; k <= 22; k++) {
-      const aim = group.localToWorld(V3(eye.x + x0 + (x1 - x0) * k / 22, eye.y + dy, eye.z + dz)), dir = aim.sub(from).normalize();
-      rc.set(from, dir); rc.far = 1.6;
-      const hit = rc.intersectObject(donor, true).find(h => !h.object.material.transparent), run = runs[runs.length - 1];
-      if (!hit) { if (run.length) runs.push([]); continue; }
-      const p = group.worldToLocal(hit.point.addScaledVector(dir, -0.008));
+      const dir = at(x0 + (x1 - x0) * k / 22).sub(from).normalize();
+      const point = firstHit(near, from, dir, 1.6), run = runs[runs.length - 1];
+      if (!point) { if (run.length) runs.push([]); continue; }
+      const p = group.worldToLocal(point.addScaledVector(dir, -0.008));
       if (run.length && p.distanceTo(run[run.length - 1]) > 0.11) runs.push([p]); else run.push(p); // never bridge a gap in mid air
     }
     for (const pts of runs) {

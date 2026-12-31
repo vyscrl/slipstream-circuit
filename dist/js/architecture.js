@@ -158,7 +158,7 @@ function facadeFragment(f) {
     float pane = through * (1.0 - frame);
     vec3 alb = mix(reveal, ${rgb(f.frame)}, through * frame);
     gFacAlb = mix(gFacAlb, mix(alb, glassAlb, pane), win);
-    gFacRough = mix(gFacRough, mix(0.6, 0.05, pane), win);
+    gFacRough = mix(gFacRough, mix(0.6, 0.2, pane), win); // mirror-smooth panes threw a low sun back as a white flare
     gFacMetal = mix(gFacMetal, mix(0.2, 0.75, pane), win);
     gFacLight = room * win * pane;
     gFacGlass = win * pane; gFacRelief = 1.0 - win;
@@ -187,6 +187,8 @@ function facadeMaterial(key) {
     normal = normalize(normal + (side * nm.x + up * nm.y) * 0.8 * gFacRelief * (1.0 - vRoof));` : `// no two panes of a curtain wall sit quite flat
     normal = normalize(normal + (side * (hs(gFacCell) - 0.5) + up * (hs(gFacCell + 3.0) - 0.5)) * 0.05 * (1.0 - vRoof));`}
   }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.45)); // a whole street of panes catching a low sun must not flare white`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = gFacLight * uWin * (1.0 - vRoof);
   { // passing headlamps and tail lamps light the wall and glint off the glass
     vec3 mirror = reflect(normalize(vWp - cameraPosition), vWn);
