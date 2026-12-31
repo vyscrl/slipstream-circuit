@@ -102,7 +102,7 @@ const TRAFFIC_TYPES = [
   { name: 'bike', len: 2.3, wid: 0.8, mass: 320, w: 7, vk: 1.18 },
   { name: 'boxtruck', len: 7.8, wid: 2.4, mass: 7000, w: 5, vk: 0.86, slow: true },
   { name: 'bus', len: 11.6, wid: 2.5, mass: 12000, w: 4, vk: 0.8, slow: true, colors: ['#c9892b', '#1f5a9a', '#a31f2a', '#0f7a6e'] },
-  { name: 'semi', len: 15.2, wid: 2.5, mass: 18000, w: 4, vk: 0.84, slow: true },
+  { name: 'semi', len: 15.2, wid: 2.5, mass: 18000, w: 4, vk: 0.84, slow: true, colors: ['#e8e9ea', '#c5c9d0', '#8c1418', '#1c3560'] },
   { name: 'tanker', len: 13.2, wid: 2.45, mass: 16000, w: 2, vk: 0.8, slow: true, colors: ['#b9bec6', '#c9892b'] },
 ];
 // what is actually on the road: mostly white, black, grey and silver

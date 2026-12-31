@@ -271,7 +271,13 @@ function mergeAds(list) { // keep each panel's own 0..1 uv
 }
 function advertTexture(k) { // invented brands
   const [name, line, a, b] = [['NOVA COLA', 'ZERO GRAVITY', '#35d6ff', '#1a2aff'], ['KAIJU FREIGHT', 'WE MOVE MOUNTAINS', '#ff5a1f', '#7a0a30']][k];
-  return canvasTex(512, 160, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.2)'; x.beginPath(); x.arc(w * 0.86, h * 0.35, 74, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = 'italic 900 52px sans-serif'; x.fillText(name, 20, 86, w - 40); x.font = '700 22px sans-serif'; x.fillText(line, 24, 126); }, { repeat: false });
+  return canvasTex(1024, 320, (x, W, H) => { x.scale(2, 2); const w = W / 2, h = H / 2; const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.2)'; x.beginPath(); x.arc(w * 0.86, h * 0.35, 74, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = 'italic 900 52px sans-serif'; x.fillText(name, 20, 86, w - 40); x.font = '700 22px sans-serif'; x.fillText(line, 24, 126); 
+    for (let px = 0; px < w; px += w / 14) { x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(px, 0, 1.2, h); x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(px + 1.2, 0, 0.8, h);
+      for (let y = 5; y < h; y += 9) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(px + 3, y, 1.4, 1.4); x.fillStyle = 'rgba(255,255,255,.4)'; x.fillRect(px + 3, y - 0.7, 1.4, 0.7); } }
+    const dirt = x.createLinearGradient(0, h * 0.62, 0, h); dirt.addColorStop(0, 'rgba(46,38,28,0)'); dirt.addColorStop(1, 'rgba(46,38,28,.6)'); x.fillStyle = dirt; x.fillRect(0, h * 0.62, w, h * 0.38);
+    for (let i = 0; i < 260; i++) { const px = (i * 193) % w; x.fillStyle = 'rgba(40,32,24,.13)'; x.fillRect(px, h - ((i * 71) % 30), 1.5, (i * 37) % 12); }
+    for (let px = 6; px < w; px += 24) { x.fillStyle = px / 24 & 1 ? '#c22' : '#ddd'; x.fillRect(px, h - 7, 20, 4); }
+   }, { repeat: false });
 }
 function fleetMaterials() {
   const rough = photoTex('rust', 'rough', 1), lit = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
