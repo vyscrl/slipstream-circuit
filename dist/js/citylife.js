@@ -1,6 +1,6 @@
 'use strict';
 // ---------- city life: street steam, a searchlight helicopter at night, birds by day. Load after trees.js ----------
-const LIFE = { u: { uTime: { value: 0 } }, heli: null, birds: null, anchor: null };
+const LIFE = { u: { uTime: { value: 0 } }, heli: null, birds: null, anchor: null, sea: false, lots: null };
 const STEAM_CITIES = { nyc: 34, london: 12, hongkong: 16, tokyo: 12, rain: 14 };
 
 // puffs live entirely on the GPU: one quad per puff, turned to face the camera
@@ -74,7 +74,98 @@ function buildBirds(scene) {
   LIFE.birds = { mesh, at: u.uAt.value };
 }
 
+// the sea and rivers: the flat slab the cities lay down is swapped for moving water that mirrors the sky
+function seaMaterial() {
+  const sky = W.sky.mat.uniforms;
+  const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
+  Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uNoise: { value: cloudNoise() } });
+  return new THREE.ShaderMaterial({ fog: true, uniforms,
+    vertexShader: `varying vec3 vW;
+    #include <fog_pars_vertex>
+    void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
+    #include <fog_vertex>
+    }`,
+    fragmentShader: `uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uNoise; varying vec3 vW;
+    #include <fog_pars_fragment>
+    float wave(vec2 p){ return texture2D(uNoise,p*0.031+vec2(uTime*0.011,uTime*0.007)).r*0.65+texture2D(uNoise,p*0.093-vec2(uTime*0.017,uTime*0.021)).r*0.35; }
+    void main(){
+      vec3 V=cameraPosition-vW; float dist=length(V); V/=dist;
+      float e=0.6, h=wave(vW.xz);
+      vec2 slope=vec2(wave(vW.xz+vec2(e,0.0))-h, wave(vW.xz+vec2(0.0,e))-h)*(3.2/(1.0+dist*0.012));
+      vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
+      vec3 R=reflect(-V,n); R.y=abs(R.y);
+      vec3 sky=mix(uHor,uMid,smoothstep(0.0,0.26,R.y)); sky=mix(sky,uTop,smoothstep(0.18,0.8,R.y));
+      float f=0.04+0.96*pow(1.0-max(dot(n,V),0.0),5.0);
+      vec3 deep=mix(vec3(0.012,0.055,0.075),vec3(0.004,0.012,0.028),uNight)+uTop*0.06;
+      vec3 c=mix(deep,sky*0.85,clamp(f,0.0,0.9));
+      float sd=max(dot(R,uSunDir),0.0);
+      c+=uSun*(pow(sd,380.0)*3.2+pow(sd,40.0)*0.16)*(1.0-uNight*0.65);
+      // broken columns of light thrown by the far shore
+      vec2 away=vW.xz-cameraPosition.xz; float bearing=atan(away.y,away.x);
+      float col=texture2D(uNoise,vec2(bearing*5.3,0.37)).g, chop=texture2D(uNoise,vec2(bearing*2.0,dist*0.021-uTime*0.09)+slope*0.6).r;
+      float lamps=smoothstep(0.56,0.72,col)*smoothstep(0.42,0.7,chop)*smoothstep(18.0,90.0,dist);
+      vec3 tint=mix(vec3(1.0,0.62,0.26),vec3(0.45,0.72,1.0),step(0.66,texture2D(uNoise,vec2(bearing*1.7,0.81)).r));
+      c+=tint*lamps*uNight*0.75;
+      gl_FragColor=vec4(c,1.0);
+      #include <tonemapping_fragment>
+      #include <encodings_fragment>
+      #include <fog_fragment>
+    }` });
+}
+function dressSea(scene) {
+  const sea = seaMaterial();
+  scene.traverse(o => { if (o.isMesh && o.material === W.seaMat) o.material = sea; });
+}
+
+// landmarks clear a long forecourt that was bare ground: lay it to lawn and plant it
+function greenLots(scene) {
+  if (!W.map.city || typeof placeClear !== 'function') return;
+  const c = CITY(), r = localRand(2718), road = [];
+  for (let s = 0; s < W.L; s += 12) road.push(posAt(s, 0));
+  const clearOfRoad = q => road.every(p => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > (WALK + 3) ** 2);
+  const lawnTex = canvasTex(256, 256, x => {
+    x.fillStyle = '#34471f'; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { x.fillStyle = `hsl(${72 + r() * 40},${28 + r() * 24}%,${14 + r() * 18}%)`; x.fillRect(r() * 256, r() * 256, 1 + r() * 2, 2 + r() * 5); }
+  }, { aniso: 8 });
+  // lambert: a low sun must not turn the grass into a glaring sheet
+  const lawn = new THREE.MeshLambertMaterial({ map: lawnTex, emissive: C(0xffffff), emissiveMap: lawnTex, emissiveIntensity: 0, side: THREE.DoubleSide });
+  const lamps = [];
+  const plan = CITY_TREES[W.map.theme] || CITY_TREES.rain, STEP = 10;
+  for (const sg of [-1, 1]) {
+    // the empty stretches on this side: built-over lots and the sea are left alone
+    const bare = s => placeClear(s, sg, 0) && !c.water.some(([a, b, k]) => k === sg && inSpan(lapF(s), a, b, 0)) && !c.reserved.some(([at, k, half]) => k === sg && Math.abs(wrapS(s - at * W.L)) < half + 8);
+    for (let s = 0, from = -1; s <= W.L; s += STEP) {
+      const empty = s < W.L - STEP && bare(s);
+      if (empty && from < 0) from = s;
+      if ((!empty || s - from > 120) && from >= 0) {
+        const lo = WALK + 0.6, hi = WALK + 36;
+        if (s - from >= STEP) scene.add(new THREE.Mesh(ribbon(sg > 0 ? lo : -hi, sg > 0 ? hi : -lo, 0.2, 0.2, 0, 6, 6, false, Math.floor(from / W.ds), Math.ceil(s / W.ds)), lawn));
+        from = empty ? s : -1;
+      }
+      if (!empty) continue;
+      if (s % 30 === 0) { const q = posAt(s, sg * (WALK + 13)); if (clearOfRoad(q)) lamps.push(q); }
+      for (let i = 0; i < 2; i++) {
+        const q = posAt(s + r() * STEP, sg * (WALK + 4 + r() * 30));
+        if (r() < 0.8 && clearOfRoad(q)) TREES.park.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.75 + r() * 0.6, kind: plan.mix[r() * plan.mix.length | 0], v: r() < 0.5 ? 1 : 0, tint: 0.8 + r() * 0.35 });
+      }
+    }
+  }
+  if (!lamps.length) return;
+  const d = new THREE.Object3D(), place = (geo, mat, y) => {
+    const m = new THREE.InstancedMesh(geo, mat, lamps.length);
+    lamps.forEach((q, k) => { d.position.set(q.x, y, q.z); d.updateMatrix(); m.setMatrixAt(k, d.matrix); });
+    m.frustumCulled = false; scene.add(m); return m;
+  };
+  place(new THREE.CylinderGeometry(0.07, 0.1, 3.6, 6), new THREE.MeshLambertMaterial({ color: 0x1c1f24 }), 1.8);
+  const bulb = place(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8d8a82 }), 3.7);
+  const glow = canvasTex(64, 64, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,196,120,.8)'); g.addColorStop(1, 'rgba(255,196,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }, { repeat: false });
+  const pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2);
+  const pools = place(pool, new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }), 0.24);
+  LIFE.lots = { lawn, bulb, pools };
+}
+
 buildDressing = (base => function (scene) {
+  greenLots(scene); // before the street trees are planted, so they share the same instances
   base(scene);
   const theme = W.map.theme, count = STEAM_CITIES[theme], vents = [];
   if (count) {
@@ -93,8 +184,11 @@ buildDressing = (base => function (scene) {
 cullChunks = (base => function (view, far, detail) {
   base(view, far, detail);
   if (far <= 200 || view !== camera || !LIFE.heli) return;
+  if (!LIFE.sea && W.seaMat && W.sky) { LIFE.sea = true; dressSea(W.scene); }
   const t = performance.now() / 1000 % 3600, night = W.tod.lamp > 0.5, p = view.position;
   LIFE.u.uTime.value = t;
+  // park lamps and the lift on the grass follow the time of day
+  if (LIFE.lots) { LIFE.lots.lawn.emissiveIntensity = night ? 0.22 : 0; LIFE.lots.bulb.material.color.setHex(night ? 0xffe0ac : 0x8d8a82); LIFE.lots.pools.visible = night; }
   // the sky traffic hangs over the street ahead, drifting after the car so it can be seen between the towers
   const e = view.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, ahead = V3(p.x - e[8] / l * 190, 0, p.z - e[10] / l * 190);
   if (!LIFE.anchor) LIFE.anchor = ahead.clone();
