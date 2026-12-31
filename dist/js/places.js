@@ -322,6 +322,8 @@ function buildNycKit(scene, M) {
       store: new THREE.MeshStandardMaterial({ map: maps.trim, color: 0x929f97, roughness: 0.69 }),
       glass: new THREE.MeshStandardMaterial({ map: maps.glass, emissiveMap: maps.glass, emissive: 0xf1cf9d,
         emissiveIntensity: 0.45, metalness: 0.35, roughness: 0.36 }),
+      storeGlass: new THREE.MeshStandardMaterial({ map: maps.storeGlass, emissiveMap: maps.storeGlass,
+        emissive: 0xf5dfc0, emissiveIntensity: 0.7, metalness: 0.12, roughness: 0.32 }),
     };
     const makeGeometry = (pos, nor) => {
       const geom = new THREE.BufferGeometry();
@@ -344,7 +346,8 @@ function buildNycKit(scene, M) {
         const geom = makeGeometry(pos, nor);
         geom.setAttribute('uv', new THREE.BufferAttribute(decode(uv, Float32Array), 2));
         geom.setIndex(new THREE.BufferAttribute(decode(indices, Uint16Array), 1));
-        batch(geom, materials[material], matrices);
+        const key = material === 'glass' && kind === 'shop' ? 'storeGlass' : material;
+        batch(geom, materials[key], matrices);
       }
     }
     const [positions, normals, colors] = data.sign;
