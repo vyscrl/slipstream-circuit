@@ -112,3 +112,4 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 ## Surface textures (dist/js/surfaces.js)
 
 Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were generated for this game with Higgsfield (Nano Banana Pro; asphalt and tyre with GPT Image 2).
+- Lawn photograph: [Grass004](https://ambientcg.com/view?id=Grass004) from ambientCG, CC0.

@@ -22,6 +22,7 @@ addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax);
 
 initMats();
 buildWorld(scene, renderer, QUALITY);
+finishGround(scene, renderer, QUALITY);
 const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod;
 initTod(todStart); regenEnv();
 const DENSITY = [['Light', 40], ['Medium', 70], ['Heavy', 95], ['Rush Hour', 108]]; // cars within ~1 km of you
@@ -460,8 +461,7 @@ function renderMirror() {
   }
 }
 function updateSun() {
-  const s = W.sun, p = veh; const g = 1.5, qx = Math.round(p.x / g) * g, qz = Math.round(p.z / g) * g;
-  s.target.position.set(qx, 0, qz); s.position.set(qx + W.sunDir.x * 120, W.sunDir.y * 120 + 0, qz + W.sunDir.z * 120); s.target.updateMatrixWorld();
+  followSun(veh);
   W.sky.mesh.position.copy(camera.position);
   W.hills.position.set(camera.position.x, 0, camera.position.z); W.ground.position.set(camera.position.x - (camera.position.x % 8), 0, camera.position.z - (camera.position.z % 8));
   W.waterMat.normalMap.offset.set((performance.now() * 0.00002) % 1, (performance.now() * 0.000012) % 1);
