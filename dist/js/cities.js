@@ -352,6 +352,7 @@ function drawRoutePreview(canvas, route) {
   ctx.fill();
 }
 
+let pendingRoute = null; // a route picked in the menu and not yet loaded
 addEventListener('DOMContentLoaded', () => {
   const mapList = document.getElementById('maps');
   const track = mapList?.closest('.track');
@@ -376,6 +377,7 @@ addEventListener('DOMContentLoaded', () => {
     #routePicker .map b{font-size:15px}
     #routePicker .map small{display:block;font-size:12px;line-height:1.25;text-shadow:0 1px 5px #000,0 1px 3px #000}
     #routePicker .map canvas{width:100%;height:58px;object-fit:contain}
+    @media (max-height:640px){.opts{z-index:3}.opts .track.route-launch{order:-1}#routeOpen{padding:6px 10px}#routeOpen strong{display:inline;margin-left:8px}}
   `;
   document.head.append(style);
 
@@ -407,19 +409,18 @@ addEventListener('DOMContentLoaded', () => {
     preview.setAttribute('aria-hidden', 'true');
     drawRoutePreview(preview, MAPS[index]);
     card.prepend(preview);
-    if (index === MAP_IDX) {
-      card.setAttribute('aria-current', 'true');
-      card.onclick = () => picker.close();
-      return;
-    }
+    if (index === MAP_IDX) card.setAttribute('aria-current', 'true');
+    // Picking is instant: the menu is a studio, so the new route only has to load when RACE is pressed.
     card.onclick = () => {
-      const query = new URLSearchParams(location.search);
-      query.set('map', MAPS[index].id);
-      query.delete('tod');
-      query.delete('tour');
-      query.set('car', carIdx);
-      try { localStorage.setItem('visceralMap', MAPS[index].id); } catch {}
-      location.search = query.toString();
+      pendingRoute = MAPS[index].id;
+      try { localStorage.setItem('visceralMap', pendingRoute); } catch {}
+      Array.from(mapList.children).forEach((other, i) => {
+        other.classList.toggle('on', i === index);
+        if (i === index) other.setAttribute('aria-current', 'true'); else other.removeAttribute('aria-current');
+      });
+      current.textContent = MAPS[index].name;
+      document.querySelector('.sub').textContent = MAPS[index].name.toUpperCase();
+      picker.close();
     };
   });
   track.classList.add('route-launch');

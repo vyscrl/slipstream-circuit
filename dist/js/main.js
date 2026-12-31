@@ -166,9 +166,20 @@ function showSelection() {
   });
 }
 
+// maps are built once per page: load the picked one and drive straight off
+function goRoute() {
+  const q = new URLSearchParams(location.search);
+  q.set('map', pendingRoute); q.set('car', carIdx); q.set('paint', cur.paintIdx); q.set('go', '1'); q.delete('tod'); q.delete('tour');
+  warming = true; $('loading').classList.remove('hide');
+  setTimeout(() => { location.search = q.toString(); }, 30);
+}
+let streetWarm = shotAuto;
 function startDrive() {
   if (state === 'drive') return;
+  flushGarageCar();
   if (!shotAuto) { snd.init(); snd.resume(); }
+  if (pendingRoute && pendingRoute !== W.map.id) return goRoute();
+  if (!streetWarm) return buildStreet();
   steerSmooth = 0;
   showroomLeave(); scene.add(cur.root); scene.add(headL, headT);
   const p = spawnPose(QS.has('s') ? +QS.get('s') : 40, 1.8); veh.reset(p.x, p.z, p.yaw); veh.vf = 18; veh.gear = 2; sc.total = 0; showAll(false);
@@ -611,22 +622,39 @@ function warmScene() {
     renderMirror();
   }
 }
-function warmUp() {
+// calls done() once the car (and, for a race, the street's late assets) has arrived, or after 4.5 s
+function whenArrived(withStreet, done) {
   const began = performance.now();
-  if (W.map.canyon && !crowd.requested) loadPedestrians();
-  if (!shotAuto) snd.init(); // building the audio graph costs 0.2 s: pay it here, not on RACE (it stays silent until then)
   const wait = () => {
     const spec = cur.spec, late = performance.now() - began;
     const car = !spec.model || (cur.ready && (spec.id === 'concept' || cur.donor));
-    const street = !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS));
-    const arrived = car && street;
-    if (!(arrived && late > 700) && late < 4500) return setTimeout(wait, 100);
-    // one more beat for the textures that came with the last script
-    setTimeout(() => {
-      try { warmScene(); } catch (e) { console.warn('warm-up skipped', e); }
-      $('loading').classList.add('hide'); warming = false;
-    }, 250);
+    const street = !withStreet || !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS));
+    if (!(car && street) && late < 4500) return setTimeout(wait, 60);
+    setTimeout(done, 120); // one more beat for the textures that came with the last script, and to paint the screen
   };
   wait();
 }
+// The menu opens as soon as the car is here. The street is built on the first RACE, behind the loading screen,
+// so that browsing routes and cars never waits for it.
+let streetBuilding = false;
+function buildStreet() {
+  if (streetBuilding) return;
+  streetBuilding = warming = true;
+  $('loading').classList.remove('hide');
+  whenArrived(true, () => {
+    try { warmScene(); } catch (e) { console.warn('warm-up skipped', e); }
+    streetWarm = true; streetBuilding = warming = false;
+    $('loading').classList.add('hide');
+    startDrive();
+  });
+}
+function warmUp() {
+  if (W.map.canyon && !crowd.requested) loadPedestrians();
+  if (!shotAuto) snd.init(); // building the audio graph costs 0.2 s: pay it here, not on RACE (it stays silent until then)
+  whenArrived(false, () => { if (streetBuilding) return; $('loading').classList.add('hide'); warming = false; });
+}
 warmUp();
+if (QS.has('go')) {
+  setTimeout(startDrive, 0);
+  const q = new URLSearchParams(location.search); q.delete('go'); try { history.replaceState(null, '', '?' + q); } catch (e) {} // a later reload stays in the menu
+}
