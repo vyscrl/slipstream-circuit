@@ -4,6 +4,9 @@
 const PED_PHONE = matchMedia('(pointer: coarse)').matches;
 const PED_NEAR = PED_PHONE ? 10 : 24, PED_FAR = PED_PHONE ? 30 : 48;
 const PED_AVATARS = PED_PHONE ? 5 : 8;
+const PED_DETAIL_ENTER = PED_PHONE ? 17 : 22;
+const PED_DETAIL_EXIT = PED_PHONE ? 22 : 28;
+const PED_RANGE = PED_PHONE ? 95 : 120;
 const PED_Y = 0.15; // pavement height
 
 const crowd = { people: [], seen: [], avatars: [], pose: new THREE.Object3D(), requested: false };
@@ -14,7 +17,7 @@ function pedestrianBytes(text) {
   return out;
 }
 
-function pedestrianGeometry(lod, capacity) {
+function pedestrianGeometry(lod, capacity, influences) {
   const bytes = pedestrianBytes(lod.data), view = new DataView(bytes.buffer), n = lod.count, stride = 21;
   const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   const bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
@@ -25,7 +28,24 @@ function pedestrianGeometry(lod, capacity) {
       normal[i * 3 + a] = view.getInt8(o + 6 + a) / 127;
     }
     uv[i * 2] = view.getUint16(o + 9, true) / 65535; uv[i * 2 + 1] = view.getUint16(o + 11, true) / 65535;
-    bone.set(bytes.subarray(o + 13, o + 17), i * 4); weight.set(bytes.subarray(o + 17, o + 21), i * 4);
+    const joint = bytes.subarray(o + 13, o + 17), blend = bytes.subarray(o + 17, o + 21);
+    if (influences === 4) {
+      bone.set(joint, i * 4);
+      weight.set(blend, i * 4);
+    } else {
+      // Retain the two strongest joints for small on-screen silhouettes.
+      let first = 0, second = 1;
+      if (blend[second] > blend[first]) [first, second] = [second, first];
+      for (let j = 2; j < 4; j++) {
+        if (blend[j] > blend[first]) { second = first; first = j; }
+        else if (blend[j] > blend[second]) second = j;
+      }
+      const primary = Math.round(255 * blend[first] / (blend[first] + blend[second] || 1));
+      bone[i * 4] = joint[first];
+      bone[i * 4 + 1] = joint[second];
+      weight[i * 4] = primary;
+      weight[i * 4 + 1] = 255 - primary;
+    }
   }
   const index = new Uint16Array((bytes.length - n * stride) / 2);
   for (let i = 0; i < index.length; i++) index[i] = view.getUint16(n * stride + i * 2, true);
@@ -52,7 +72,7 @@ function pedestrianFrames(avatar, bones) {
   return tex;
 }
 
-function pedestrianMaterial(map, frames, size) {
+function pedestrianMaterial(map, frames, size, influences) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0, side: THREE.DoubleSide,
     emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.07 });
   m.onBeforeCompile = sh => {
@@ -65,7 +85,7 @@ uniform vec2 uFrameSize;
 ` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `
   vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < ${influences}; i++) {
     float w = aWeight[i];
     if (w <= 0.0) continue;
     float x = aBone[i] * 3.0 + 0.5;
@@ -85,7 +105,7 @@ uniform vec2 uFrameSize;
   if (vUv.y < 0.5 && texture2D(map, vUv + vec2(0.5, 0.0)).r < 0.4) discard;
   #include <map_fragment>`);
   };
-  m.customProgramCacheKey = () => 'pedestrian';
+  m.customProgramCacheKey = () => 'pedestrian-' + influences;
   return m;
 }
 
@@ -116,11 +136,13 @@ function loadPedestrians() {
       map.anisotropy = 4;
       map.needsUpdate = true;
       const frames = pedestrianFrames(avatar, PEOPLE_DATA.bones);
-      const material = pedestrianMaterial(map, frames, new THREE.Vector2(PEOPLE_DATA.bones * 3, avatar.rows));
+      const size = new THREE.Vector2(PEOPLE_DATA.bones * 3, avatar.rows);
+      const lod = (data, capacity, influences) => pedestrianInstances(crowd.scene,
+        pedestrianGeometry(data, capacity, influences), pedestrianMaterial(map, frames, size, influences), capacity);
       crowd.avatars[slot] = {
         clips: avatar.clips, hand: avatar.hand,
-        near: pedestrianInstances(crowd.scene, pedestrianGeometry(avatar.near, PED_NEAR), material, PED_NEAR),
-        far: pedestrianInstances(crowd.scene, pedestrianGeometry(avatar.far, PED_FAR), material, PED_FAR),
+        near: lod(avatar.near, PED_NEAR, 4),
+        far: lod(avatar.far, PED_FAR, 2),
       };
     };
     image.src = avatar.atlas;
@@ -130,10 +152,11 @@ function loadPedestrians() {
 
 // canopy with a shaft down to the hand; the origin is the grip
 function pedestrianUmbrella() {
-  const canopy = new THREE.ConeGeometry(0.52, 0.22, 10, 1, true).translate(0, 0.72, 0);
-  const shaft = new THREE.CylinderGeometry(0.011, 0.011, 0.9, 5).translate(0, 0.38, 0);
-  const tone = (geo, v) => new THREE.Color(v, v, v);
-  return mergeGeos([canopy, shaft], [tone(canopy, 1), tone(shaft, 0.12)]);
+  const profile = [[0, 0.87], [0.22, 0.83], [0.42, 0.73], [0.54, 0.6]].reverse();
+  const canopy = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10);
+  const shaft = new THREE.CylinderGeometry(0.011, 0.011, 0.79, 5).translate(0, 0.44, 0);
+  const tip = new THREE.CylinderGeometry(0.013, 0.019, 0.08, 5).translate(0, 0.88, 0);
+  return mergeGeos([canopy, shaft, tip], [new THREE.Color(1, 1, 1), new THREE.Color(0.16, 0.16, 0.16), new THREE.Color(0.3, 0.3, 0.3)]);
 }
 
 function buildPedestrians(scene) {
@@ -186,7 +209,7 @@ function updatePedestrians(dt, view, ps) {
     if (along < -55 || along > 140 || placeHeadlands(person.s) || goldenGate(person.s)) continue;
     const q = posAt(person.s, person.side * person.lat);
     person.d = (q.x - view.position.x) ** 2 + (q.z - view.position.z) ** 2;
-    if (person.d > 120 ** 2) continue;
+    if (person.d > PED_RANGE ** 2) continue;
     person.x = q.x; person.z = q.z; person.heading = Math.atan2(q.tx, q.tz);
     seen.push(person);
   }
@@ -194,12 +217,14 @@ function updatePedestrians(dt, view, ps) {
   seen.sort((a, b) => a.d - b.d);
   let near = 0, far = 0;
   for (const person of seen) {
+    const avatar = avatars[person.look % PED_AVATARS];
+    if (!avatar) continue;
     // Hysteresis keeps the silhouette stable as the camera crosses the transition.
-    person.detailed = person.d < (person.detailed ? 32 : 26) ** 2;
+    person.detailed = person.d < (person.detailed ? PED_DETAIL_EXIT : PED_DETAIL_ENTER) ** 2;
     const close = person.detailed && near < PED_NEAR;
     if (!close && far >= PED_FAR) continue;
     close ? near++ : far++;
-    const avatar = ready[person.look % ready.length], mesh = close ? avatar.near : avatar.far;
+    const mesh = close ? avatar.near : avatar.far;
     const speed = Math.abs(person.v), running = speed > 2, holding = rain && person.umbrella && !running;
     const name = running ? 'run' : (speed ? 'walk' : 'idle') + (holding ? 'Hold' : '');
     const [row, frames, step, seconds] = avatar.clips[name];
@@ -218,7 +243,7 @@ function updatePedestrians(dt, view, ps) {
     if (holding) {
       const grip = V3(...avatar.hand).applyMatrix4(pose.matrix);
       pose.position.copy(grip);
-      pose.rotation.set(0, heading, 0.14); // lean the canopy over the head
+      pose.rotation.set(0.055 * Math.sin(at * 2 * Math.PI / frames), heading, 0.14);
       pose.updateMatrix();
       const index = umbrellas.count++;
       umbrellas.setMatrixAt(index, pose.matrix);
