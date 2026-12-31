@@ -40,10 +40,11 @@ function initShowroom(renderer) {
   }
   const back = canvasTex(64, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#030208'); g.addColorStop(0.55, '#120a26'); g.addColorStop(0.82, '#3a1246'); g.addColorStop(1, '#0a0610'); x.fillStyle = g; x.fillRect(0, 0, w, h); }, { repeat: false });
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 18, 48, 1, true), new THREE.MeshBasicMaterial({ map: back, side: THREE.BackSide })); wall.position.y = 8.6; scene.add(wall);
-  const floorMat = new THREE.MeshStandardMaterial({ color: C(0x12111b), roughness: 0.3, metalness: 0.1, envMapIntensity: 0.12 });
-  floorMat.envMap = SHOW.env;
-  SHOW.mirror = new PlanarMirror(); SHOW.mirror.apply(floorMat, 0.95, 'concrete');
-  const floor = SHOW.floor = new THREE.Mesh(new THREE.CircleGeometry(26, 72).rotateX(-Math.PI / 2), floorMat); floor.receiveShadow = true; scene.add(floor);
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: C(0x12111b).multiplyScalar(4.5), map: photoTex('concrete', 'map', 14.56),
+    roughness: 0.32, metalness: 0.1, envMap: SHOW.env, envMapIntensity: 0.12,
+  });
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(26, 72).rotateX(-Math.PI / 2), floorMat); floor.receiveShadow = true; scene.add(floor);
   const neon = (r, t, col) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) })); m.position.y = 0.012; scene.add(m); return m; };
   SHOW.rings = [neon(3.3, 0.022, [3.2, 0.35, 1.1]), neon(3.55, 0.009, [3.2, 1.6, 0.4]), neon(7.5, 0.035, [0.2, 1.5, 2.6]), neon(12.5, 0.05, [2.2, 0.25, 1.4])];
   SHOW.blades = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
@@ -101,15 +102,15 @@ function showroomLeave() {
 function updateShowroom(dt) {
   const cam = SHOW.cam;
   // swap only once the next car has arrived, so the stage is never empty
-  if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want) && SHOW.t >= 0.6) {
+  if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want)) {
     if (SHOW.out) SHOW.scene.remove(SHOW.out.root);
-    SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.45; SHOW.pulse = 1; SHOW.paint = -1;
+    SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.75; SHOW.pulse = 1; SHOW.paint = -1;
     const c = SHOW.car, s = c.spec; hallName(makerOf(s), modelOf(s));
     const hall = HALL.find(h => h[0].test(s.name)); SHOW.goalA.setHex(hall[1]).convertSRGBToLinear(); SHOW.goalB.setHex(hall[2]).convertSRGBToLinear();
-    c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env); SHOW.renderer.compile(SHOW.scene, cam);
+    c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env);
   }
   $('spin').classList.toggle('hide', !SHOW.want || carReady(SHOW.want));
-  SHOW.t = Math.min(1, SHOW.t + Math.min(dt, 0.033) / 0.75);
+  SHOW.t = Math.min(1, SHOW.t + dt / 0.36);
   if (!SHOW.held) SHOW.spin += (0.16 - SHOW.spin) * Math.min(1, dt * 1.5);
   SHOW.yaw += SHOW.spin * dt * (SHOW.held ? 0 : 1);
   const e = SHOW.t < 0.5 ? 4 * SHOW.t ** 3 : 1 - Math.pow(-2 * SHOW.t + 2, 3) / 2; // ease in and out
@@ -135,7 +136,9 @@ function updateShowroom(dt) {
   SHOW.sweep.intensity = Math.sin(Math.PI * Math.min(1, SHOW.t)) * 1.7; SHOW.sweep.position.set(rx * SHOW.dir * (5 - 10 * SHOW.t), 2.2, rz * SHOW.dir * (5 - 10 * SHOW.t)).add(_tn.set(Math.sin(SHOW.yaw) * 2.6, 0, Math.cos(SHOW.yaw) * 2.6));
   // framing: keep the car clear of the info panel and the card strip
   const w = innerWidth, h = innerHeight, narrow = w < 860, r = Math.max(9, 8 * h / w); // step back on tall screens so the whole car fits
-  cam.aspect = w / h; cam.setViewOffset(w, h, narrow ? 0 : -w * 0.055, h * (narrow ? 0.02 : 0.055), w, h);
+  if (cam.view?.fullWidth !== w || cam.view?.fullHeight !== h) {
+    cam.setViewOffset(w, h, narrow ? 0 : -w * 0.055, h * (narrow ? 0.02 : 0.055), w, h);
+  }
   const d = r + (1 - e) * 1.9; // push in as the new car lands
   cam.position.set(Math.sin(SHOW.yaw) * d, 1.3 + (1 - e) * 0.5 + Math.sin(SHOW.clock * 0.27) * 0.12, Math.cos(SHOW.yaw) * d); cam.lookAt(0, 0.8, 0);
   for (const k in SHOW.goal) { // figures roll to their new values
@@ -144,12 +147,9 @@ function updateShowroom(dt) {
   }
 }
 function renderShowroom(post) {
-  const R = SHOW.renderer, pr = R.getPixelRatio();
+  const R = SHOW.renderer;
   // the car only turns under a fixed lamp via the camera, so its shadow changes just while it slides in
   if (SHOW.t < 1 || SHOW.shadowAge < 3) { R.shadowMap.needsUpdate = true; SHOW.shadowAge = SHOW.t < 1 ? 0 : SHOW.shadowAge + 1; }
-  const size = Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr);
-  if (size !== SHOW.size) { SHOW.size = size; SHOW.mirror.size(innerWidth * pr * 0.8, innerHeight * pr * 0.8); }
-  SHOW.mirror.render(R, SHOW.scene, SHOW.cam, [SHOW.floor, SHOW.ticks, SHOW.dust, ...SHOW.rings]);
   if (post) post.render(SHOW.scene, SHOW.cam, { threshold: 2.1, bloom: 0.22, blur: 0, ca: 0, night: 0.6, vig: 0.34, wet: 0, grade: 0.2, shaft: 0, horizon: 0.5, tint: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), contrast: 1.04 });
   else R.render(SHOW.scene, SHOW.cam);
 }

@@ -81,6 +81,8 @@ initShowroom(renderer);
 function getCar(i) { if (!carsBuilt[i]) { carsBuilt[i] = buildCar(CAR_SPECS[i]); carsBuilt[i].root.traverse(o => { if (o.isMesh && o !== carsBuilt[i].parts.cab) o.receiveShadow = true; }); } return carsBuilt[i]; }
 function spawnPose(s, lane) { const q = posAt(s, lane); return { x: q.x, z: q.z, yaw: Math.atan2(q.tx, q.tz) }; }
 function selectCar(i, paint, dir) {
+  clearTimeout(garageCarTimer);
+  garageCar = null;
   const step = dir || Math.sign(i - carIdx) || 1;
   if (cur && state !== 'menu') scene.remove(cur.root);
   carIdx = (i + CAR_SPECS.length) % CAR_SPECS.length; cur = getCar(carIdx);
@@ -108,35 +110,60 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on
 const MAKERS = /^(Mercedes-AMG|Aston Martin|[A-Za-z]+)/;
 const makerOf = s => s.id === 'concept' ? 'Concept' : /Corvette/.test(s.name) ? 'Chevrolet' : (s.name.match(MAKERS) || [''])[0];
 const modelOf = s => s.id === 'concept' ? s.name : s.name.replace(makerOf(s), '').trim() || s.name;
-let introShown = 0;
+let selectionFrame = 0, centeredCar = false;
+let garageCar = null, garageCarTimer = 0;
+const garageCarIndex = () => garageCar?.index ?? carIdx;
+function flushGarageCar() {
+  if (garageCar) selectCar(garageCar.index, 0, garageCar.direction);
+}
+function queueGarageCar(index, direction = Math.sign(index - garageCarIndex())) {
+  clearTimeout(garageCarTimer);
+  garageCar = index === carIdx ? null : { index, direction };
+  showSelection();
+  if (garageCar) garageCarTimer = setTimeout(flushGarageCar, 150);
+}
+function raceSelectedCar() {
+  flushGarageCar();
+  startDrive();
+}
 function updateMenu() {
-  const s = cur.spec, P = carPerf(s);
-  $('carMaker').textContent = makerOf(s); $('carName').textContent = modelOf(s); $('carCount').textContent = `${carIdx + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.credit ? `${s.tag}  ·  ${s.credit}` : s.tag;
+  const index = garageCarIndex(), s = CAR_SPECS[index], P = carPerf(s);
+  const paintIndex = garageCar ? 0 : cur.paintIdx;
+  $('carMaker').textContent = makerOf(s); $('carName').textContent = modelOf(s); $('carCount').textContent = `${index + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.credit ? `${s.tag}  ·  ${s.credit}` : s.tag;
   const stat = (id, v, value, f) => { $(id).style.width = Math.round(clamp(v, 0.04, 1) * 100) + '%'; SHOW.goal[id] = { v: value, f }; };
   stat('stTop', (P.topMph - 135) / 150, P.topMph, v => Math.round(v) + ' mph'); stat('stAcc', (7.2 - P.zeroSixty) / 5, P.zeroSixty, v => v.toFixed(1) + ' s'); stat('stPow', P.hp / 1000, P.hp, v => Math.round(v) + ' hp'); stat('stGrip', (P.lb - 1500) / 3500, P.lb, v => Math.round(v / 10) * 10 + ' lb');
-  $('paintRow').innerHTML = ''; s.paints.forEach((pt, i) => { const b = document.createElement('button'); b.className = 'sw' + (i === cur.paintIdx ? ' on' : ''); b.style.background = '#' + pt.c.toString(16).padStart(6, '0'); b.title = pt.n; b.onclick = () => { setPaint(cur, i); updateMenu(); }; $('paintRow').appendChild(b); });
-  $('paintName').textContent = s.paints[cur.paintIdx].n;
+  $('paintRow').innerHTML = ''; s.paints.forEach((pt, i) => { const b = document.createElement('button'); b.className = 'sw' + (i === paintIndex ? ' on' : ''); b.style.background = '#' + pt.c.toString(16).padStart(6, '0'); b.title = pt.n; b.onclick = () => { flushGarageCar(); setPaint(cur, i); updateMenu(); }; $('paintRow').appendChild(b); });
+  $('paintName').textContent = s.paints[paintIndex].n;
 }
 // the garage is browsed by maker; arrows step through whatever group is showing
 const BRANDS = [['All', () => true], ['BMW', /BMW/], ['Mercedes', /Mercedes/], ['Porsche', /Porsche/], ['Ferrari', /Ferrari/], ['Lamborghini', /Lamborghini/], ['McLaren', /McLaren/], ['Japan', /Toyota|Nissan|Mazda|Honda|Acura/], ['USA', /Chevrolet|Corvette|Ford|Dodge/], ['More', null]].map(([name, test]) => ({ name, test }));
 const inBrand = (b, s) => { if (typeof b.test === 'function') return true; if (b.test) return b.test.test(s.name); return !BRANDS.slice(1, -1).some(o => o.test.test(s.name)); };
 let brand = BRANDS[0];
 const groupOf = () => CAR_SPECS.map((s, i) => i).filter(i => inBrand(brand, CAR_SPECS[i]));
-function stepCar(d) { const g = groupOf(), at = g.indexOf(carIdx); selectCar(g[at < 0 ? 0 : (at + d + g.length) % g.length], 0, d); }
+function stepCar(d) { const g = groupOf(), at = g.indexOf(garageCarIndex()); queueGarageCar(g[at < 0 ? 0 : (at + d + g.length) % g.length], d); }
 function showBrand(b) {
   brand = b; [...$('brands').children].forEach((el, k) => el.classList.toggle('on', BRANDS[k] === b));
   [...$('strip').children].forEach((el, i) => el.classList.toggle('hide', !inBrand(b, CAR_SPECS[i])));
-  const g = groupOf(); if (!g.includes(carIdx)) selectCar(g[0], 0, 1); else showSelection();
+  const g = groupOf(); if (!g.includes(garageCarIndex())) queueGarageCar(g[0], 1); else showSelection();
 }
-// selection: the card strip glides to the car and the panel slides in while the stage swaps
+// Update the controls immediately and center the final card once per frame.
 function showSelection() {
   updateMenu();
-  const panel = document.querySelector('.car'); panel.classList.remove('in'); void panel.offsetWidth; panel.classList.add('in');
-  const cards = $('strip').children;
-  [...cards].forEach((b, i) => b.classList.toggle('on', i === carIdx));
-  if (cards[carIdx] && cards[carIdx].offsetWidth) $('strip').scrollTo({ left: cards[carIdx].offsetLeft - ($('strip').clientWidth - cards[carIdx].offsetWidth) / 2, behavior: introShown++ ? 'smooth' : 'auto' });
-  const g = groupOf(), at = g.indexOf(carIdx);
-  for (const d of [1, -1, 2]) { const n = CAR_SPECS[g[(at + d + g.length * 2) % g.length]]; if (n && n.model) loadModel(n.model.id, n.model.draco).catch(() => {}); }
+  document.querySelector('.car').classList.add('in');
+  const strip = $('strip'), cards = strip.children;
+  for (let i = 0; i < cards.length; i++) {
+    const active = i === garageCarIndex();
+    cards[i].classList.toggle('on', active);
+    cards[i].setAttribute('aria-pressed', String(active));
+  }
+  if (selectionFrame) return;
+  selectionFrame = requestAnimationFrame(() => {
+    selectionFrame = 0;
+    const card = cards[garageCarIndex()];
+    if (!card?.offsetWidth) return;
+    strip.scrollTo({ left: card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2, behavior: centeredCar ? 'smooth' : 'auto' });
+    centeredCar = true;
+  });
 }
 
 function startDrive() {
@@ -167,8 +194,8 @@ addEventListener('keydown', e => {
     if (!$('allCars').classList.contains('hide')) { if (e.code === 'Escape') showAll(false); return; }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') stepCar(1);
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') stepCar(-1);
-    else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const n = cur.spec.paints.length; setPaint(cur, (cur.paintIdx + (e.code === 'ArrowUp' ? 1 : n - 1)) % n); updateMenu(); }
-    else if (e.code === 'Enter' || e.code === 'Space') startDrive();
+    else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { flushGarageCar(); const n = cur.spec.paints.length; setPaint(cur, (cur.paintIdx + (e.code === 'ArrowUp' ? 1 : n - 1)) % n); updateMenu(); }
+    else if (e.code === 'Enter' || e.code === 'Space') raceSelectedCar();
     return;
   }
   if (!paused && RUN.key(e.code)) return;
@@ -241,13 +268,13 @@ MAPS.forEach((mp, i) => { const b = document.createElement('button'); b.classNam
 function showAll(on) {
   $('allCars').classList.toggle('hide', !on); if (!on) return;
   $('allList').innerHTML = '';
-  CAR_SPECS.forEach((s, i) => { const b = document.createElement('button'), P = carPerf(s); if (i === carIdx) b.className = 'on'; b.innerHTML = `${s.name}<small>${P.hp} hp  ·  ${P.topMph} mph</small>`; b.onclick = () => { selectCar(i, 0); showAll(false); }; $('allList').appendChild(b); });
+  CAR_SPECS.forEach((s, i) => { const b = document.createElement('button'), P = carPerf(s); if (i === garageCarIndex()) b.className = 'on'; b.innerHTML = `${s.name}<small>${P.hp} hp  ·  ${P.topMph} mph</small>`; b.onclick = () => { queueGarageCar(i); showAll(false); }; $('allList').appendChild(b); });
 }
 CAR_SPECS.forEach((s, i) => {
   const b = document.createElement('button'), at = (window.THUMBS || { ids: [] }).ids.indexOf(s.id); b.className = 'card';
   b.innerHTML = `<i></i><small>${makerOf(s)}</small><b>${modelOf(s)}</b>`;
   if (at >= 0) { const T = window.THUMBS, rows = Math.ceil(T.ids.length / T.cols); Object.assign(b.firstChild.style, { backgroundImage: `url(${T.src})`, backgroundSize: `${T.cols * 100}% ${rows * 100}%`, backgroundPosition: `${(at % T.cols) / (T.cols - 1) * 100}% ${Math.floor(at / T.cols) / (rows - 1) * 100}%` }); }
-  b.onclick = () => { if (i !== carIdx && !stripDragged) selectCar(i, 0); }; $('strip').appendChild(b);
+  b.onclick = () => { if (i !== garageCarIndex() && !stripDragged) queueGarageCar(i); }; $('strip').appendChild(b);
 });
 BRANDS.forEach(b => { const el = document.createElement('button'); el.textContent = b.name; if (b === brand) el.className = 'on'; el.onclick = () => showBrand(b); $('brands').appendChild(el); });
 // drag the strip to flick through it
@@ -260,7 +287,7 @@ let stripDragged = false;
 DENSITY.forEach(([name, n], i) => { const b = document.createElement('button'); b.textContent = name; if (i === density) b.className = 'on'; b.onclick = () => { density = i; traffic.setDensity(n); [...$('traffic').children].forEach((c, k) => c.classList.toggle('on', k === i)); try { localStorage.setItem('visceralTraffic', i); } catch (e) {} }; $('traffic').appendChild(b); });
 $('strip').addEventListener('wheel', e => { e.preventDefault(); $('strip').scrollLeft += e.deltaX + e.deltaY; }, { passive: false });
 $('btnAll').onclick = () => showAll(true); $('btnAllClose').onclick = () => showAll(false);
-$('btnDrive').onclick = startDrive; $('btnPrev').onclick = () => stepCar(-1); $('btnNext').onclick = () => stepCar(1);
+$('btnDrive').onclick = raceSelectedCar; $('btnPrev').onclick = () => stepCar(-1); $('btnNext').onclick = () => stepCar(1);
 $('btnTouchPause').onclick = () => setPause(true);
 $('btnResume').onclick = () => setPause(false);
 $('btnMenu').onclick = () => { setPause(false); state = 'menu'; $('menu').classList.remove('hide'); $('hud').classList.add('hide'); veh.reset(veh.x, veh.z, veh.yaw); setCockpitMode(cur, false); scene.remove(cur.root); for (const l of [headL, headT]) if (l.parent) l.parent.remove(l); showroomSelect(cur, 1); showSelection(); snd.stopMusic(); snd.horn(false); };
