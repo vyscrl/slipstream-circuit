@@ -277,6 +277,7 @@ function buildPedestrians(scene) {
     // the top of the canvas is the far end: head, shoulders, hips, two legs
     oval(32, 18, 9, 11); oval(32, 48, 18, 22); oval(32, 72, 13, 14); oval(25, 98, 6, 24); oval(39, 98, 6, 24);
   }, { repeat: false });
+  long.flipY = false; // the plane starts at the feet, so the legs must be there and the head at the far end
   crowd.casts = pedestrianDecal(scene, long, new THREE.PlaneGeometry(0.62, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), all, 0);
   crowd.people.length = 0;
   const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0', '#1f6a4a', '#d86a1e', '#e890b0'];
@@ -315,7 +316,8 @@ function updatePedestrians(dt, view, ps) {
   const sun = W.sunDir, level = Math.hypot(sun.x, sun.z) || 1;
   const cast = clamp((W.tod.sunI - 1.3) / 1.4, 0, 1) * (1 - clamp(W.night * 1.6, 0, 1)) * (rain ? 0 : 1);
   casts.material.opacity = 0.68 * cast;
-  const castLength = clamp(1.75 * level / Math.max(sun.y, 0.05), 0.5, 3.4), castHeading = Math.atan2(-sun.x, -sun.z);
+  // the same lifted sun as the real shadows (grounding.js), so people and posts throw matching lengths
+  const up = Math.max(sun.y, SUN_FLOOR), castLength = clamp(1.75 * Math.sqrt(1 - up * up) / up, 0.5, 3.4), castHeading = Math.atan2(-sun.x, -sun.z);
   const lampOn = W.tod.lamp * 1.9, shopOn = clamp(W.tod.win, 0, 1.3) * 0.42;
   const ready = avatars.filter(Boolean);
   for (const a of ready) a.near.count = a.far.count = 0;

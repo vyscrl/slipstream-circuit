@@ -162,7 +162,8 @@ function greenLots(scene) {
         if (s - from >= STEP) {
           const i0 = Math.floor(from / W.ds), i1 = Math.ceil(s / W.ds);
           const strip = (a, b, ya, yb, u, v, mat) => scene.add(new THREE.Mesh(ribbon(sg > 0 ? a : -b, sg > 0 ? b : -a, sg > 0 ? ya : yb, sg > 0 ? yb : ya, 0, u, v, false, i0, i1), mat));
-          strip(lo, hi, 0.2, 0.2, 6, 6, lawn);
+          // the lawn stops either side of the walk, so the grass blades sown on it (grounding.js) stay off the gravel
+          for (const [a, b] of [[lo, lo + 7.2], [lo + 9.2, hi]]) strip(a, b, 0.2, 0.2, 6 * (b - a) / (hi - lo), 6, lawn);
           strip(lo + 7.2, lo + 9.2, 0.215, 0.215, 1, 2, gravel);
           strip(lo - 0.3, lo, 0.3, 0.3, 1, 1, stone); strip(lo - 0.3, lo - 0.3, 0.15, 0.3, 1, 1, stone);
         }
