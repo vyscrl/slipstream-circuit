@@ -97,7 +97,7 @@ const ROUTE_CSS = `
   .rp-card small,.rp-card em{display:none}
   .rp-card[aria-current]::before{content:"✓";right:5px;top:5px}
 }
-@media (max-height:640px){.opts{z-index:3}.opts .track.route-launch{order:-1}#routeOpen i{display:none}#routeOpen span{padding:6px 10px;letter-spacing:.18em}#routeOpen strong{letter-spacing:.02em;font-size:13px}}
+@media (max-height:640px){#menu .sub{display:none}.opts{z-index:3}.opts .track.route-launch{order:-1}#routeOpen i{display:none}#routeOpen span{padding:6px 10px;letter-spacing:.18em}#routeOpen strong{letter-spacing:.02em;font-size:13px}}
 `;
 
 addEventListener('DOMContentLoaded', () => {

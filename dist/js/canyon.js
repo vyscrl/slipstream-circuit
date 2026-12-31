@@ -181,19 +181,19 @@ Object.assign(CITY_FACADES, {
   sydney: ['sandstone', 'glassBlue', 'sandstone', 'glassTeal', 'brick'],
 });
 // set: metres the frontage stands back; tall: <1 pushes towers higher; blade: [min, extra] hanging signs;
-// awn: share of bays with an awning; bands: lit floor lines; holo/ticker/screen: how often; walk: pavement brightness
+// bands: lit floor lines; holo/ticker/screen: how often; walk: pavement brightness
 const LOOK = {
-  any: { set: 0, tall: 1, blade: [1, 3], awn: 0.45, cloth: ['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'], bands: 0, screen: 0.24, walk: 0.43 },
-  tokyo: { join: ['#3a2a1e', '#d8d4c8', '#1c2430'], set: 0, tall: 0.8, blade: [4, 4], awn: 0, bands: 0.65, holo: 0.3, ticker: 0.22, screen: 0.5, walk: 0.5, tints: ['#ffffff', '#dfe4ee', '#c8ccd8', '#f0e8e0'] },
-  nyc: { join: ['#14171a', '#5a1a14', '#1c3428'], set: 0, tall: 0.55, blade: [0, 3], awn: 0.3, cloth: ['#1f4a30', '#20242c', '#6a1c1c'], bands: 0.2, holo: 0.1, ticker: 0.3, screen: 0.4, walk: 0.55, tints: ['#ffffff', '#e8d8c8', '#c8c4c0', '#d8b8a0'] },
-  london: { join: ['#0c0e0e', '#0e3a24', '#5a0e12', '#14244a'], set: 0, tall: 1, blade: [0, 2], awn: 0.3, cloth: ['#14301f', '#3a0c0c', '#0c1c3a'], bands: 0.08, screen: 0.05, walk: 0.55, tints: ['#ffffff', '#f0e4d8', '#e0d8d0'] },
-  paris: { join: ['#0f4a34', '#6a1420', '#1c2e62', '#e8dcc0'], set: 0, tall: 1, blade: [0, 1], awn: 0.8, stripes: true, cloth: ['#b81c24', '#14603a', '#1c3a7a', '#e8dcc0'], bands: 0, screen: 0, walk: 0.55, tints: ['#ffffff', '#fbf0da', '#f0e6d4'] },
-  dubai: { join: ['#a8803c', '#e8d4a8'], set: 2.6, tall: 0.6, blade: [0, 1], awn: 0.12, cloth: ['#e8d8b0', '#1f4a5a'], bands: 0.35, holo: 0.16, screen: 0.14, walk: 0.72, tints: ['#ffffff', '#fff2d8', '#e8dcc8'] },
-  hongkong: { join: ['#8a1a14', '#0e5a4a', '#b0b4b0'], set: 0, tall: 0.7, blade: [2, 4], awn: 0.55, stripes: true, cloth: ['#c8201c', '#0c6a50', '#d8a020', '#1c4a8a'], bands: 0.25, holo: 0.18, ticker: 0.12, screen: 0.34, walk: 0.48, tints: ['#ffffff', '#d8e4dc', '#e8dcd4', '#c8ccd0'] },
-  sf: { join: ['#e8e2d4', '#2c4a5a', '#6a3020'], set: 0.5, tall: 1.5, blade: [0, 2], awn: 0.18, cloth: ['#2c4a5a', '#7a3a20', '#3a3a3a'], bands: 0, screen: 0.06, walk: 0.55, tints: ['#ffffff', '#fff4e8', '#e8f0f4'] },
-  miami: { join: ['#f4f0ea', '#2cb4ac', '#f07a98'], set: 2.4, tall: 1.2, blade: [0, 2], awn: 0.25, stripes: true, cloth: ['#ff6a8a', '#20b8b0', '#ffb830'], bands: 0.7, holo: 0.06, screen: 0.1, walk: 0.68, tints: ['#ffffff', '#fff6ee', '#f4fbff'] },
-  rio: { join: ['#f4ecd8', '#0a7a48', '#1464a8', '#d8701c'], set: 0.8, tall: 1, blade: [0, 2], awn: 0.45, stripes: true, cloth: ['#0a7a40', '#f0b810', '#e85020', '#1060a0'], bands: 0, screen: 0.12, walk: 0.62, tints: ['#ffffff', '#fff4e0', '#f0f8f0'] },
-  sydney: { join: ['#1f4a40', '#e8e0c8', '#6a2a1c'], set: 0.3, tall: 1, blade: [0, 2], awn: 0, bands: 0.15, holo: 0.08, screen: 0.14, walk: 0.55, tints: ['#ffffff', '#f4ecdc', '#e8f0f8'] },
+  any: { set: 0, tall: 1, blade: [1, 3], bands: 0, screen: 0.24, walk: 0.43 },
+  tokyo: { join: ['#3a2a1e', '#d8d4c8', '#1c2430'], set: 0, tall: 0.8, blade: [4, 4], bands: 0.65, holo: 0.3, ticker: 0.22, screen: 0.5, walk: 0.5, tints: ['#ffffff', '#dfe4ee', '#c8ccd8', '#f0e8e0'] },
+  nyc: { join: ['#14171a', '#5a1a14', '#1c3428'], set: 0, tall: 0.55, blade: [0, 3], bands: 0.2, holo: 0.1, ticker: 0.3, screen: 0.4, walk: 0.55, tints: ['#ffffff', '#e8d8c8', '#c8c4c0', '#d8b8a0'] },
+  london: { join: ['#0c0e0e', '#0e3a24', '#5a0e12', '#14244a'], set: 0, tall: 1, blade: [0, 2], bands: 0.08, screen: 0.05, walk: 0.55, tints: ['#ffffff', '#f0e4d8', '#e0d8d0'] },
+  paris: { join: ['#0f4a34', '#6a1420', '#1c2e62', '#e8dcc0'], set: 0, tall: 1, blade: [0, 1], bands: 0, screen: 0, walk: 0.55, tints: ['#ffffff', '#fbf0da', '#f0e6d4'] },
+  dubai: { join: ['#a8803c', '#e8d4a8'], set: 2.6, tall: 0.6, blade: [0, 1], bands: 0.35, holo: 0.16, screen: 0.14, walk: 0.72, tints: ['#ffffff', '#fff2d8', '#e8dcc8'] },
+  hongkong: { join: ['#8a1a14', '#0e5a4a', '#b0b4b0'], set: 0, tall: 0.7, blade: [2, 4], bands: 0.25, holo: 0.18, ticker: 0.12, screen: 0.34, walk: 0.48, tints: ['#ffffff', '#d8e4dc', '#e8dcd4', '#c8ccd0'] },
+  sf: { join: ['#e8e2d4', '#2c4a5a', '#6a3020'], set: 0.5, tall: 1.5, blade: [0, 2], bands: 0, screen: 0.06, walk: 0.55, tints: ['#ffffff', '#fff4e8', '#e8f0f4'] },
+  miami: { join: ['#f4f0ea', '#2cb4ac', '#f07a98'], set: 2.4, tall: 1.2, blade: [0, 2], bands: 0.7, holo: 0.06, screen: 0.1, walk: 0.68, tints: ['#ffffff', '#fff6ee', '#f4fbff'] },
+  rio: { join: ['#f4ecd8', '#0a7a48', '#1464a8', '#d8701c'], set: 0.8, tall: 1, blade: [0, 2], bands: 0, screen: 0.12, walk: 0.62, tints: ['#ffffff', '#fff4e0', '#f0f8f0'] },
+  sydney: { join: ['#1f4a40', '#e8e0c8', '#6a2a1c'], set: 0.3, tall: 1, blade: [0, 2], bands: 0.15, holo: 0.08, screen: 0.14, walk: 0.55, tints: ['#ffffff', '#f4ecdc', '#e8f0f8'] },
 };
 const lookFor = () => LOOK[W.map.city] || LOOK.any;
 
@@ -372,7 +372,6 @@ function defStreetscape(b, plane) {
   }
   if (look.holo) b.def('holo', plane, new THREE.MeshBasicMaterial({ map: holoTex(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), { order: 6, fx: true });
   if (look.ticker) { CY.ticker = tickerTex(id); b.def('ticker', plane, new THREE.MeshBasicMaterial({ map: CY.ticker, color: new THREE.Color(1.9, 1.9, 1.9) }), { fx: true }); }
-  if (look.stripes) { const map = canvasTex(64, 16, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 16); x.fillStyle = '#5a5a5a'; for (let i = 0; i < 4; i++) x.fillRect(i * 16, 0, 8, 16); }); map.repeat.set(2, 1); b.def('awningS', new THREE.BoxGeometry(1, 0.08, 1).rotateX(0.32), new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.62 })); }
   return feet;
 }
 // does a frontage-local rectangle (u along the wall, out toward the road) cut into a parked car?
@@ -385,15 +384,18 @@ function onParked(at, u0, u1, out0, out1) {
 }
 // what stands in front of one building. out: metres from the wall toward the road (kerb is at 5.7 + setback)
 function dressFront(put, has, o) {
-  const { width, bays, bw, floors, top, set, r, at } = o, R = (a, c) => a + (c - a) * r(), look = lookFor();
+  const { width, bays, bw, floors, top, set, r, at, door } = o, R = (a, c) => a + (c - a) * r(), look = lookFor();
   // nothing is stood inside a car parked on this pavement
   const taken = (name, u, out, sx, sz) => { const f = has.get(name); return f.x0 <= f.x1 && onParked(at, u + f.x0 * sx, u + f.x1 * sx, out + f.z0 * sz, out + f.z1 * sz); };
-  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz)) { put('p_' + name, u, y, out, sx, sy, sz, null, turn); if (has.has(name + 'Glow')) put('p_' + name + 'Glow', u, y, out, sx, sy, sz, null, turn); } };
+  // nothing is stood across the front door (the shed, arcade and verandah straddle it on posts)
+  const inDoor = (name, u, out, sx, sz) => { const f = has.get(name); return door && !['shed', 'arcade', 'verandah'].includes(name) && u + f.x0 * sx < door[1] && u + f.x1 * sx > door[0] && out + f.z0 * sz < 1.2; };
+  let covered = 0; // half-width of frontage where something hung here takes the awnings' place
+  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz) && !inDoor(name, u, out, sx, sz)) { if (name === 'shed') covered = Math.max(covered, 3.3); put('p_' + name, u, y, out, sx, sy, sz, null, turn); if (has.has(name + 'Glow')) put('p_' + name + 'Glow', u, y, out, sx, sy, sz, null, turn); } };
   const kerb = 4.9 + set, along = () => R(-width / 2 + 1, width / 2 - 1);
   // repeat a cluster across the frontage without stretching it past its own length
   const run = (name, len, out, y = 0) => { const n = Math.floor(width / len); for (let i = 0; i < n; i++) prop(name, (i - (n - 1) / 2) * len, y, out); };
   if (has.has('rail') && r() < 0.7) run('rail', 3.2, W.map.city === 'london' ? 0.75 : kerb + 0.15);
-  if (has.has('lanterns') && r() < 0.6) run('lanterns', 3.0, R(0.55, 0.9));
+  if (has.has('lanterns') && r() < 0.6) { run('lanterns', 3.0, R(0.55, 0.9)); covered = Infinity; }
   if (has.has('noren')) for (let i = 0; i < bays; i++) if (r() < 0.45) prop('noren', -width / 2 + bw * (i + 0.5), 0, 0.2);
   if (has.has('shed') && width > 8 && r() < 0.3) prop('shed', 0, 0, 1.75);
   else if (has.has('stoop') && r() < 0.5) prop('stoop', along(), 0, 0.35);
@@ -401,7 +403,7 @@ function dressFront(put, has, o) {
   if (has.has('news') && r() < 0.3) prop('news', along(), 0.15, kerb - 0.2);
   if (has.has('phone') && r() < 0.24) prop('phone', along(), 0.15, kerb - 0.3);
   else if (has.has('pillar') && r() < 0.24) prop('pillar', along(), 0.15, kerb);
-  if (has.has('cafe') && r() < 0.65) { const n = Math.min(3, Math.floor(width / 3.6)); for (let i = 0; i < n; i++) prop('cafe', (i - (n - 1) / 2) * 3.6, 0.15, 0.85); }
+  if (has.has('cafe') && r() < 0.65) { const n = Math.min(3, Math.floor(width / 3.6)); for (let i = 0; i < n; i++) prop('cafe', (i - (n - 1) / 2) * 3.6, 0.15, 0.85, 0, 1, 0.85); } // parasols, umbrellas and kiosk roofs sit below the awnings
   if (has.has('morris') && r() < 0.22) prop('morris', along(), 0.15, kerb - 0.35);
   if (has.has('flowers') && r() < 0.2) prop('flowers', along(), 0.15, 0.65);
   if (has.has('arcade') && r() < 0.75) run('arcade', 3.2, 0.95, 0.1);
@@ -411,8 +413,8 @@ function dressFront(put, has, o) {
   if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), 3.8 * (1 - k), 0.05, 0, 1, k, 0.8); }
   if (has.has('meter') && r() < 0.6) prop('meter', along(), 0.15, kerb + 0.25);
   if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
-  if (has.has('umbrella') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('umbrella', along(), 0.15, R(0.9, 1.4));
-  if (has.has('kiosk') && r() < 0.3) prop('kiosk', along(), 0.15, 1.25);
+  if (has.has('umbrella') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('umbrella', along(), 0.15, R(0.9, 1.4), 0, 1, 0.87);
+  if (has.has('kiosk') && r() < 0.3) prop('kiosk', along(), 0.15, 1.25, 0, 1, 0.73);
   if (has.has('verandah')) run('verandah', 6.4, 1.6);
   if (has.has('bench') && r() < 0.3) prop('bench', along(), 0.15, kerb - 0.2, Math.PI);
   if (has.has('planter') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('planter', along(), 0.15, set > 1 ? R(set - 0.2, set + 0.6) : 0.55);
@@ -420,6 +422,7 @@ function dressFront(put, has, o) {
   if (look.bands && r() < look.bands) { const key = r() < 0.5 ? 'edgeA' : 'edgeB', every = 1 + (r() * 3 | 0); for (let y = 3.8 + 3.4 * every; y < top - 1; y += 3.4 * every) put(key, 0, y, 0.45, width - 0.2, 0.06, 0.06); }
   if (look.holo && r() < look.holo && top > 16) { const h = R(7, 12); put('holo', R(-width / 3, width / 3), R(7, Math.max(8, top - h)) + h / 2, 1.5, h / 4, h, 1, null, r() < 0.5 ? Math.PI / 2 : 0); }
   if (look.ticker && r() < look.ticker && width > 8) { const y = R(7.6, 11); put('metal', 0, y, 0.55, width - 0.2, 1.15, 0.2); put('ticker', 0, y, 0.67, width - 0.4, 0.85, 1); }
+  return covered;
 }
 
 function buildCanyon(scene) {
@@ -499,8 +502,15 @@ function buildCanyon(scene) {
       };
       // raiseFacade's first draw is the floor count: bend it so each city has its own skyline
       let first = true; const height = () => (first ? (first = false, Math.pow(r(), look.tall)) : r());
-      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r: height, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
+      // held back until the furniture is placed: a scaffolding shed or lantern string replaces the awnings and canopy under it
+      const front = [];
+      if (photo) { top = raiseFacade((...p) => front.push(p), photo, { width, base: BASE, city, r: height, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
       else put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
+      // what already stands on the ground floor: [key, u, y, out, sx, sy, sz]
+      const low = front.filter(([key, , y, out, , sy, sz]) => key !== 'glowWall' && y - sy / 2 < 2.2 && out + sz / 2 > 0.1);
+      const blocked = (u0, u1) => low.some(([, u, , , sx]) => u - sx / 2 < u1 - 0.05 && u + sx / 2 > u0 + 0.05);
+      const entry = low.filter(([key, , , , sx]) => key === 'kit' && sx >= 1);
+      const door = entry.length ? [Math.min(...entry.map(p => p[1] - p[4] / 2)), Math.max(...entry.map(p => p[1] + p[4] / 2))] : null;
       // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
       if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
       else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
@@ -508,7 +518,7 @@ function buildCanyon(scene) {
       if (r() < look.screen && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
       if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8, tints[0]); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
-      const cloth = C(pick(look.cloth || LOOK.any.cloth)), bare = r() < 0.3;
+      r(); const bare = r() < 0.3; // two draws the street layout depends on
       const paint = C(look.join ? look.join[Math.floor(mid / 7) % look.join.length] : '#2a2f33');
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
       if (!photo) for (let f = 0; f < floors; f++) {
@@ -520,12 +530,10 @@ function buildCanyon(scene) {
       if (frontage === 0) {
         put('ledge', 0, BASE + 0.24, 0.28, width, 0.42, 0.55);
         for (let i = 0; i <= bays; i++) put(st + 'Wall', -width / 2 + BW * i, BASE / 2, 0.22, 0.16, 1, 1, tint);
-      } else if (frontage === 1) {
-        put('metal', 0, 2.98, 0.82, width - 0.35, 0.12, 1.55);
-        put('tubeA', 0, 2.89, 1.45, width - 0.6, 0.045, 0.06);
       } else if (frontage === 2) {
         for (let i = 0; i < bays; i += 2) {
           const u = -width / 2 + BW * (i + 0.5);
+          if (blocked(u - BW / 2 + 0.15, u + BW / 2 - 0.15)) continue;
           put('joinery', u, 0.45, 0.34, BW - 0.42, 0.9, 0.24, paint);
           put('ledge', u, 0.93, 0.36, BW - 0.3, 0.085, 0.36);
         }
@@ -539,10 +547,9 @@ function buildCanyon(scene) {
         put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
         put('joinery', u - BW / 2, 1.6, 0.06, 0.26, 3.2, 0.3, paint); put('joinery', u, 3.02, 0.02, BW, 0.2, 0.22, paint); put('ledge', u, 0.1, 0.12, BW, 0.2, 0.3);
         put('joinery', u - 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put('joinery', u + 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put(st + 'Wall', u, BASE - 0.28, 0.1, 1, 0.17, 1, tint);
-        if (r() < 0.14) { if (!onParked(at, u + 0.1, u + 1.1, 0.1, 0.82)) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); } }
-        else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75), crate = r() < 0.55, cu = u + R(-1.2, 1.2), out = R(0.35, 0.9), turn = crate ? R(-0.5, 0.5) : R(0, 3); if (!onParked(at, cu - sz / 2, cu + sz / 2, out - sz / 2, out + sz / 2)) put(crate ? 'crate' : 'bag', cu, sz * (crate ? 0.5 : 0.34), out, sz, sz, sz, null, turn); }
-        if (r() < 0.25) put('metal', u, 2.98, 0.75, BW - 0.3, 0.14, 1.5);
-        if (!bare && r() < look.awn) put(look.stripes ? 'awningS' : 'awning', u, 2.8, 0.6, BW - 0.25, 1, 1.15, cloth);
+        if (r() < 0.14) { if (!blocked(u + 0.1, u + 1.1) && !onParked(at, u + 0.1, u + 1.1, 0.1, 0.82)) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); } }
+        else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75), crate = r() < 0.55, cu = u + R(-1.2, 1.2), out = R(0.35, 0.9), turn = crate ? R(-0.5, 0.5) : R(0, 3); if (!blocked(cu - sz / 2, cu + sz / 2) && !onParked(at, cu - sz / 2, cu + sz / 2, out - sz / 2, out + sz / 2)) put(crate ? 'crate' : 'bag', cu, sz * (crate ? 0.5 : 0.34), out, sz, sz, sz, null, turn); }
+        r(); if (!bare) r(); // were this file's canopy slab and awning; raiseFacade draws both now
         if (r() < 0.12) put(pick(['tubeR', 'tubeC', 'tubeA']), u, 3.86, 0.4, BW - 0.6, 0.09, 0.09);
       }
       if (!photo) for (let i = 0, n = bays * 2; i < n; i++) { const f = r() * floors | 0; const u = -width / 2 + BW * ((r() * bays | 0) + 0.5) + R(-0.6, 0.6), y = BASE + FH * f + 0.45; put('ac', u, y, 0.3, 0.9, 0.6, 0.55); put('fan', u + 0.14, y, 0.585, 1, 1, 1); put('metal', u, y - 0.36, 0.3, 1.0, 0.05, 0.6); }
@@ -566,7 +573,11 @@ function buildCanyon(scene) {
         for (let y = top + FH; y < th - FH; y += FH) for (let i = 0; i < Math.floor(tw / BW); i++) bay(st, -tw / 2 + BW * (i + 0.5), y, -depth + 1.05, tint);
         if (r() < 0.5) put('tubeR', 0, th + 0.3, -depth - 3, 0.5, 0.5, 0.5);
       }
-      dressFront(put, has, { width, bays, bw: BW, floors, top, set, r, at });
+      const covered = dressFront(put, has, { width, bays, bw: BW, floors, top, set, r, at, door });
+      for (const p of front) {
+        const [, u, y, out, , sy] = p;
+        if (!(Math.abs(u) < covered && out > 0.5 && y + sy / 2 > 2.2 && y - sy / 2 < 3.3)) put(...p);
+      }
       // where the frontage stands back, its forecourt is paved up to the door
       if (set > 0.4) put('ledge', 0, 0.075, set / 2 + 0.2, width + 0.1, 0.15, set + 0.3);
       if (r() < 0.3) for (const u of [-width / 3, width / 3]) { put('metal', u, BASE + 0.3, 0.75, 0.35, 0.18, 0.3); put('glowWall', u, BASE + 4.6, 0.5, 3.2, 10, 1, C('#ffc98a')); } // architectural floodlights
