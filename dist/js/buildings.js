@@ -152,6 +152,8 @@ function defBuildingKit(b, box, plane) {
   b.def('trimDark', box, new THREE.MeshStandardMaterial({ color: C(0x23272c), roughness: 0.36, metalness: 0.7, envMapIntensity: 1.1 }), { recv: true });
   const pad = canvasTex(256, 256, x => { x.fillStyle = '#3a3d40'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffd23a'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 96, 0, TAU); x.stroke(); x.fillStyle = '#f2f2ee'; for (const [l, t, w, h] of [[80, 72, 24, 112], [152, 72, 24, 112], [80, 116, 96, 24]]) x.fillRect(l, t, w, h); }, { repeat: false });
   b.def('helipad', box, new THREE.MeshStandardMaterial({ map: pad, roughness: 0.7, emissive: 0xffffff, emissiveMap: pad, emissiveIntensity: 0.25 }));
+  DR = localRand(2718);
+  b.def('kit', box, new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.15 }), { fx: true, recv: true });
   b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 17, 1.3));
   b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 4, 1.7));
   b.def('storefront', plane, shopGlass());
@@ -207,6 +209,125 @@ function dressBuilding(put, o) { // { key, width, city, r, y, inset, floors, fro
   if (r() < 0.7) { const x = (r() < 0.5 ? -1 : 1) * (half - R(0.45, 0.7)); put('pipe', x, base + run / 2, 0.09, 0.09, run, 0.09); put('pipe', x + 0.16, base + run * 0.3, 0.09, 0.06, run * 0.6, 0.06); for (let h = 1.6; h < run; h += R(5, 9)) put('ac', x, base + h, 0.12, 0.34, 0.44, 0.16); }
   if (r() < 0.6) { const x = R(-half + 0.6, half - 0.6); put('metal', x, base - 0.12, 0.62, 0.07, 0.07, 0.5); put('trimDark', x, base - 0.26, 0.9, 0.2, 0.18, 0.32); put('beacon', x + 0.05, base - 0.24, 1.07, 0.04, 0.04, 0.02); }
 }
+// ---------- close-range frontage detail: doors, awnings, pipes, shutters, AC, laundry, parapets ----------
+// Everything here is an instance in an existing batch or in the one coloured 'kit' box, so it adds at most one draw call a block.
+let DR = localRand(2718); // its own dice: the street layout in canyon.js does not shift when detail changes
+const KIT_TONES = {};
+const kitTone = hex => KIT_TONES[hex] || (KIT_TONES[hex] = C(hex));
+const FRONT_STYLE = { // door leaves, awning stripes, shutters or balcony faces, drainpipes
+  nyc: { door: ['#2a3a30', '#4a1c18', '#1c1c20', '#6a4a2c'], awn: ['#1f4a32', '#7a1f1a', '#20304e'], trimc: ['#2a2d31'], pipe: '#24272a' },
+  london: { door: ['#101012', '#8a1712', '#12306a', '#1c4a2e'], awn: ['#14382a', '#6a1418', '#1a2650'], trimc: ['#e8e4da'], pipe: '#141416' },
+  paris: { door: ['#14382e', '#1c2c4a', '#4a1a1c', '#2e2a26'], awn: ['#9a1c1c', '#14503a', '#1c3060'], trimc: ['#8fa4ac', '#b9bfb4', '#6e8290', '#d8d4c8'], pipe: '#7c848a' },
+  sf: { door: ['#8a2a1e', '#1e4a5a', '#e0c060', '#3a2a50'], awn: ['#1c4a5a', '#8a5a1a'], trimc: ['#f0e8d8', '#3a5a6a', '#7a3a3a'], pipe: '#8a8780' },
+  tokyo: { door: ['#3a2a1e', '#22262a', '#5a3a22'], awn: ['#8a1a1e', '#16284a', '#3a3a3e'], trimc: ['#c8c8c0', '#6a6e72'], pipe: '#9a9c98' },
+  hongkong: { door: ['#8c1a16', '#1c3a34', '#2a2a2e'], awn: ['#8c1a16', '#0c4a3a', '#b08a20'], trimc: ['#5a8a80', '#b4b0a4', '#8a5a4a'], pipe: '#6a6e68' },
+  rio: { door: ['#1a6a5a', '#c87a1a', '#2a4a9a', '#9a2a3a'], awn: ['#108a5a', '#e09a18', '#c83a2a'], trimc: ['#2a8a7a', '#e0a030', '#3a62a8', '#c85a48'], pipe: '#b8b4a8' },
+  miami: { door: ['#2a8a94', '#e06a8a', '#f0e8d8'], awn: ['#20a8a8', '#e8608c', '#f0b030'], trimc: ['#4ac0c0', '#f08aa8', '#f4efe2', '#f4c060'], pipe: '#e8e2d4' },
+  sydney: { door: ['#1a4a6a', '#2a3a30', '#e8e4da'], awn: ['#14506a', '#2a5a3a'], trimc: ['#e8e4da', '#2a3a44'], pipe: '#5a6064' },
+  dubai: { door: ['#3a2614', '#14303a', '#1a1a1e'], awn: ['#14505a', '#6a4a18'], trimc: ['#a8824a', '#5a4020'], pipe: '#8a7a5a' },
+  any: { door: ['#2a2a2e', '#4a2a1a'], awn: ['#7a2a20', '#1f4a46'], trimc: ['#8a8d90'], pipe: '#3a3e42' },
+};
+const CLOTHES = ['#d8d4cc', '#b83a30', '#2a5a8a', '#e0b040', '#3a7a58', '#8a8a92', '#d87a9a'];
+const pickD = a => a[(DR() * a.length) | 0];
+
+function detailEntrance(put, o, S) { // a door with its step, lamp and canopy, in front of one shop bay
+  const { city, base, width } = o, kit = (u, y, out, sx, sy, sz, c, turn) => put('kit', u, y, out, sx, sy, sz, kitTone(c), turn);
+  const BW = 3.2, n = Math.floor((width + 0.2) / BW); if (n < 2) return -1;
+  const at = 1 + 2 * (DR() * (n >> 1) | 0), u = -width / 2 + BW * (at + 0.5), door = pickD(S.door), stone = ['dubai', 'paris', 'london'].includes(city) ? '#c8bc9c' : '#6e6c68';
+  kit(u, 1.45, -0.05, 1.5, 2.9, 0.08, stone); // surround
+  kit(u, 1.28, 0, 1.06, 2.4, 0.06, door);
+  kit(u, 2.62, 0.01, 1.06, 0.2, 0.05, '#ffd9a0'); // fanlight
+  for (const y of [0.62, 1.55]) for (const d of [-0.23, 0.23]) { kit(u + d, y, 0.035, 0.34, y > 1 ? 0.8 : 0.62, 0.02, '#141210'); kit(u + d, y, 0.042, 0.27, y > 1 ? 0.72 : 0.54, 0.02, door); }
+  kit(u + 0.36, 1.18, 0.07, 0.05, 0.22, 0.05, '#c8a050'); // handle
+  kit(u, 0.08, 0.34, 1.6, 0.16, 0.6, stone); kit(u, 0.21, 0.18, 1.35, 0.1, 0.3, stone); // steps
+  for (const d of [-0.94, 0.94]) { // lamps either side
+    kit(u + d, 2.2, 0.16, 0.05, 0.05, 0.28, '#18181a'); kit(u + d, 2.36, 0.3, 0.2, 0.05, 0.2, '#18181a'); kit(u + d, 2.02, 0.3, 0.15, 0.04, 0.15, '#18181a');
+    put('tubeA', u + d, 2.19, 0.3, 0.11, 0.27, 0.11);
+  }
+  put('glowWall', u, 2.0, 0.4, 3.0, 2.4, 1, kitTone('#6a4a22'));
+  if (city === 'nyc' || city === 'london' && DR() < 0.4) { // canopy out to the kerb
+    const c = pickD(S.awn); kit(u, 2.98, 1.05, 1.5, 0.1, 2.0, c); kit(u, 2.86, 2.06, 1.52, 0.24, 0.04, c); kit(u, 2.86, 2.09, 1.5, 0.035, 0.02, '#d8c480');
+    for (const d of [-0.7, 0.7]) put('metal', u + d, 1.47, 2.0, 0.045, 2.94, 0.045);
+  } else if (city === 'tokyo' || city === 'hongkong') { // short split curtain
+    const c = pickD(S.awn); kit(u, 2.56, 0.14, 1.2, 0.05, 0.05, '#2a1c10'); for (let k = -1.5; k <= 1.5; k++) { kit(u + k * 0.28, 2.31, 0.14, 0.26, 0.46, 0.02, c); kit(u + k * 0.28, 2.33, 0.155, 0.09, 0.14, 0.01, '#e8e0cc'); }
+  } else if (city === 'dubai') { kit(u, 3.0, 0.14, 1.7, 0.16, 0.36, '#a8824a'); for (const d of [-0.8, 0.8]) kit(u + d, 1.5, 0.08, 0.16, 3.0, 0.2, '#a8824a'); }
+  return at;
+}
+
+function detailAwnings(put, o, S, door) { // striped cloth with a hanging valance over some shop bays
+  const { city, width } = o, BW = 3.2, n = Math.floor((width + 0.2) / BW);
+  const share = { paris: 0.5, london: 0.3, rio: 0.45, miami: 0.45, nyc: 0.22, sf: 0.3, sydney: 0.35, tokyo: 0.2, hongkong: 0.25, dubai: 0.2 }[city] || 0.2;
+  const a = kitTone(pickD(S.awn)), b = kitTone(DR() < 0.6 ? '#e8e0cc' : pickD(S.awn));
+  for (let i = 0; i < n; i++) {
+    if (DR() > share || i === door) continue;
+    const u = -width / 2 + BW * (i + 0.5), w = BW - 0.3, slats = 7;
+    for (let k = 0; k < slats; k++) { const x = u + (k + 0.5 - slats / 2) * w / slats, c = k % 2 ? b : a;
+      put('awning', x, 2.81, 0.66, w / slats + 0.004, 1, 1.24, c); put('kit', x, 2.5, 1.25, w / slats - 0.03, k % 2 ? 0.2 : 0.26, 0.025, c); }
+  }
+}
+
+function detailWindows(put, o, S, f, bays) { // what hangs off the lower floors' windows
+  const { city, base, floors } = o, kit = (u, y, out, sx, sy, sz, c) => put('kit', u, y, out, sx, sy, sz, kitTone(c));
+  const hw = f.ww / 2, gap = f.bw - f.ww, shut = pickD(S.trimc), flats = DR();
+  for (let j = 0; j < Math.min(floors, 7); j++) for (let i = 0; i < bays; i++) {
+    const u = (i + 0.5 - bays / 2) * f.bw, mid = base + (j + 0.5) * f.fh + f.cy, sill = mid - f.wh / 2, q = DR();
+    if (city === 'paris' || city === 'miami' || city === 'rio') {
+      if (q < 0.32 && gap > 0.8) for (const d of [-1, 1]) { const x = u + d * (hw + 0.2), w = Math.min(0.36, gap / 2 - 0.08); kit(x, mid, 0.05, w, f.wh, 0.05, shut); for (let y = sill + 0.2; y < mid + f.wh / 2 - 0.1; y += 0.24) kit(x, y, 0.082, w - 0.08, 0.05, 0.02, '#20242a'); }
+      else if (q < 0.5 && city !== 'paris') { kit(u, sill - 0.12, 0.42, f.ww + 0.4, 0.12, 0.84, '#e8e2d4'); kit(u, sill + 0.34, 0.83, f.ww + 0.4, 0.78, 0.06, shut); kit(u, sill + 0.77, 0.83, f.ww + 0.46, 0.06, 0.1, '#e8e2d4'); }
+    }
+    if (city === 'london' || city === 'paris' || city === 'sf' || city === 'sydney') {
+      if (q > 0.8) { kit(u, sill - 0.02, 0.26, hw * 1.6, 0.2, 0.26, city === 'london' ? '#1c1c1e' : '#7a4a2a'); for (let k = -2; k <= 2; k++) { kit(u + k * hw * 0.3, sill + 0.13 + DR() * 0.06, 0.26, hw * 0.3, 0.14, 0.2, '#2c5a26'); if (DR() < 0.6) kit(u + k * hw * 0.3, sill + 0.24, 0.3, 0.11, 0.09, 0.1, pickD(['#d8303a', '#f0c030', '#e870a0', '#f4f0e8'])); } }
+    }
+    if (city === 'nyc' && q < 0.2) { const x = u + (DR() < 0.5 ? -0.26 : 0.26); kit(x, sill + 0.24, 0.16, 0.62, 0.4, 0.4, '#b4b4ac'); for (let k = 0; k < 4; k++) kit(x, sill + 0.13 + k * 0.08, 0.365, 0.52, 0.025, 0.01, '#3a3c3c'); }
+    if (city === 'tokyo' || city === 'hongkong' || city === 'dubai' && f.wall || city === 'rio' && q > 0.8) {
+      if (q > 0.68) { const x = u + (DR() - 0.5) * hw; kit(x, sill - 0.32, 0.22, 0.82, 0.5, 0.36, pickD(['#c4c4bc', '#a8aaa4', '#d8d4c8'])); put('fan', x + 0.15, sill - 0.32, 0.41, 0.95, 0.95, 1); kit(x, sill - 0.6, 0.22, 0.9, 0.05, 0.4, '#2a2c2e'); kit(x + 0.46, sill - 0.9, 0.04, 0.035, 0.6, 0.035, '#d0ccc0'); }
+    }
+    if ((city === 'hongkong' || city === 'rio' && flats < 0.4 || city === 'tokyo' && flats < 0.5) && q < 0.14 && j > 0) { // washing on a pole
+      const y = sill + 0.02; kit(u, y, 0.62, f.ww + 0.3, 0.035, 0.035, '#8a8d90'); for (const d of [-1, 1]) kit(u + d * hw, y, 0.32, 0.035, 0.035, 0.62, '#8a8d90');
+      for (let x = -hw; x < hw - 0.3; x += 0.42) { const h = 0.3 + DR() * 0.45; if (DR() < 0.8) kit(u + x + 0.2, y - h / 2, 0.62, 0.34, h, 0.02, pickD(CLOTHES)); }
+    }
+    if (city === 'hongkong' && q > 0.44 && q < 0.56) { for (let x = -hw; x <= hw + 0.01; x += f.ww / 6) kit(u + x, mid - 0.1, 0.2, 0.03, f.wh - 0.3, 0.03, shut); for (const y of [sill + 0.02, mid + f.wh / 2 - 0.24]) { kit(u, y, 0.2, f.ww + 0.08, 0.05, 0.05, shut); } kit(u, sill + 0.02, 0.1, f.ww + 0.06, 0.04, 0.22, shut); }
+    if (city === 'dubai' && f.wall && q < 0.22) { for (let x = -hw; x <= hw + 0.01; x += f.ww / 7) kit(u + x, mid, 0.14, 0.035, f.wh, 0.035, shut); for (let y = sill; y <= mid + f.wh / 2 + 0.01; y += f.wh / 8) kit(u, y, 0.14, f.ww, 0.035, 0.035, shut); }
+  }
+}
+
+// roofline of one tier: parapet with coping and piers, brackets under the cornice, and a city crest
+function detailRoofline(put, o, f, k, w, y, h, inset) {
+  const { city } = o, top = y + h, z = -inset;
+  if (!f.wall) { // curtain wall: a thin crown of fins and a rail
+    for (let x = -w / 2 + 0.2; x <= w / 2 - 0.1; x += 1.6) put('metal', x, top + 0.95, z + 0.2, 0.07, 1.1, 0.14);
+    put('trimDark', 0, top + 1.5, z + 0.2, w + 0.3, 0.1, 0.3); return;
+  }
+  put(f.trim, 0, top + 0.66, z + 0.24, w + 0.66, 0.16, 0.5); // corona
+  put(f.trim, 0, top + 0.94, z - 0.02, w - 0.1, 0.42, 0.22); put(f.trim, 0, top + 1.2, z, w + 0.1, 0.1, 0.34); // parapet and coping
+  for (let x = -w / 2 + 0.2; x <= w / 2 - 0.1; x += Math.max(1.6, (w - 0.4) / Math.round(w / f.bw))) { put(f.trim, x, top + 1.02, z + 0.04, 0.34, 0.6, 0.36); put(f.trim, x, top + 1.38, z + 0.04, 0.44, 0.12, 0.46); }
+  for (let x = -w / 2 + 0.35; x < w / 2 - 0.2; x += f.bw / 2) put(f.trim, x, top - 0.02, z + 0.3, 0.16, 0.4, 0.34); // brackets
+  if (city === 'miami' || city === 'rio') { // stepped deco crest
+    const c = pickD(FRONT_STYLE[city].trimc);
+    for (const [cw, ch, at] of [[0.5, 0.5, 1.45], [0.32, 0.5, 1.95], [0.14, 0.6, 2.5]]) put('kit', 0, top + at, z + 0.04, w * cw, ch, 0.34, kitTone('#ece4d4'));
+    for (const d of [-0.5, 0, 0.5]) put('kit', d, top + 1.9, z + 0.24, 0.16, 1.9, 0.1, kitTone(c));
+  } else if (!k && (city === 'nyc' || city === 'sf' || city === 'london' || city === 'sydney') && DR() < 0.45) { // raised centre with a date stone
+    const pw = Math.min(w * 0.42, 4.6);
+    put(f.trim, 0, top + 1.55, z + 0.06, pw, 0.7, 0.32); put(f.trim, 0, top + 1.98, z + 0.08, pw + 0.3, 0.16, 0.44); put(f.trim, 0, top + 2.24, z + 0.06, pw * 0.4, 0.38, 0.3);
+    put('trimDark', 0, top + 1.55, z + 0.23, pw * 0.5, 0.36, 0.03);
+  } else if (city === 'dubai') for (let x = -w / 2 + 0.4; x < w / 2; x += 0.9) { put(f.trim, x, top + 1.45, z, 0.45, 0.42, 0.24); put(f.trim, x, top + 1.74, z, 0.2, 0.18, 0.2); }
+}
+
+function detailFrontage(put, o, f, bays) { // o as in dressBuilding, plus base
+  const { city, width, base, front } = o, S = FRONT_STYLE[city] || FRONT_STYLE.any, half = width / 2;
+  detailAwnings(put, o, S, detailEntrance(put, o, S));
+  if (f.wall) detailWindows(put, o, S, f, bays);
+  // downpipes with hoppers and straps at the party walls
+  const pipe = kitTone(S.pipe), run = Math.min(front - 0.1, 32), x = (DR() < 0.5 ? -1 : 1) * (half - 0.11);
+  if (f.wall) {
+    put('kit', x, run / 2, 0.24, 0.11, run, 0.11, pipe); put('kit', x, run + 0.12, 0.26, 0.34, 0.3, 0.26, pipe);
+    for (let y = 1.2; y < run; y += 2.6) put('kit', x, y, 0.22, 0.2, 0.07, 0.16, pipe);
+    // quoins up the corners of stone and London fronts
+    if (city === 'london' || city === 'paris' || city === 'sydney') for (const d of [-1, 1]) for (let y = base + 0.3, j = 0; y < Math.min(front - 0.4, base + 20); y += 0.46, j++) put('trimLime', d * (half - (j % 2 ? 0.22 : 0.34)), y, 0.1, j % 2 ? 0.44 : 0.68, 0.4, 0.14);
+  }
+  // meter boxes, a vent and an intercom at street level
+  const mx = -x * 0.985; put('kit', mx, 1.35, 0.2, 0.22, 0.5, 0.14, kitTone('#7a7e7c')); put('kit', mx, 2.0, 0.19, 0.18, 0.28, 0.12, kitTone('#5a5e60')); put('kit', mx, 2.62, 0.17, 0.035, 1.0, 0.035, pipe);
+}
 function pickFacade(city, r) { return CITY_FACADES[city][(r() * CITY_FACADES[city].length) | 0]; }
 
 // A tower in one to three stepped tiers, dressed for its style. Returns the height of the front wall.
@@ -226,6 +347,7 @@ function raiseFacade(put, key, o) { // o: { width, base, city, r, tint }
     if (!glass) for (const u of [-1, 1]) put(f.trim, u * (w / 2 - 0.14), y + h / 2, -inset + 0.02, 0.3, h, 0.24);
     put(f.trim, 0, y + h + 0.22, -inset - d / 2 + 0.15, w + 0.5, glass ? 0.45 : 0.7, d + 0.5); // cornice and parapet
     if (!glass) { put(f.trim, 0, y + h - 0.12, -inset + 0.22, w + 0.2, 0.22, 0.66); for (let x = -w / 2 + 0.3; x < w / 2; x += 0.62) put('dentil', x, y + h - 0.34, -inset + 0.16, 0.2, 0.22, 0.32); }
+    detailRoofline(put, o, f, k, w, y, h, inset);
     // relief that stands proud of the wall, so the windows sit in real depth
     const shown = k ? 0 : Math.min(n, 9);
     if (f.extra === 'sills') for (let j = 0; j < shown; j++) for (let i = 0; i < bays; i++) { put(f.trim, bayAt(i), floorAt(j + 0.5) + f.cy - f.wh / 2 - 0.08, 0.11, f.ww + 0.3, 0.13, 0.24); put(f.trim, bayAt(i), floorAt(j + 0.5) + f.cy + f.wh / 2 + 0.16, 0.08, f.ww + 0.24, 0.2, 0.18); }
@@ -246,5 +368,6 @@ function raiseFacade(put, key, o) { // o: { width, base, city, r, tint }
   else if (city === 'nyc' ? r() < 0.75 : r() < 0.25) put('waterTank', R(-width / 5, width / 5), y + 0.6, -inset - R(2.4, 4), 1, R(0.9, 1.15), 1); }
   if (floors > 16 && r() < 0.6) { const h = R(8, 20); put('pipe', 0, y + 3 + h / 2, -inset - 6, 0.3, h, 0.3); put('beacon', 0, y + 3 + h, -inset - 6, 0.4, 0.4, 0.4); }
   dressBuilding(put, { key, width, city, r, y, inset, floors, front, base });
+  detailFrontage(put, { city, width, base, front, floors: tiers[0][0] }, f, Math.max(1, Math.floor((width - 0.5) / f.bw)));
   return front;
 }

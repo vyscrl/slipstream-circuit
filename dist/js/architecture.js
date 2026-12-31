@@ -115,7 +115,11 @@ function facadeFragment(f) {
     // the room behind
     float id = hs(cell + seed * 91.0), id2 = hs(cell.yx + seed * 17.0);
     float kind = hs(cell + seed * 31.0 + 2.0), tv = step(0.91, kind);
-    float on = max(step(id, ${flo(f.lit)}), tv * step(id, ${flo(f.lit)} + 0.12));
+    // some buildings are busier than others, and ${f.wall && f.extra !== 'fins' ? 'the stairwell stays lit' : 'whole office floors work late'}
+    float share = ${flo(f.lit)} * (0.55 + 0.95 * fract(seed * 7.31));
+    ${f.wall && f.extra !== 'fins' ? `float stair = step(abs(cell.x - floor(fract(seed * 3.17) * bays)), 0.1) * step(0.45, fract(seed * 11.7));` : `float stair = 0.0, row = step(0.84, hs(vec2(cell.y, seed * 57.0)));
+    share = mix(share, 0.94, row);`}
+    float on = max(max(step(id, share), stair), tv * step(id, share + 0.12));
     vec3 size = vec3(BW * 0.5, FH * 0.46, 3.6), q = vec3(g, 0.0);
     vec3 tt = (vec3(sign(ray.x), sign(ray.y), 1.0) * size - q) / (ray + vec3(1e-4));
     float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
@@ -124,6 +128,8 @@ function facadeFragment(f) {
     float shade = ceilHit > 0.5 ? 0.85 + 1.5 * ${f.wall ? 'step(length(vec2(h.x, (h.z - 1.6) * 0.6)), 0.32)' : 'step(abs(fract(h.z * 0.85) - 0.5), 0.12) * step(abs(h.x), size.x * 0.75)'} : h.y < 0.02 - size.y ? 0.22 : abs(h.x) > size.x - 0.02 ? 0.42 : 0.66;
     shade *= 1.0 - 0.4 * clamp(t / 7.0, 0.0, 1.0);
     vec3 lamp = kind < 0.5 ? vec3(1.0, 0.6, 0.28) : kind < 0.72 ? vec3(1.0, 0.86, 0.66) : kind < 0.91 ? vec3(0.74, 0.9, 1.0) : vec3(0.3, 0.45, 1.0);
+    lamp = mix(lamp, vec3(0.62, 0.85, 0.78), stair);
+    lamp = mix(lamp, ${f.wall && f.extra !== 'fins' ? 'vec3(1.0, 0.42, 0.5)' : 'vec3(0.85, 0.94, 1.0)'}, ${f.wall && f.extra !== 'fins' ? 'step(0.965, hs(cell + 77.0))' : 'row'});
     float power = (0.55 + 0.75 * hs(cell + 9.0)) * mix(1.0, 0.25 + 0.5 * hs(vec2(floor(uTime * 6.0 + id * 50.0), id2 * 91.0)), tv);
     vec3 paintc = mix(vec3(0.75, 0.66, 0.55), vec3(0.45, 0.55, 0.6), hs(cell + 5.0));
     // back wall: a picture, or shelves of books
@@ -150,8 +156,11 @@ function facadeFragment(f) {
     }
     float blind = step(HH - 2.0 * HH * max(hs(cell + 3.0) - 0.45, 0.0) * 1.6, g.y);
     float curtain = step(0.7, hs(cell + 13.0)) * step(HW * (0.45 + 0.3 * id2), abs(g.x));
-    vec3 cloth = lamp * mix(0.012, 0.3, on) * (0.75 + 0.25 * sin(g.x * 34.0));
+    vec3 dye = mix(vec3(1.0), 0.6 + 0.55 * cos(6.283 * (hs(cell + 61.0) + vec3(0.0, 0.33, 0.67))), step(0.4, hs(cell + 63.0)));
+    vec3 cloth = lamp * dye * mix(0.012, 0.3, on) * (0.75 + 0.25 * sin(g.x * 34.0));
     room = mix(room, cloth, max(blind * (0.82 + 0.18 * step(0.3, fract(g.y * 11.0))), curtain));
+    float plant = step(0.8, hs(cell + 71.0)) * cover(0.16 + 0.05 * sin(g.y * 31.0 + g.x * 17.0) - length((g - vec2((hs(cell + 73.0) - 0.5) * HW, 0.16 - HH)) * vec2(1.0, 0.8)), aax);
+    room = mix(room, vec3(0.012, 0.03, 0.01) + room * 0.08, plant);
     float far = smoothstep(0.25, 0.9, max(aax, aay)); // beyond a pixel or so per pane, settle to the average
     room = mix(room, lamp * on * 0.3 * power, far);
     vec3 glassAlb = ${rgb(f.glass || 0x2a3440)} * (0.45 + 0.35 * hs(cell + 21.0));
