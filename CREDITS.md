@@ -108,3 +108,7 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 
 - Quaternius, [Downtown City MegaKit Standard](https://quaternius.com/packs/downtowncitymegakit.html), CC0 1.0. The New York block uses the square brick window and first-floor storefront pieces with compacted geometry and resized brick, trim and window textures.
 - Quaternius, [Modular Streets Pack](https://quaternius.com/packs/modularstreets.html), CC0 1.0. The no-parking prop uses the kit mesh and baked vertex colors.
+
+## Surface textures (dist/js/surfaces.js)
+
+Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were generated for this game with Higgsfield (Nano Banana Pro; asphalt and tyre with GPT Image 2).
