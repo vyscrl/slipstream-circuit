@@ -46,7 +46,7 @@ function roadBodyGeometry([count, data], capacity) {
   return geo;
 }
 
-function roadBodyMaterial() {
+function roadBodyMaterial(cabin) { // cabin: draw lit passengers behind the glass (buses)
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.65 });
   mat.onBeforeCompile = shader => {
     // Preserve Three's standard lighting, shadow, fog and environment-map code.
@@ -62,7 +62,30 @@ function roadBodyMaterial() {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vLamps;');
+    if (!cabin) return;
+    const v = 'varying vec3 vCab; varying float vCabU, vCabLit;\n';
+    shader.vertexShader = v + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCab = position; vCabU = abs(normal.x) > 0.5 ? position.z : position.x; vCabLit = lampPower.y;`);
+    shader.fragmentShader = v + shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float glass = step(vFinish.x, 0.1) * step(0.8, vFinish.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.018, 0.024), glass);`)
+      .replace('totalEmissiveRadiance += vLamps;', `totalEmissiveRadiance += vLamps;
+        if (glass > 0.5) {
+          float cell = floor(vCabU / 0.82), du = vCabU - (cell + 0.5) * 0.82;
+          float upper = step(2.6, vCab.y), headY = mix(1.95, 3.35, upper);
+          float seed = fract(sin(cell * 91.7 + upper * 37.1) * 4375.85);
+          float head = 1.0 - smoothstep(0.13, 0.16, length(vec2(du, (vCab.y - headY - (seed - 0.5) * 0.14) * 0.85)));
+          float body = (1.0 - smoothstep(0.2, 0.25, abs(du))) * step(vCab.y, headY - 0.14);
+          float person = max(head, body) * step(0.42, seed);
+          float seat = (1.0 - smoothstep(0.24, 0.27, abs(du - 0.1))) * step(vCab.y, headY - 0.28);
+          float pole = 1.0 - smoothstep(0.012, 0.028, abs(abs(du) - 0.39));
+          vec3 room = mix(vec3(0.16, 0.12, 0.08), vec3(0.95, 0.76, 0.5), smoothstep(headY - 0.55, headY + 0.5, vCab.y));
+          room *= 1.0 - 0.9 * max(person, max(seat * 0.7, pole * 0.6));
+          totalEmissiveRadiance += room * (0.1 + 0.75 * clamp((vCabLit - 0.15) / 0.85, 0.0, 1.0));
+        }`);
   };
+  if (cabin) mat.customProgramCacheKey = () => 'road-cabin';
   return mat;
 }
 
@@ -187,7 +210,7 @@ class RoadFleet {
         map.flipY = false;
         map.encoding = THREE.sRGBEncoding;
         map.anisotropy = 4;
-        const paint = roadBodyMaterial();
+        const paint = roadBodyMaterial(name === 'bus' || name === 'decker');
         paint.map = map;
         paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
         const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
@@ -199,7 +222,8 @@ class RoadFleet {
         });
         set.wheels = [data.wheel, data.wheelFar].map((level, i) => batch(heavyGeometry(level, 0, 10000), rim, capacity * 4, i === 0));
         if (name === 'truck') heavyDrawn.add('boxtruck');
-        else if (name === 'bike' || name === heavyName('bus')) heavyDrawn.add(name);
+        else if (name === 'bike') heavyDrawn.add('bike');
+        else if (name === heavyName('bus')) heavyDrawn.add('bus'); // keyed by traffic type, not model name
       });
     }
     delete window.HEAVY_BODIES;
