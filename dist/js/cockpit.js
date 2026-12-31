@@ -310,9 +310,18 @@ function attachCockpit(car, S) {
       const m = o.material;
       if (!m.transparent) { o.layers.enable(AO_LAYER); o.renderOrder = o.renderOrder || -15; } // the cabin first, so hidden street is never shaded
       if (m.isMeshStandardMaterial && !car.cabinMats.includes(m)) { car.cabinMats.push(m); m.userData.street = m.userData.glass ? 1.6 : gloss(m.name || ''); }
+      if (m.isMeshStandardMaterial && !m.transparent && !/Body/.test(m.name)) m.onBeforeCompile = cabinFill;
     });
     car.donor = group; setCockpitMode(car, !!car.fp);
   }).catch(err => console.error(err.message || err));
+}
+
+// Night street glow inside the cabin, so the dash and wheel keep their shape without another light.
+const CAB_NIGHT = { get value() { return W.night; } };
+function cabinFill(shader) {
+  shader.uniforms.uCabNight = CAB_NIGHT;
+  shader.fragmentShader = 'uniform float uCabNight;\n' + shader.fragmentShader.replace('#include <aomap_fragment>',
+    '#include <aomap_fragment>\nreflectedLight.indirectDiffuse += (diffuseColor.rgb * 2.0 + 0.05) * vec3(0.75, 0.85, 1.0) * uCabNight * 0.75 * (0.65 + 0.35 * normal.y);');
 }
 
 // ---------- instrument cluster: tach, mph speedometer, gear, nitro ----------
