@@ -149,6 +149,279 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
   float a=edge*smoothstep(0.0,0.75,vY)*(0.35+0.65*vY)*smoothstep(3.0,16.0,d)*exp(-d*0.006);
   gl_FragColor=vec4(uCol*a*uInt,1.0); }`;
 
+// ---------- one street, ten cities: facade mix, heights, shopfronts, furniture and paving per map ----------
+// Extra wall styles (same shader as architecture.js, different proportions and paint).
+Object.assign(FACADES, {
+  tokyoWhite: Object.assign({}, FACADES.tile, { base: 0xf0eee8, frame: 0x2a3440, ww: 2.45, wh: 1.45, lit: 0.55 }),
+  londonRed: Object.assign({}, FACADES.brownstone, { base: 0x9c4434, frame: 0xf2efe6, trim: 'trimLime', sill: 0xe8e2d0 }),
+  stucco: Object.assign({}, FACADES.limestone, { base: 0xf2efe4, frame: 0x17191c }),
+  sand: Object.assign({}, FACADES.limestone, { base: 0xecd2a0, frame: 0x6a4a22, sill: 0xf4e2b8, ww: 1.3, wh: 2.6 }),
+  hkMint: Object.assign({}, FACADES.tile, { base: 0x8fc2ae, lit: 0.5, extra: 'ac' }),
+  hkRose: Object.assign({}, FACADES.tile, { base: 0xd99a90, lit: 0.5, extra: 'balcony' }),
+  sfSage: Object.assign({}, FACADES.pastel, { base: 0xa8c4a8, extra: 'sills' }),
+  sfBlue: Object.assign({}, FACADES.pastel, { base: 0x9cb8d8, extra: 'sills' }),
+  sfButter: Object.assign({}, FACADES.pastel, { base: 0xf0d890, extra: 'sills' }),
+  decoPink: Object.assign({}, FACADES.deco, { base: 0xf8b4b8, frame: 0xffffff }),
+  decoAqua: Object.assign({}, FACADES.deco, { base: 0x9ce4d8, frame: 0xffffff }),
+  rioSun: Object.assign({}, FACADES.pastel, { base: 0xf6c23c }),
+  rioCoral: Object.assign({}, FACADES.pastel, { base: 0xe8704c }),
+  rioTeal: Object.assign({}, FACADES.pastel, { base: 0x2fa89a }),
+  sandstone: Object.assign({}, FACADES.limestone, { base: 0xd8a868, frame: 0xf2ecdc }),
+});
+Object.assign(CITY_FACADES, {
+  tokyo: ['tokyoWhite', 'tile', 'glassDark', 'glassDark', 'office', 'tokyoWhite'],
+  nyc: ['brick', 'brownstone', 'glassDark', 'limestone', 'glassBlue', 'brick'],
+  london: ['londonRed', 'londonRed', 'stucco', 'brick', 'glassBlue', 'stucco'],
+  paris: ['haussmann', 'haussmann', 'haussmann', 'limestone', 'stucco'],
+  dubai: ['glassGold', 'sand', 'glassBlue', 'glassGold', 'sand', 'glassTeal'],
+  hongkong: ['hkMint', 'hkRose', 'tile', 'glassDark', 'concrete', 'glassTeal'],
+  sf: ['sfSage', 'sfBlue', 'sfButter', 'pastel', 'brick'],
+  miami: ['decoPink', 'decoAqua', 'deco', 'pastel', 'glassTeal'],
+  rio: ['rioSun', 'rioCoral', 'rioTeal', 'pastel', 'deco'],
+  sydney: ['sandstone', 'glassBlue', 'sandstone', 'glassTeal', 'brick'],
+});
+// set: metres the frontage stands back; tall: <1 pushes towers higher; blade: [min, extra] hanging signs;
+// awn: share of bays with an awning; bands: lit floor lines; holo/ticker/screen: how often; walk: pavement brightness
+const LOOK = {
+  any: { set: 0, tall: 1, blade: [1, 3], awn: 0.45, cloth: ['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'], bands: 0, screen: 0.24, walk: 0.43 },
+  tokyo: { join: ['#3a2a1e', '#d8d4c8', '#1c2430'], set: 0, tall: 0.8, blade: [4, 4], awn: 0, bands: 0.65, holo: 0.3, ticker: 0.22, screen: 0.5, walk: 0.5, tints: ['#ffffff', '#dfe4ee', '#c8ccd8', '#f0e8e0'] },
+  nyc: { join: ['#14171a', '#5a1a14', '#1c3428'], set: 0, tall: 0.55, blade: [0, 3], awn: 0.3, cloth: ['#1f4a30', '#20242c', '#6a1c1c'], bands: 0.2, holo: 0.1, ticker: 0.3, screen: 0.4, walk: 0.55, tints: ['#ffffff', '#e8d8c8', '#c8c4c0', '#d8b8a0'] },
+  london: { join: ['#0c0e0e', '#0e3a24', '#5a0e12', '#14244a'], set: 0, tall: 1, blade: [0, 2], awn: 0.3, cloth: ['#14301f', '#3a0c0c', '#0c1c3a'], bands: 0.08, screen: 0.05, walk: 0.55, tints: ['#ffffff', '#f0e4d8', '#e0d8d0'] },
+  paris: { join: ['#0f4a34', '#6a1420', '#1c2e62', '#e8dcc0'], set: 0, tall: 1, blade: [0, 1], awn: 0.8, stripes: true, cloth: ['#b81c24', '#14603a', '#1c3a7a', '#e8dcc0'], bands: 0, screen: 0, walk: 0.55, tints: ['#ffffff', '#fbf0da', '#f0e6d4'] },
+  dubai: { join: ['#a8803c', '#e8d4a8'], set: 2.6, tall: 0.6, blade: [0, 1], awn: 0.12, cloth: ['#e8d8b0', '#1f4a5a'], bands: 0.35, holo: 0.16, screen: 0.14, walk: 0.72, tints: ['#ffffff', '#fff2d8', '#e8dcc8'] },
+  hongkong: { join: ['#8a1a14', '#0e5a4a', '#b0b4b0'], set: 0, tall: 0.7, blade: [2, 4], awn: 0.55, stripes: true, cloth: ['#c8201c', '#0c6a50', '#d8a020', '#1c4a8a'], bands: 0.25, holo: 0.18, ticker: 0.12, screen: 0.34, walk: 0.48, tints: ['#ffffff', '#d8e4dc', '#e8dcd4', '#c8ccd0'] },
+  sf: { join: ['#e8e2d4', '#2c4a5a', '#6a3020'], set: 0.5, tall: 1.5, blade: [0, 2], awn: 0.18, cloth: ['#2c4a5a', '#7a3a20', '#3a3a3a'], bands: 0, screen: 0.06, walk: 0.55, tints: ['#ffffff', '#fff4e8', '#e8f0f4'] },
+  miami: { join: ['#f4f0ea', '#2cb4ac', '#f07a98'], set: 2.4, tall: 1.2, blade: [0, 2], awn: 0.25, stripes: true, cloth: ['#ff6a8a', '#20b8b0', '#ffb830'], bands: 0.7, holo: 0.06, screen: 0.1, walk: 0.68, tints: ['#ffffff', '#fff6ee', '#f4fbff'] },
+  rio: { join: ['#f4ecd8', '#0a7a48', '#1464a8', '#d8701c'], set: 0.8, tall: 1, blade: [0, 2], awn: 0.45, stripes: true, cloth: ['#0a7a40', '#f0b810', '#e85020', '#1060a0'], bands: 0, screen: 0.12, walk: 0.62, tints: ['#ffffff', '#fff4e0', '#f0f8f0'] },
+  sydney: { join: ['#1f4a40', '#e8e0c8', '#6a2a1c'], set: 0.3, tall: 1, blade: [0, 2], awn: 0, bands: 0.15, holo: 0.08, screen: 0.14, walk: 0.55, tints: ['#ffffff', '#f4ecdc', '#e8f0f8'] },
+};
+const lookFor = () => LOOK[W.map.city] || LOOK.any;
+
+// paving: each city walks on its own stone (the uv tile is 2.85 m square)
+function pavingTex(id) {
+  if (!LOOK[id] || id === 'any') return null;
+  return canvasTex(512, 512, (x, w, h) => {
+    const r = localRand(id.length * 53 + id.charCodeAt(0)), grey = (l, s = 0, hue = 0) => `hsl(${hue},${s}%,${l + (r() - 0.5) * 9}%)`;
+    const slabs = (cols, rows, l, s, hue, joint, stagger) => {
+      x.fillStyle = joint; x.fillRect(0, 0, w, h);
+      const sw = w / cols, sh = h / rows;
+      for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
+        const px = i * sw + (stagger && j % 2 ? sw / 2 : 0), fill = grey(l, s, hue);
+        x.fillStyle = fill; x.fillRect(px + 2, j * sh + 2, sw - 4, sh - 4);
+        if (px + sw > w) x.fillRect(px - w + 2, j * sh + 2, sw - 4, sh - 4); // wrap the staggered course
+        x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(px + 2, j * sh + 2, sw - 4, 3); // worn arris
+        x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(px + 2, (j + 1) * sh - 5, sw - 4, 3);
+      }
+    };
+    if (id === 'rio') { // Copacabana wave mosaic
+      x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h); x.strokeStyle = '#26221f'; x.lineWidth = 64;
+      for (let k = -1; k < 5; k++) { x.beginPath(); for (let py = 0; py <= h; py += 8) x[py ? 'lineTo' : 'moveTo'](k * 128 + 40 + Math.sin(py / h * TAU * 2) * 38, py); x.stroke(); }
+      for (let i = 0; i < 5200; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.2)'; x.fillRect(r() * w, r() * h, 5, 5); }
+    } else if (id === 'nyc') slabs(2, 2, 52, 3, 40, '#22201e');
+    else if (id === 'tokyo') { slabs(8, 8, 46, 6, 220, '#1c1e24'); x.fillStyle = '#c8a018'; x.fillRect(96, 0, 58, h); x.fillStyle = 'rgba(60,44,0,.45)'; for (let k = 0; k < 4; k++) x.fillRect(102 + k * 13, 0, 5, h); }
+    else if (id === 'london') slabs(3, 5, 55, 9, 38, '#2a2823', true);
+    else if (id === 'paris') slabs(5, 5, 56, 5, 24, '#35302c', true);
+    else if (id === 'dubai') { slabs(4, 4, 74, 34, 36, '#8a6c44'); x.strokeStyle = 'rgba(122,82,34,.75)'; x.lineWidth = 9; for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const cx = 128 + i * 256, cy = 128 + j * 256; x.save(); x.translate(cx, cy); x.strokeRect(-42, -42, 84, 84); x.rotate(Math.PI / 4); x.strokeRect(-42, -42, 84, 84); x.restore(); } }
+    else if (id === 'hongkong') slabs(6, 10, 48, 14, 355, '#1f1b1b', true);
+    else if (id === 'sf') slabs(3, 3, 58, 4, 60, '#33312c');
+    else if (id === 'miami') { slabs(2, 2, 74, 34, 14, '#8a6a62'); for (let i = 0; i < 2400; i++) { x.fillStyle = ['#e8607a', '#30a8a0', '#f4f0e8', '#5a5050'][r() * 4 | 0]; x.globalAlpha = 0.55; x.fillRect(r() * w, r() * h, 2 + r() * 6, 2 + r() * 6); } x.globalAlpha = 1; }
+    else slabs(4, 7, 44, 10, 215, '#17191d', true); // sydney bluestone
+    for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(20,16,12,${0.08 + r() * 0.2})`; x.beginPath(); x.arc(r() * w, r() * h, 2 + r() * r() * 14, 0, TAU); x.fill(); } // gum, oil, grime
+  }, { aniso: 16 });
+}
+
+// ---------- street furniture: each cluster is one vertex-coloured mesh, so it costs one draw call per block ----------
+// local frame: x along the frontage, +z toward the road, origin on the pavement
+function partList() {
+  const geos = [], cols = [];
+  const add = (g, hex, gain = 1) => { geos.push(g); cols.push(C(hex).multiplyScalar(gain)); return g; };
+  return {
+    add,
+    box: (w, h, d, x, y, z, hex, gain) => add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex, gain),
+    cyl: (r0, r1, h, x, y, z, hex, n = 10, gain) => add(new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z), hex, gain),
+    ball: (r, x, y, z, hex, sy = 1, gain) => add(new THREE.IcosahedronGeometry(r, 1).scale(1, sy, 1).translate(x, y, z), hex, gain),
+    geo: () => mergeGeos(geos, cols),
+  };
+}
+function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
+  const out = {}, make = () => partList(), r = localRand(4711);
+  if (id === 'tokyo') {
+    const rail = out.rail = make(); // white kerb guard rail
+    for (let x = -1.5; x <= 1.5; x += 1) rail.box(0.08, 0.9, 0.08, x, 0.45, 0, '#dfe3e6');
+    for (const y of [0.55, 0.88]) rail.box(3.1, 0.07, 0.07, 0, y, 0, '#eef1f3');
+    const lan = out.lanterns = make(), lg = out.lanternsGlow = make(); // a string of red paper lanterns
+    lan.box(3.0, 0.03, 0.03, 0, 3.12, 0, '#141414');
+    for (let i = 0; i < 5; i++) { const x = -1.2 + i * 0.6; lg.ball(0.2, x, 2.85, 0, i % 2 ? '#ff5a2a' : '#ff2418', 1.3, 2.4); for (const y of [2.58, 3.11]) lan.box(0.18, 0.06, 0.18, x, y, 0, '#141414'); }
+    const nb = out.noren = make(); // split shop curtain
+    for (let i = 0; i < 4; i++) nb.box(0.42, 0.62, 0.03, -0.69 + i * 0.46, 2.28, 0, i % 2 ? '#173a6a' : '#1c467c');
+    nb.box(1.9, 0.05, 0.05, 0, 2.62, 0, '#3a2a1a');
+  } else if (id === 'nyc') {
+    const sh = out.shed = make(), sg = out.shedGlow = make(); // sidewalk scaffolding shed
+    for (const x of [-3, -1, 1, 3]) for (const z of [-1.5, 1.5]) { sh.box(0.1, 2.9, 0.1, x, 1.45, z, '#8c949a'); sh.box(0.16, 0.5, 0.16, x, 0.25, z, '#d8a41c'); }
+    sh.box(6.4, 0.14, 3.3, 0, 2.95, 0, '#2a2c2e'); sh.box(6.4, 1.0, 0.08, 0, 3.5, 1.66, '#1f5a38'); sh.box(6.4, 0.06, 0.1, 0, 4.03, 1.66, '#2c7048');
+    for (const x of [-3, -1, 1]) sh.add(new THREE.BoxGeometry(0.05, 2.3, 0.05).rotateZ(0.72).translate(x + 1, 2.0, 1.5), '#8c949a');
+    for (const x of [-2, 0, 2]) sg.box(0.9, 0.06, 0.16, x, 2.85, 0, '#fff2d0', 2.2);
+    const hy = out.hydrant = make(); hy.cyl(0.15, 0.19, 0.55, 0, 0.28, 0, '#c8281c'); hy.ball(0.17, 0, 0.6, 0, '#d8341f'); hy.box(0.46, 0.13, 0.13, 0, 0.42, 0, '#a82016');
+    const nw = out.news = make(); // newsstand boxes and a wire bin
+    for (const [x, c] of [[-0.75, '#e8b818'], [-0.15, '#1c5ab0'], [0.45, '#c02a20']]) { nw.box(0.5, 0.85, 0.42, x, 0.72, 0, c); nw.box(0.36, 0.3, 0.02, x, 0.86, 0.22, '#1a2026'); nw.box(0.08, 0.3, 0.08, x, 0.15, 0, '#2a2a2a'); }
+    nw.cyl(0.32, 0.25, 0.85, 1.25, 0.43, 0, '#2c4434', 12); nw.cyl(0.34, 0.34, 0.06, 1.25, 0.88, 0, '#0e1410', 12);
+    const st = out.stoop = make(); // brownstone stoop with iron rails
+    for (let i = 0; i < 4; i++) st.box(1.7, 0.18, 0.3, 0, 0.09 + i * 0.18, 0.95 - i * 0.28, '#8a6452');
+    for (const x of [-0.9, 0.9]) { st.add(new THREE.BoxGeometry(0.06, 0.06, 1.35).rotateX(0.55).translate(x, 1.25, 0.5), '#121416'); for (let i = 0; i < 4; i++) st.box(0.04, 0.85, 0.04, x, 0.55 + i * 0.18, 0.95 - i * 0.28, '#121416'); }
+  } else if (id === 'london') {
+    const ph = out.phone = make(), pg = out.phoneGlow = make(); // red kiosk
+    ph.box(1.0, 0.2, 1.0, 0, 0.1, 0, '#8c1012'); for (const x of [-0.44, 0.44]) for (const z of [-0.44, 0.44]) ph.box(0.14, 2.3, 0.14, x, 1.35, z, '#c4141c');
+    for (const y of [0.55, 1.1, 1.6, 2.1]) { ph.box(1.0, 0.05, 0.96, 0, y, 0, '#c4141c'); } ph.box(1.04, 0.34, 1.04, 0, 2.6, 0, '#c4141c'); ph.ball(0.55, 0, 2.74, 0, '#b01018', 0.38); pg.box(0.7, 0.14, 1.06, 0, 2.6, 0, '#fff4d0', 1.6); pg.box(0.7, 1.7, 0.7, 0, 1.4, 0, '#c89850', 0.55);
+    const po = out.pillar = make(); po.cyl(0.27, 0.3, 1.35, 0, 0.68, 0, '#c4141c', 14); po.cyl(0.34, 0.34, 0.14, 0, 1.4, 0, '#a81018', 14); po.ball(0.3, 0, 1.45, 0, '#c4141c', 0.45); po.box(0.3, 0.05, 0.05, 0, 1.14, 0.28, '#0a0a0a'); po.cyl(0.31, 0.31, 0.2, 0, 0.1, 0, '#141414', 14);
+    const ir = out.rail = make(); for (let x = -1.55; x <= 1.56; x += 0.2) { ir.box(0.035, 1.05, 0.035, x, 0.55, 0, '#0c0e10'); ir.ball(0.045, x, 1.11, 0, '#c8a850'); } for (const y of [0.2, 0.95]) ir.box(3.2, 0.05, 0.05, 0, y, 0, '#0c0e10');
+  } else if (id === 'paris') {
+    const cf = out.cafe = make(); // two tables, chairs and a parasol
+    for (const x of [-0.85, 0.85]) {
+      cf.cyl(0.36, 0.36, 0.04, x, 0.74, 0, '#d8d4c8', 14); cf.cyl(0.03, 0.03, 0.74, x, 0.37, 0, '#24262a', 6); cf.cyl(0.2, 0.22, 0.04, x, 0.02, 0, '#24262a', 10);
+      for (const s of [-1, 1]) { const cx = x + s * 0.55; cf.cyl(0.2, 0.2, 0.05, cx, 0.46, 0, '#a86c30', 10); cf.box(0.04, 0.5, 0.36, cx + s * 0.18, 0.75, 0, '#8a5424'); for (const z of [-0.13, 0.13]) cf.box(0.035, 0.46, 0.035, cx, 0.23, z, '#2a2c30'); }
+    }
+    cf.cyl(0.03, 0.03, 2.3, 0, 1.15, -0.3, '#3a3a3a', 6); cf.add(new THREE.ConeGeometry(1.25, 0.45, 10, 1, true).translate(0, 2.45, -0.3), '#a81c24'); cf.cyl(1.25, 1.25, 0.12, 0, 2.18, -0.3, '#e8dcc0', 10);
+    const mo = out.morris = make(), mg = out.morrisGlow = make(); // poster column
+    mo.cyl(0.58, 0.62, 0.45, 0, 0.23, 0, '#1c4a34', 16); mo.cyl(0.66, 0.6, 0.18, 0, 2.85, 0, '#1c4a34', 16); mo.add(new THREE.ConeGeometry(0.72, 0.5, 16).translate(0, 3.19, 0), '#235a40'); mo.ball(0.14, 0, 3.55, 0, '#1c4a34');
+    ['#e8c060', '#c83a40', '#3a70b0', '#e8e0cc', '#d87830', '#4a9a80'].forEach((c, i) => mg.add(new THREE.CylinderGeometry(0.53, 0.53, 2.3, 4, 1, true, i / 6 * TAU, TAU / 6 - 0.06).translate(0, 1.6, 0), c, 0.55));
+    const fl = out.flowers = make(); // florist's stepped stand
+    for (let row = 0; row < 3; row++) { fl.box(2.4, 0.06, 0.34, 0, 0.3 + row * 0.3, 0.3 - row * 0.3, '#2a4434'); for (let i = 0; i < 8; i++) { const x = -1.05 + i * 0.3; fl.cyl(0.1, 0.08, 0.2, x, 0.42 + row * 0.3, 0.3 - row * 0.3, '#6a6e72', 8); fl.ball(0.14, x, 0.6 + row * 0.3, 0.3 - row * 0.3, ['#e83a5a', '#f4d040', '#c060d0', '#f4f0f0', '#f07830', '#3f7a30'][(i + row * 2) % 6]); } }
+  } else if (id === 'dubai') {
+    const ar = out.arcade = make(), ag = out.arcadeGlow = make(); // sandstone colonnade
+    for (const x of [-1.6, 1.6]) { ar.cyl(0.19, 0.22, 3.0, x, 1.5, 0, '#e2c48c', 12); ar.box(0.55, 0.22, 0.55, x, 3.08, 0, '#f0d8a4'); ar.box(0.55, 0.3, 0.55, x, 0.15, 0, '#c8a870'); }
+    ar.add(new THREE.TorusGeometry(1.42, 0.16, 6, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0), '#eed49c'); ar.box(3.6, 0.3, 0.6, 0, 4.5, 0, '#e2c48c');
+    ag.add(new THREE.TorusGeometry(1.22, 0.025, 5, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0.05), '#ffc860', 3.2);
+    const pl = out.planter = make(); pl.box(2.4, 0.6, 0.7, 0, 0.3, 0, '#d8b880'); pl.box(2.52, 0.08, 0.82, 0, 0.64, 0, '#b08c54'); for (let i = 0; i < 22; i++) pl.ball(0.16 + r() * 0.14, -1.0 + r() * 2, 0.76 + r() * 0.2, (r() - 0.5) * 0.35, ['#3c6a34', '#4c7c3a', '#2e5a30', '#d84878'][i % 7 === 0 ? 3 : i % 3]);
+    const bo = out.bollard = make(), bg = out.bollardGlow = make(); bo.cyl(0.1, 0.16, 0.85, 0, 0.43, 0, '#8a6a34', 10); bo.cyl(0.14, 0.14, 0.08, 0, 1.1, 0, '#8a6a34', 10); bg.cyl(0.11, 0.11, 0.2, 0, 0.96, 0, '#ffd080', 10, 2.8);
+  } else if (id === 'hongkong') {
+    const sc = out.scaffold = make(); // bamboo lattice with green safety mesh edging
+    for (let x = -3; x <= 3; x += 1) sc.add(new THREE.CylinderGeometry(0.05, 0.05, 11, 6).translate(x + (r() - 0.5) * 0.1, 5.5 + 3.4, 0), '#c29a54');
+    for (let y = 3.6; y < 14.6; y += 1.25) { sc.add(new THREE.CylinderGeometry(0.04, 0.04, 6.4, 6).rotateZ(Math.PI / 2).translate(0, y, 0.07), '#b08a48'); sc.box(6.2, 0.07, 0.5, 0, y - 0.1, -0.2, '#6a5632'); }
+    for (const x of [-2, 1]) sc.add(new THREE.CylinderGeometry(0.035, 0.035, 5.4, 5).rotateZ(0.7).translate(x, 7.4, 0.12), '#c8a460');
+    sc.box(6.4, 1.3, 0.04, 0, 4.2, 0.14, '#1f6a4a');
+    const mk = out.stall = make(), mg = out.stallGlow = make(); // market stall
+    mk.box(2.2, 0.8, 0.9, 0, 0.4, 0, '#2c4a44'); for (const x of [-1.1, 1.1]) mk.box(0.07, 2.4, 0.07, x, 1.2, -0.4, '#4a4e50');
+    for (let i = 0; i < 6; i++) mk.add(new THREE.BoxGeometry(0.4, 0.05, 1.3).rotateX(0.24).translate(-1.0 + i * 0.4, 2.35, 0.05), i % 2 ? '#e8e0d0' : '#c8201c');
+    for (let i = 0; i < 40; i++) mk.ball(0.09, -0.95 + (i % 10) * 0.21, 0.88 + (i / 10 | 0) * 0.02, -0.3 + (i / 10 | 0) * 0.2, ['#f08a18', '#d82818', '#e8c820', '#58a030'][(i / 10 | 0)]);
+    for (const x of [-0.7, 0.7]) { mg.ball(0.11, x, 1.95, 0, '#ffb060', 1, 3.2); mk.cyl(0.16, 0.16, 0.08, x, 2.07, 0, '#b01a14', 10); }
+  } else if (id === 'sf') {
+    const by = out.bay = make(); // three storeys of projecting bay window, painted trim
+    for (let f = 0; f < 3; f++) {
+      const y = 4.3 + f * 3.3;
+      by.cyl(1.25, 1.25, 0.32, 0, y, 0.02, '#f4f0e6', 8); by.cyl(1.25, 1.25, 0.34, 0, y + 2.75, 0.02, '#f4f0e6', 8);
+      by.cyl(1.08, 1.08, 2.45, 0, y + 1.38, 0.02, '#1c2630', 8);
+      for (let k = -2; k <= 2; k++) { const a = k * Math.PI / 4; by.add(new THREE.BoxGeometry(0.13, 2.45, 0.13).translate(Math.sin(a) * 1.1, y + 1.38, Math.cos(a) * 1.1), '#f4f0e6'); }
+      for (const dy of [0.62, 1.75]) by.cyl(1.12, 1.12, 0.07, 0, y + dy, 0.02, '#e8e2d4', 8);
+    }
+    by.add(new THREE.ConeGeometry(1.42, 1.0, 8).translate(0, 14.7, 0.02), '#4a5864'); by.ball(0.12, 0, 15.25, 0.02, '#c8a850');
+    const pm = out.meter = make(); pm.cyl(0.04, 0.04, 1.1, 0, 0.55, 0, '#4a5258', 6); pm.box(0.22, 0.34, 0.16, 0, 1.27, 0, '#3a6a78'); pm.box(0.12, 0.1, 0.02, 0, 1.33, 0.09, '#c8e8e0');
+    const pt = out.planter = make(); pt.box(1.8, 0.55, 0.6, 0, 0.28, 0, '#6a4428'); for (let i = 0; i < 16; i++) pt.ball(0.14 + r() * 0.12, -0.75 + r() * 1.5, 0.68 + r() * 0.16, (r() - 0.5) * 0.3, ['#4c7c3a', '#3c6a34', '#e8a0b8', '#d8d040'][i % 4]);
+  } else if (id === 'miami') {
+    const fn = out.fin = make(), fg = out.finGlow = make(); // deco tower fin with neon
+    fn.box(0.55, 11, 0.7, 0, 9.3, 0, '#fff0e8'); fn.box(0.95, 8.6, 0.42, 0, 8.1, -0.1, '#f8b0b8'); fn.box(1.35, 6.4, 0.22, 0, 7.0, -0.2, '#9ce4d8'); fn.ball(0.32, 0, 15.1, 0, '#fff0e8');
+    for (const x of [-0.19, 0.19]) fg.box(0.06, 10.6, 0.06, x, 9.3, 0.37, x < 0 ? '#ff3a9a' : '#20e8e0', 3.4);
+    const um = out.umbrella = make(); um.cyl(0.4, 0.4, 0.04, 0, 0.74, 0, '#f4f0e8', 14); um.cyl(0.03, 0.03, 2.3, 0, 1.15, 0, '#d8d8d8', 6); for (let i = 0; i < 10; i++) um.add(new THREE.ConeGeometry(1.2, 0.4, 3, 1, true, i / 10 * TAU, TAU / 10).translate(0, 2.4, 0), i % 2 ? '#fff4ee' : '#ff6a8a');
+    for (const x of [-0.65, 0.65]) { um.box(0.42, 0.06, 0.42, x, 0.45, 0, '#20b8b0'); um.box(0.05, 0.45, 0.42, x + Math.sign(x) * 0.2, 0.7, 0, '#20b8b0'); um.box(0.36, 0.44, 0.04, x, 0.22, 0, '#d8d8d8'); }
+  } else if (id === 'rio') {
+    const ki = out.kiosk = make(), kg = out.kioskGlow = make(); // juice kiosk
+    ki.cyl(0.95, 0.95, 1.05, 0, 0.53, 0, '#f0b810', 8); ki.cyl(1.08, 1.08, 0.1, 0, 1.1, 0, '#f4ecd8', 8); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4; ki.cyl(0.04, 0.04, 1.4, Math.cos(a) * 0.8, 1.8, Math.sin(a) * 0.8, '#e8e4d8', 6); }
+    for (let i = 0; i < 8; i++) ki.add(new THREE.ConeGeometry(1.55, 0.7, 2, 1, true, i / 8 * TAU, TAU / 8).translate(0, 2.8, 0), i % 2 ? '#0a8a44' : '#f4ecd8');
+    for (let i = 0; i < 12; i++) ki.ball(0.14, Math.cos(i / 12 * TAU) * 0.75, 1.27, Math.sin(i / 12 * TAU) * 0.75, ['#e8d820', '#58a030', '#f08a18'][i % 3]); kg.cyl(0.3, 0.3, 0.12, 0, 2.35, 0, '#ffe0a0', 10, 2.6);
+    const pl = out.planter = make(); pl.cyl(0.42, 0.3, 0.6, 0, 0.3, 0, '#b85a30', 10); for (let i = 0; i < 14; i++) pl.add(new THREE.ConeGeometry(0.09, 0.9 + r() * 0.5, 4).translate(0, 0.45, 0).rotateZ((r() - 0.5) * 1.7).rotateY(r() * TAU).translate(0, 0.55, 0), ['#2f7a34', '#3f9040', '#e85020'][i % 7 === 0 ? 2 : i % 2]);
+  } else if (id === 'sydney') {
+    const ve = out.verandah = make(), vg = out.verandahGlow = make(); // posted verandah with iron lace
+    for (const x of [-3, 0, 3]) { ve.cyl(0.065, 0.075, 3.5, x, 1.75, 1.5, '#1f4a40', 8); for (const s of [-1, 1]) ve.add(new THREE.TorusGeometry(0.42, 0.028, 5, 10, Math.PI / 2).rotateZ(s > 0 ? Math.PI / 2 : 0).translate(x + s * 0.42, 2.98, 1.5), '#e8e0c8'); }
+    ve.add(new THREE.BoxGeometry(6.4, 0.09, 3.3).rotateX(0.16).translate(0, 3.66, 0), '#8a9298'); for (let x = -3.1; x <= 3.11; x += 0.31) ve.add(new THREE.BoxGeometry(0.05, 0.05, 3.3).rotateX(0.16).translate(x, 3.73, 0), '#b4bcc2');
+    ve.box(6.4, 0.09, 0.08, 0, 3.42, 1.56, '#1f4a40'); ve.box(6.4, 0.05, 0.05, 0, 3.12, 1.56, '#e8e0c8'); for (let x = -3.1; x <= 3.11; x += 0.2) ve.box(0.028, 0.28, 0.028, x, 3.27, 1.56, '#e8e0c8');
+    for (const x of [-1.5, 1.5]) vg.ball(0.13, x, 3.2, 0.3, '#ffcc88', 1, 2.6);
+    const bn = out.bench = make(); for (let i = 0; i < 3; i++) bn.box(1.8, 0.05, 0.13, 0, 0.46, -0.14 + i * 0.16, '#8a5a30'); for (let i = 0; i < 2; i++) bn.box(1.8, 0.12, 0.05, 0, 0.72 + i * 0.18, -0.24, '#8a5a30'); for (const x of [-0.8, 0.8]) bn.box(0.07, 0.95, 0.45, x, 0.45, -0.05, '#14181a');
+  }
+  return out;
+}
+
+const HOLO_CELLS = 6;
+function holoTex() { // translucent projected adverts: scan lines, a bold glyph stack, frame ticks
+  return canvasTex(128, 512, (x, w, h) => {
+    const r = localRand(911);
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(120,200,255,.2)'; x.fillRect(10, 10, w - 20, h - 20);
+    x.strokeStyle = '#bfefff'; x.lineWidth = 4; for (const [a, b, c, d] of [[8, 46, 8, 8], [8, 8, 46, 8], [82, 8, 120, 8], [120, 8, 120, 46], [8, 466, 8, 504], [8, 504, 46, 504], [82, 504, 120, 504], [120, 504, 120, 466]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }
+    x.fillStyle = '#e8faff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 82px ${SIGN_FONT}`; ['未', '来', '都', '市'].forEach((c, i) => x.fillText(c, w / 2, 90 + i * 92));
+    for (let i = 0; i < 12; i++) x.fillRect(20, 448 + i * 3.6, 20 + r() * 68, 1.6);
+    x.fillStyle = 'rgba(0,0,0,.45)'; for (let y = 0; y < h; y += 7) x.fillRect(0, y, w, 3);
+  }, { repeat: false });
+}
+function tickerTex(id) { // a running LED band of invented headlines
+  const text = id === 'nyc' ? 'VCL 482.6 ▲   MERIDIAN AIR ▲ 3.1%   NOVA ▼ 0.4   HARBOR LINE ON TIME   ' : id === 'tokyo' ? '次世代交通 ◆ 東の都 ◆ 夜間走行 ◆ NEO LINE 24H ◆ 未来都市 ◆ ' : '港灣快訊 ◆ NIGHT MARKET OPEN ◆ 金市 ▲ 2.4 ◆ SKYLINE 24H ◆ ';
+  return canvasTex(1024, 64, (x, w, h) => {
+    x.fillStyle = '#05070a'; x.fillRect(0, 0, w, h); x.fillStyle = id === 'nyc' ? '#ffb020' : '#4ff0ff'; x.textBaseline = 'middle'; x.font = `900 40px ${SIGN_FONT}`; x.fillText(text, 8, h / 2 + 2, w - 16);
+    x.fillStyle = 'rgba(0,0,0,.55)'; for (let px = 0; px < w; px += 4) x.fillRect(px, 0, 1.5, h); for (let py = 0; py < h; py += 4) x.fillRect(0, py, w, 1.5);
+  });
+}
+function defStreetscape(b, plane) {
+  const look = lookFor(), id = W.map.city || 'any';
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.15, envMapIntensity: 0.6 });
+  // lifted above 1 so signs.js treats it like neon and dims it under a daytime sky
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.2, 1.2, 1.2) });
+  const names = Object.entries(cityProps(id));
+  const feet = new Map();
+  for (const [name, list] of names) {
+    const geo = list.geo(), p = geo.attributes.position, f = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 2.2) { f.x0 = Math.min(f.x0, p.getX(i)); f.x1 = Math.max(f.x1, p.getX(i)); f.z0 = Math.min(f.z0, p.getZ(i)); f.z1 = Math.max(f.z1, p.getZ(i)); }
+    feet.set(name, f);
+    b.def('p_' + name, geo, name.endsWith('Glow') ? glow : solid, { fx: true });
+  }
+  if (look.holo) b.def('holo', plane, new THREE.MeshBasicMaterial({ map: holoTex(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), { order: 6, fx: true });
+  if (look.ticker) { CY.ticker = tickerTex(id); b.def('ticker', plane, new THREE.MeshBasicMaterial({ map: CY.ticker, color: new THREE.Color(1.9, 1.9, 1.9) }), { fx: true }); }
+  if (look.stripes) { const map = canvasTex(64, 16, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 16); x.fillStyle = '#5a5a5a'; for (let i = 0; i < 4; i++) x.fillRect(i * 16, 0, 8, 16); }); map.repeat.set(2, 1); b.def('awningS', new THREE.BoxGeometry(1, 0.08, 1).rotateX(0.32), new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.62 })); }
+  return feet;
+}
+// does a frontage-local rectangle (u along the wall, out toward the road) cut into a parked car?
+function onParked(at, u0, u1, out0, out1) {
+  const o = at(0, 0), a = at(1, 0), n = at(0, 1);
+  return CY.parked.some(c => {
+    const x = c.x - o[0], z = c.z - o[1], u = x * (a[0] - o[0]) + z * (a[1] - o[1]), out = x * (n[0] - o[0]) + z * (n[1] - o[1]);
+    return u > u0 - 2.4 && u < u1 + 2.4 && out > out0 - 1.05 && out < out1 + 1.05;
+  });
+}
+// what stands in front of one building. out: metres from the wall toward the road (kerb is at 5.7 + setback)
+function dressFront(put, has, o) {
+  const { width, bays, bw, floors, top, set, r, at } = o, R = (a, c) => a + (c - a) * r(), look = lookFor();
+  // nothing is stood inside a car parked on this pavement
+  const taken = (name, u, out, sx, sz) => { const f = has.get(name); return f.x0 <= f.x1 && onParked(at, u + f.x0 * sx, u + f.x1 * sx, out + f.z0 * sz, out + f.z1 * sz); };
+  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz)) { put('p_' + name, u, y, out, sx, sy, sz, null, turn); if (has.has(name + 'Glow')) put('p_' + name + 'Glow', u, y, out, sx, sy, sz, null, turn); } };
+  const kerb = 4.9 + set, along = () => R(-width / 2 + 1, width / 2 - 1);
+  // repeat a cluster across the frontage without stretching it past its own length
+  const run = (name, len, out, y = 0) => { const n = Math.floor(width / len); for (let i = 0; i < n; i++) prop(name, (i - (n - 1) / 2) * len, y, out); };
+  if (has.has('rail') && r() < 0.7) run('rail', 3.2, W.map.city === 'london' ? 0.75 : kerb + 0.15);
+  if (has.has('lanterns') && r() < 0.6) run('lanterns', 3.0, R(0.55, 0.9));
+  if (has.has('noren')) for (let i = 0; i < bays; i++) if (r() < 0.45) prop('noren', -width / 2 + bw * (i + 0.5), 0, 0.2);
+  if (has.has('shed') && width > 8 && r() < 0.3) prop('shed', 0, 0, 1.75);
+  else if (has.has('stoop') && r() < 0.5) prop('stoop', along(), 0, 0.35);
+  if (has.has('hydrant') && r() < 0.45) prop('hydrant', along(), 0.15, kerb);
+  if (has.has('news') && r() < 0.3) prop('news', along(), 0.15, kerb - 0.2);
+  if (has.has('phone') && r() < 0.24) prop('phone', along(), 0.15, kerb - 0.3);
+  else if (has.has('pillar') && r() < 0.24) prop('pillar', along(), 0.15, kerb);
+  if (has.has('cafe') && r() < 0.65) { const n = Math.min(3, Math.floor(width / 3.6)); for (let i = 0; i < n; i++) prop('cafe', (i - (n - 1) / 2) * 3.6, 0.15, 0.85); }
+  if (has.has('morris') && r() < 0.22) prop('morris', along(), 0.15, kerb - 0.35);
+  if (has.has('flowers') && r() < 0.2) prop('flowers', along(), 0.15, 0.65);
+  if (has.has('arcade') && r() < 0.75) run('arcade', 3.2, 0.95, 0.1);
+  if (has.has('bollard')) for (let u = -width / 2 + 1; u < width / 2; u += 3.4) prop('bollard', u, 0.15, kerb + 0.3);
+  if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0, 0.62);
+  if (has.has('stall') && r() < 0.45) prop('stall', along(), 0.15, 0.8);
+  if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), 3.8 * (1 - k), 0.05, 0, 1, k, 0.8); }
+  if (has.has('meter') && r() < 0.6) prop('meter', along(), 0.15, kerb + 0.25);
+  if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
+  if (has.has('umbrella') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('umbrella', along(), 0.15, R(0.9, 1.4));
+  if (has.has('kiosk') && r() < 0.3) prop('kiosk', along(), 0.15, 1.25);
+  if (has.has('verandah')) run('verandah', 6.4, 1.6);
+  if (has.has('bench') && r() < 0.3) prop('bench', along(), 0.15, kerb - 0.2, Math.PI);
+  if (has.has('planter') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('planter', along(), 0.15, set > 1 ? R(set - 0.2, set + 0.6) : 0.55);
+  // futuristic layer: lit floor lines, projected hologram adverts, running LED bands
+  if (look.bands && r() < look.bands) { const key = r() < 0.5 ? 'edgeA' : 'edgeB', every = 1 + (r() * 3 | 0); for (let y = 3.8 + 3.4 * every; y < top - 1; y += 3.4 * every) put(key, 0, y, 0.45, width - 0.2, 0.06, 0.06); }
+  if (look.holo && r() < look.holo && top > 16) { const h = R(7, 12); put('holo', R(-width / 3, width / 3), R(7, Math.max(8, top - h)) + h / 2, 1.5, h / 4, h, 1, null, r() < 0.5 ? Math.PI / 2 : 0); }
+  if (look.ticker && r() < look.ticker && width > 8) { const y = R(7.6, 11); put('metal', 0, y, 0.55, width - 0.2, 1.15, 0.2); put('ticker', 0, y, 0.67, width - 0.4, 0.85, 1); }
+}
+
 function buildCanyon(scene) {
   const b = kitBuilder(scene), r = localRand(60606), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0], IN = W.inSide;
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o);
@@ -180,6 +453,7 @@ function buildCanyon(scene) {
   b.def('ledge', box, std({ map: concrete.map, normalMap: concrete.normalMap, roughness: 0.7 }), { recv: true });
   b.def('dentil', box, std({ map: concrete.map, roughness: 0.8 }), { fx: true });
   b.def('metal', box, std({ color: C(0x2a2f33), roughness: 0.42, metalness: 0.75, envMapIntensity: 1.1 }));
+  b.def('joinery', box, std({ color: 0xffffff, roughness: 0.38, metalness: 0.3, envMapIntensity: 0.8 }), { recv: true });
   b.def('ac', box, std({ color: C(0x8b8d86), roughness: 0.55, metalness: 0.45 }));
   b.def('pipe', new THREE.CylinderGeometry(0.5, 0.5, 1, 7), std({ color: C(0x3a332c), roughness: 0.5, metalness: 0.7 }));
   for (let k = 0; k < 8; k++) b.def('sign' + k, plane, basic({ map: signTexture(k), color: new THREE.Color(2.1, 2.1, 2.1), side: THREE.DoubleSide }));
@@ -201,21 +475,21 @@ function buildCanyon(scene) {
   { const grid = canvasTex(256, 512, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); const q = localRand(19); for (let j = 0; j < 40; j++) for (let i = 0; i < 12; i++) { if (q() < 0.62) continue; x.fillStyle = ['#ffd9a0', '#bfe8ff', '#ffffff', '#ff9ad0'][q() * 4 | 0]; x.globalAlpha = 0.25 + q() * 0.75; x.fillRect(i * 21 + 3, j * 12.8 + 2, 16, 8); } x.globalAlpha = 1; }, { repeat: false });
     b.def('glass', box, std({ color: C(0x0c121c), roughness: 0.12, metalness: 0.85, envMapIntensity: 1.3, emissive: 0xffffff, emissiveMap: grid, emissiveIntensity: 0.9 })); }
 
-  const tints = ['#ffffff', '#d8d2c6', '#aebbc0', '#d6b8a4', '#b4c4b8', '#e6d4b2'].map(c => new THREE.Color(c));
+  const look = lookFor(), has = defStreetscape(b, plane);
+  const tints = (look.tints || ['#ffffff', '#d8d2c6', '#aebbc0', '#d6b8a4', '#b4c4b8', '#e6d4b2']).map(c => new THREE.Color(c));
   const BW = 3.2, FH = 3.4, BASE = 3.8;
+  buildParked(); // first, so street furniture can keep clear of the parked cars
   for (const side of [-1, 1]) {
     let s = 0;
     while (s < W.L - 8) {
       const bays = 3 + (r() * 4 | 0), width = Math.min(bays * BW, W.L - s), mid = s + width / 2;
       if (goldenGate(mid, width / 2) || placeClear(mid, side, width / 2)) { s += width; continue; }
-      const q = posAt(mid, side * (WALK + 0.3)), nx = -side * q.tz, nz = side * q.tx, a = Math.atan2(nx, nz), ax = nz, az = -nx;
+      const set = look.set, q = posAt(mid, side * (WALK + 0.3 + set)), nx = -side * q.tz, nz = side * q.tx, a = Math.atan2(nx, nz), ax = nz, az = -nx;
       const phase = mid / W.L;
       const shibuya = W.map.city === 'tokyo';
-      const midtown = W.map.city === 'nyc';
-      const st = shibuya ? pick(['metal', 'concrete', 'plaster']) : midtown ? pick(['brick', 'concrete', 'brick']) : pick(styles);
-      const tint = pick(W.map.city ? CITIES[W.map.city].tints.map(c => new THREE.Color(c)) : tints);
-      const low = ['miami', 'rio', 'paris', 'london', 'sydney'].includes(W.map.city);
-      const floors = midtown ? 10 + (r() * 14 | 0) : shibuya ? 5 + (r() * 8 | 0) : low ? 3 + (r() * r() * 10 | 0) : 5 + (r() * r() * 18 | 0);
+      const st = shibuya ? pick(['metal', 'concrete', 'plaster']) : W.map.city === 'nyc' ? pick(['brick', 'concrete', 'brick']) : pick(styles);
+      const tint = pick(tints);
+      const floors = 5 + (r() * r() * 18 | 0);
       let top = BASE + floors * FH; const depth = 12, city = cityAt(mid), photo = pickFacade(city, r);
       const at = (u, out) => [q.x + ax * u + nx * out, q.z + az * u + nz * out];
       const put = (key, u, y, out, sx, sy, sz, color, turn = 0) => { const p = at(u, out); b.put(mid, key, p[0], y, p[1], a + turn, sx, sy, sz, color); };
@@ -223,16 +497,19 @@ function buildCanyon(scene) {
         const o = OPEN[style]; put(style + 'Wall', u, y, out, 1, 1, 1, color); put(style + 'Frame', u, y, out, 1, 1, 1);
         put('pane', u + (o[0] + o[1]) / 2, y + (o[2] + o[3]) / 2, out - DEPTH, o[1] - o[0], o[3] - o[2], 1);
       };
-      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
+      // raiseFacade's first draw is the floor count: bend it so each city has its own skyline
+      let first = true; const height = () => (first ? (first = false, Math.pow(r(), look.tall)) : r());
+      if (photo) { top = raiseFacade(put, photo, { width, base: BASE, city, r: height, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
       else put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
       // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
       if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
       else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
       if (!photo && r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
-      if (r() < (shibuya ? 0.5 : 0.24) && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
+      if (r() < look.screen && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
       if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8, tints[0]); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
-      const cloth = C(pick(['#7a2a20', '#1f4a46', '#8a6a22', '#2c3446', '#5c5a52'])), bare = r() < 0.3;
+      const cloth = C(pick(look.cloth || LOOK.any.cloth)), bare = r() < 0.3;
+      const paint = C(look.join ? look.join[Math.floor(mid / 7) % look.join.length] : '#2a2f33');
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
       if (!photo) for (let f = 0; f < floors; f++) {
         for (let i = 0; i < bays; i++) bay(st, -width / 2 + BW * (i + 0.5), BASE + FH * (f + 0.5), 0, tint);
@@ -249,7 +526,7 @@ function buildCanyon(scene) {
       } else if (frontage === 2) {
         for (let i = 0; i < bays; i += 2) {
           const u = -width / 2 + BW * (i + 0.5);
-          put('metal', u, 0.45, 0.34, BW - 0.42, 0.9, 0.24);
+          put('joinery', u, 0.45, 0.34, BW - 0.42, 0.9, 0.24, paint);
           put('ledge', u, 0.93, 0.36, BW - 0.3, 0.085, 0.36);
         }
       }
@@ -260,12 +537,12 @@ function buildCanyon(scene) {
       for (let i = 0; i < bays; i++) { // ground floor
         const u = -width / 2 + BW * (i + 0.5);
         put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
-        put('metal', u - BW / 2, 1.6, 0.06, 0.26, 3.2, 0.3); put('metal', u, 3.02, 0.02, BW, 0.2, 0.22); put('ledge', u, 0.1, 0.12, BW, 0.2, 0.3);
-        put('metal', u - 0.5, 1.5, -0.04, 0.07, 2.8, 0.1); put('metal', u + 0.5, 1.5, -0.04, 0.07, 2.8, 0.1); put(st + 'Wall', u, BASE - 0.28, 0.1, 1, 0.17, 1, tint);
-        if (r() < 0.14) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); }
-        else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75); if (r() < 0.55) put('crate', u + R(-1.2, 1.2), sz / 2, R(0.35, 0.9), sz, sz, sz, null, R(-0.5, 0.5)); else put('bag', u + R(-1.2, 1.2), sz * 0.34, R(0.35, 0.9), sz, sz, sz, null, R(0, 3)); }
+        put('joinery', u - BW / 2, 1.6, 0.06, 0.26, 3.2, 0.3, paint); put('joinery', u, 3.02, 0.02, BW, 0.2, 0.22, paint); put('ledge', u, 0.1, 0.12, BW, 0.2, 0.3);
+        put('joinery', u - 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put('joinery', u + 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put(st + 'Wall', u, BASE - 0.28, 0.1, 1, 0.17, 1, tint);
+        if (r() < 0.14) { if (!onParked(at, u + 0.1, u + 1.1, 0.1, 0.82)) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); } }
+        else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75), crate = r() < 0.55, cu = u + R(-1.2, 1.2), out = R(0.35, 0.9), turn = crate ? R(-0.5, 0.5) : R(0, 3); if (!onParked(at, cu - sz / 2, cu + sz / 2, out - sz / 2, out + sz / 2)) put(crate ? 'crate' : 'bag', cu, sz * (crate ? 0.5 : 0.34), out, sz, sz, sz, null, turn); }
         if (r() < 0.25) put('metal', u, 2.98, 0.75, BW - 0.3, 0.14, 1.5);
-        if (!bare && r() < 0.45) put('awning', u, 2.8, 0.6, BW - 0.25, 1, 1.15, cloth);
+        if (!bare && r() < look.awn) put(look.stripes ? 'awningS' : 'awning', u, 2.8, 0.6, BW - 0.25, 1, 1.15, cloth);
         if (r() < 0.12) put(pick(['tubeR', 'tubeC', 'tubeA']), u, 3.86, 0.4, BW - 0.6, 0.09, 0.09);
       }
       if (!photo) for (let i = 0, n = bays * 2; i < n; i++) { const f = r() * floors | 0; const u = -width / 2 + BW * ((r() * bays | 0) + 0.5) + R(-0.6, 0.6), y = BASE + FH * f + 0.45; put('ac', u, y, 0.3, 0.9, 0.6, 0.55); put('fan', u + 0.14, y, 0.585, 1, 1, 1); put('metal', u, y - 0.36, 0.3, 1.0, 0.05, 0.6); }
@@ -274,7 +551,7 @@ function buildCanyon(scene) {
       if (!photo) for (let i = 0, n = r() * 3 | 0; i < n; i++) put('dish', R(-width / 2, width / 2), BASE + FH * (r() * floors | 0) + R(0, 2), 0.35, 1, 1, 1, null, R(-0.6, 0.6))
       if (!photo) for (const u of [-width / 2 + 0.25, R(-width / 3, width / 3)]) put('pipe', u, top / 2, 0.2, 0.2, top, 0.2);
       if (!photo && r() < 0.4) for (let f = 1; f < Math.min(floors, 7); f++) { put('metal', 0, BASE + FH * f + 0.1, 0.6, BW * 2, 0.08, 1.2); put('metal', 0, BASE + FH * f + 1.0, 1.18, BW * 2, 0.06, 0.06); }
-      for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { // blade signs, facing traffic
+      for (let i = 0, n = look.blade[0] + (r() * look.blade[1] | 0); i < n; i++) { // blade signs, facing traffic
         const hgt = R(3, 6.5), y = R(5.5, 15), u = R(-width / 2 + 0.5, width / 2 - 0.5), k = pick(BLADE_POOL[city]);
         put('blade', u, y, 1.05, hgt / 4, hgt, 1, atlasId(k, BLADE_CELLS), Math.PI / 2); put('metal', u, y + hgt / 2 + 0.05, 0.6, 0.08, 0.08, 1.2);
         put('glowWall', u, y, 0.45, hgt * 0.85, hgt * 1.5, 1, signColor(BLADES[k]));
@@ -282,13 +559,16 @@ function buildCanyon(scene) {
       if (city === 'tokyo' || city === 'any') for (let i = 0, n = r() * 3 | 0; i < n; i++) put('fascia', R(-width / 3, width / 3), BASE + FH * (1 + (r() * Math.min(5, floors - 1) | 0)), 0.56, R(3.4, 5.4), R(0.7, 1.0), 1, atlasId(pick(names), FASCIA_CELLS));
       if (!photo && r() < 0.2) for (let i = 1; i < bays; i += 2) put('metal', -width / 2 + BW * i, BASE + floors * FH / 2, 0.3, 0.16, floors * FH, 0.6);
       if (!photo && r() < 0.45) { const u = R(-width / 3, width / 3), h = R(2, 3.6); put('tank', u, top + 1 + h / 2, -2.5, R(2, 3.4), h, R(2, 3.4)); put('metal', u, top + 0.9, -2.5, 1.8, 1, 1.8); }
-      if (r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), BLADE_CELLS));
+      if (look.blade[1] > 2 && r() < 0.12 && top > 24) put('blade', R(-width / 4, width / 4), R(14, top - 7), 0.5, R(2, 2.8), R(7, 11), 1, atlasId(pick(BLADE_POOL[city]), BLADE_CELLS));
       if (!photo && r() < 0.4) { // setback tower
         const th = top + R(14, 55), tw = width * 0.65;
         put('core', 0, th / 2, -depth - 3.3, tw, th, 8);
         for (let y = top + FH; y < th - FH; y += FH) for (let i = 0; i < Math.floor(tw / BW); i++) bay(st, -tw / 2 + BW * (i + 0.5), y, -depth + 1.05, tint);
         if (r() < 0.5) put('tubeR', 0, th + 0.3, -depth - 3, 0.5, 0.5, 0.5);
       }
+      dressFront(put, has, { width, bays, bw: BW, floors, top, set, r, at });
+      // where the frontage stands back, its forecourt is paved up to the door
+      if (set > 0.4) put('ledge', 0, 0.075, set / 2 + 0.2, width + 0.1, 0.15, set + 0.3);
       if (r() < 0.3) for (const u of [-width / 3, width / 3]) { put('metal', u, BASE + 0.3, 0.75, 0.35, 0.18, 0.3); put('glowWall', u, BASE + 4.6, 0.5, 3.2, 10, 1, C('#ffc98a')); } // architectural floodlights
       s += width + (r() < 0.12 ? R(3, 6) : 0.1);
     }
@@ -301,9 +581,9 @@ function buildCanyon(scene) {
     for (let u = -11.2; u <= 11.3; u += BW) for (const f of [-1, 1]) b.put(s, 'shopPane', q.x + rx(q) * u + q.tx * f * 1.83, y, q.z + rz(q) * u + q.tz * f * 1.83, a + (f < 0 ? Math.PI : 0), BW - 0.3, 2.3, 1);
   });
   for (let s = 95; s < W.L - 40; s += 165) across(s, 0, (q, a) => { // signal gantries
-    for (const u of [-8.3, 8.3]) { b.put(s, 'metal', q.x + rx(q) * u, 3.5, q.z + rz(q) * u, a, 0.28, 7, 0.28); colliderAdd({ kind: 'circle', x: q.x + rx(q) * u, z: q.z + rz(q) * u, r: 0.2 }); }
-    b.put(s, 'metal', q.x, 6.9, q.z, a, 17, 0.2, 0.25); b.put(s, 'metal', q.x, 7.5, q.z, a, 17, 0.1, 0.14);
-    for (const u of [-5.25, -1.8, 1.8, 5.25]) { const x = q.x + rx(q) * u, z = q.z + rz(q) * u; b.put(s, 'metal', x, 6.35, z, a, 0.95, 0.95, 0.3); b.put(s, 'arrow', x - q.tx * 0.17, 6.35, z - q.tz * 0.17, a + Math.PI, 0.82, 0.82, 1); }
+    for (const u of [-8.3, 8.3]) { b.put(s, 'metal', q.x + rx(q) * u, 4.1, q.z + rz(q) * u, a, 0.28, 8.2, 0.28); colliderAdd({ kind: 'circle', x: q.x + rx(q) * u, z: q.z + rz(q) * u, r: 0.2 }); }
+    b.put(s, 'metal', q.x, 8.05, q.z, a, 17, 0.2, 0.25); b.put(s, 'metal', q.x, 8.65, q.z, a, 17, 0.1, 0.14);
+    for (const u of [-5.25, -1.8, 1.8, 5.25]) { const x = q.x + rx(q) * u, z = q.z + rz(q) * u; b.put(s, 'metal', x, 7.5, z, a, 0.95, 0.95, 0.3); b.put(s, 'arrow', x - q.tx * 0.17, 7.5, z - q.tz * 0.17, a + Math.PI, 0.82, 0.82, 1); }
   });
   for (let s = 20; s < W.L; s += R(16, 34)) across(s, 0, (q, a) => { if (!W.map.landmarks || placeZone(s).city === 'tokyo') b.put(s, 'pipe', q.x, R(9, 16), q.z, a, 0.05, 0.05, 0.05); }); // cable ties
   for (let s = 20; s < W.L; s += R(7, 18)) across(s, 0, (q, a) => { if (!W.map.landmarks || placeZone(s).city === 'tokyo') b.put(s, 'cable', q.x, R(9, 19), q.z, a + R(-0.3, 0.3), 1, R(0.6, 1.5), 1); });
@@ -332,7 +612,6 @@ function buildCanyon(scene) {
   // Keep the airborne fleet on the futuristic routes. Ordinary traffic shares one
   // set of road batches between moving cars and the vehicles along the kerb.
   buildHeadBeams(scene);
-  buildParked();
   const capacity = MAX_SEEN + CY.parked.length;
   CY.moving = new Fleet(scene, capacity, TRAFFIC_TYPES.length, true);
   CY.road = new RoadFleet(scene, capacity);
@@ -349,32 +628,21 @@ function buildCanyon(scene) {
 
 // ---------- themes: one street kit, four nights, and a slow fade between them ----------
 const THEMES = {
-  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], palm: 0, grade: 1 },
-  rio: { tod: 12, a: [4.8, 2.0, 0.4], b: [0.3, 3.4, 1.8], s: [1.3, 1.1, 0.8], palm: 1, grade: 0.25 },
-  tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], palm: 0, grade: 0.45 },
-  nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], palm: 0, grade: 0.35 },
-  sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], palm: 0, grade: 0.2 },
-  london: { tod: 8, a: [4.2, 2.0, 0.7], b: [0.5, 1.8, 3.6], s: [1, 1, 1.05], palm: 0, grade: 0.3 },
-  paris: { tod: 6, a: [4.8, 2.4, 0.6], b: [0.6, 1.8, 3.2], s: [1.2, 1.0, 0.82], palm: 0, grade: 0.15 },
-  dubai: { tod: 2, a: [5.0, 2.2, 0.35], b: [0.2, 3.0, 3.6], s: [1.2, 1.0, 0.8], palm: 1, grade: 0.2 },
-  hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], palm: 0, grade: 0.4 },
-  sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], palm: 0, grade: 0.15 },
-  miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], palm: 1, grade: 0.15 },
+  rain: { tod: 4, a: [4.5, 1.5, 0.45], b: [0.25, 3.2, 3.0], s: [1, 1, 1], grade: 1 },
+  rio: { tod: 12, a: [4.8, 2.0, 0.4], b: [0.3, 3.4, 1.8], s: [1.3, 1.1, 0.8], grade: 0.25 },
+  tokyo: { tod: 13, a: [4.8, 0.35, 2.2], b: [0.2, 2.6, 4.8], s: [1.15, 0.85, 1.4], grade: 0.45 },
+  nyc: { tod: 14, a: [4.6, 2.2, 0.6], b: [0.35, 2.2, 4.4], s: [1.05, 1.0, 1.1], grade: 0.35 },
+  sf: { tod: 15, a: [4.8, 1.4, 0.35], b: [0.4, 2.6, 3.4], s: [1.2, 0.95, 0.8], grade: 0.2 },
+  london: { tod: 8, a: [4.2, 2.0, 0.7], b: [0.5, 1.8, 3.6], s: [1, 1, 1.05], grade: 0.3 },
+  paris: { tod: 6, a: [4.8, 2.4, 0.6], b: [0.6, 1.8, 3.2], s: [1.2, 1.0, 0.82], grade: 0.15 },
+  dubai: { tod: 2, a: [5.0, 2.2, 0.35], b: [0.2, 3.0, 3.6], s: [1.2, 1.0, 0.8], grade: 0.2 },
+  hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], grade: 0.4 },
+  sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], grade: 0.15 },
+  miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], grade: 0.15 },
 };
 const _ca = new THREE.Color(), _cb = new THREE.Color();
-function buildDressing(scene) {
-  const o = new THREE.Object3D(), groups = { palm: [] };
-  const place = (geo, mat, list, key) => {
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((p, i) => { o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.a, 0); o.scale.setScalar(p.k || 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.frustumCulled = false; m.userData.mat = mat; scene.add(m); groups[key].push(m);
-  };
-  const palm = makePalm(), pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, transparent: true }), spots = [];
-  const r = localRand(808);
-  for (let s = 12; s < W.L - 6; s += 26) for (const sg of [-1, 1]) { const q = posAt(s + r() * 5, sg * (ROAD_HALF + 1.9)); spots.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.85 + r() * 0.3 }); }
-  place(palm, pm, spots, 'palm');
-  CY.dress = groups;
-}
+// street planting: trees.js supplies this; signs.js, citylife.js and skyline.js wrap it
+let buildDressing = () => {};
 function setTheme(from, to, t) {
   const A = THEMES[from], Bt = THEMES[to], N = CY.neon;
   const mix = (key, out) => out.setRGB(lerp(A[key][0], Bt[key][0], t), lerp(A[key][1], Bt[key][1], t), lerp(A[key][2], Bt[key][2], t));
@@ -384,7 +652,6 @@ function setTheme(from, to, t) {
   CY.lights.forEach(p => p.color.copy(_ca).multiplyScalar(1 / Math.max(_ca.r, _ca.g, _ca.b)));
   mix('s', _ca); N.s.forEach(m => m.color.copy(m.userData.base).multiply(_ca));
   CY.grade = lerp(A.grade, Bt.grade, t);
-  for (const key of ['palm']) { const v = lerp(A[key], Bt[key], t); CY.dress[key].forEach(m => { m.visible = v > 0.01; m.userData.mat.opacity = v; m.userData.mat.depthWrite = v > 0.99; }); }
 }
 let themeDone = false;
 function updateTheme() { if (!themeDone) { setTheme(W.map.theme, W.map.theme, 0); themeDone = true; } }
@@ -535,8 +802,11 @@ class PlanarMirror {
   apply(mat, strength, grain) {
     const road = grain === 'asphalt';
     const wet = this.wet;
-    const albedo = photoTex(road ? 'road_track' : grain, 'map');
+    const own = !road && grain === 'paving' && pavingTex(W.map.city);
+      // a city's own paving must not have the brick scan's joints laid over it
+      const albedo = photoTex(road ? 'road_track' : own ? 'concrete' : grain, 'map');
     const roughness = road ? photoTex('road_track', 'rough') : null;
+    if (own) { mat.map = own; mat.color.setScalar(lookFor().walk); }
     if (road) {
       // The standard shader provides the tangent frame. Sample the scan in metres below.
       mat.normalMap = photoTex('road_track', 'nor');
@@ -639,6 +909,7 @@ function updateCanyon(dt, view, ps) {
   FAC_U.uTime.value = CY.time; FAC_U.uWin.value = 0.12 + (W.tod ? W.tod.win : 1) * 0.95;
   const cam = view.position; cullChunks(view, 310, 130); cullPlaces(cam.x, cam.z); updateScenery(dt, view, ps);
   W.camX = cam.x; W.camZ = cam.z; updateBillboards(dt); updateHeadBeams();
+  if (CY.ticker) CY.ticker.offset.x = (CY.time * 0.045) % 1;
   CY.key.position.set(cam.x, cam.y + 0.7, cam.z); CY.key.intensity = cam.y < 1.9 ? 0.12 : 1.5;
   const i = Math.floor((((ps - 10) % W.L) + W.L) % W.L / 42);
   CY.lights.forEach((p, k) => { const l = W.lamps[(i + k + W.lamps.length) % W.lamps.length]; p.position.set(l.hx, 7.5, l.hz); });

@@ -98,7 +98,8 @@ function carCampaign(shot, maker, model, line, tone) {
     adType(x, [[maker, 30, 118, '600', 9], [model, 78, 200, '900'], [line, 34, 256, '300'], ['VISCERAL MOTORS  ·  TEST DRIVE TONIGHT', 20, 446, '600', 3]], 50, '#fff');
   };
 }
-const CAR_ADS = [['amggt', 'MERCEDES-AMG', 'GT', 'Built for the long way home.', '#3a4250'], ['f458', 'FERRARI', '458', 'Red is a feeling.', '#5a1014'], ['aventador', 'LAMBORGHINI', 'AVENTADOR', 'Wake the city.', '#4a3a08'], ['p911', 'PORSCHE', '911', 'Still the one.', '#14303a']];
+// the renders are the game's own; the makers named on the boards are invented
+const CAR_ADS = [['amggt', 'HALVORSEN', 'GT-R', 'Built for the long way home.', '#3a4250'], ['f458', 'ROSSARA', 'V8 CORSA', 'Red is a feeling.', '#5a1014'], ['aventador', 'VANTARO', 'TEMPESTA', 'Wake the city.', '#4a3a08'], ['p911', 'KESSEL', 'NINE', 'Still the one.', '#14303a']];
 
 function paintAd(t, draw) { // repaint a campaign, with the vinyl seams and grain of a printed face
   const x = t.image.getContext('2d');

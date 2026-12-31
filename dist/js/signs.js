@@ -97,15 +97,15 @@ streetSigns = function (scene, M) {
     if (goldenGate(s)) return;
     const t = landmark(scene, M, s, 0), next = CITY().zones[(i + 1) % CITY().zones.length][1];
     const route = (street.match(/\b[A-Z]{1,2} ?\d{1,3}\b/) || [''])[0].replace(' ', '') || String(1 + (i * 17 + name.length * 7) % 96);
-    for (const x of [-9.6, 9.6]) { t.box('steel', 0.34, 8.6, 0.34, x, 4.3); t.box('paving', 0.9, 0.7, 0.9, x, 0.35); }
-    for (const y of [7.55, 8.55]) for (const z of [-0.3, 0.3]) t.strut('steel', V3(-9.6, y, z), V3(9.6, y, z), 0.07);
-    for (let x = -9.6; x < 9.5; x += 1.2) for (const z of [-0.3, 0.3]) { t.strut('steel', V3(x, 7.55, z), V3(x + 0.6, 8.55, z), 0.035); t.strut('steel', V3(x + 0.6, 8.55, z), V3(x + 1.2, 7.55, z), 0.035); }
-    for (const [map, w, h, x, y] of [[guideTex(city, name, street, route, i % 2), 7.6, 3.33, 3.9, 6.9], [exitTex(city, 2 + i * 3, next, `${[250, 400, 600, 800][i % 4]} m`), 3.4, 2.98, -4.6, 6.75]]) {
+    for (const x of [-9.6, 9.6]) { t.box('steel', 0.34, 10.4, 0.34, x, 5.2); t.box('paving', 0.9, 0.7, 0.9, x, 0.35); }
+    for (const y of [9.35, 10.35]) for (const z of [-0.3, 0.3]) t.strut('steel', V3(-9.6, y, z), V3(9.6, y, z), 0.07);
+    for (let x = -9.6; x < 9.5; x += 1.2) for (const z of [-0.3, 0.3]) { t.strut('steel', V3(x, 9.35, z), V3(x + 0.6, 10.35, z), 0.035); t.strut('steel', V3(x + 0.6, 10.35, z), V3(x + 1.2, 9.35, z), 0.035); }
+    for (const [map, w, h, x, y] of [[guideTex(city, name, street, route, i % 2), 7.6, 3.33, 3.9, 8.75], [exitTex(city, 2 + i * 3, next, `${[250, 400, 600, 800][i % 4]} m`), 3.4, 2.98, -4.6, 8.6]]) {
       t.panel(map, w, h, x, y, -0.42, Math.PI).material = roadSheet(map);
       t.box('steel', w + 0.1, h + 0.1, 0.06, x, y, -0.37); // backing tray, with two hanger channels clamped to the truss
-      for (const u of [-w * 0.3, w * 0.3]) { t.box('dark', 0.12, h + 0.35, 0.06, x + u, y + 0.1, -0.33); for (const at of [7.55, 8.55]) t.box('steel', 0.22, 0.14, 0.12, x + u, at, -0.3); }
+      for (const u of [-w * 0.3, w * 0.3]) { t.box('dark', 0.12, h + 0.35, 0.06, x + u, y + 0.1, -0.33); for (const at of [9.35, 10.35]) t.box('steel', 0.22, 0.14, 0.12, x + u, at, -0.3); }
     }
-    for (const x of [1.4, 3.9, 6.4, -4.6]) { t.box('dark', 0.08, 0.08, 1.0, x, 8.75, -0.8); t.box('lit', 0.5, 0.08, 0.14, x, 8.7, -1.3); }
+    for (const x of [1.4, 3.9, 6.4, -4.6]) { t.box('dark', 0.08, 0.08, 1.0, x, 10.55, -0.8); t.box('lit', 0.5, 0.08, 0.14, x, 10.5, -1.3); }
     t.done();
   });
 };

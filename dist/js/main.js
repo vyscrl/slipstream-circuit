@@ -22,6 +22,7 @@ addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax);
 
 initMats();
 buildWorld(scene, renderer, QUALITY);
+buildDistricts(scene);
 finishGround(scene, renderer, QUALITY);
 const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod;
 initTod(todStart); regenEnv();
@@ -573,7 +574,7 @@ function frame(now) {
   traffic.render(W.night);
   cur.root.visible = !(state === 'menu' && cur.spec.model && !cur.ready); // no stand-in body while a car loads
   if (W.map.canyon) {
-    roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s);
+    roadQuery(veh.x, veh.z, roadHint, rq); updateCanyon(dt, camera, rq.s); updateDistricts(dt, camera, rq.s, veh, state === 'drive' && !paused);
   }
   scene.updateMatrixWorld();
   // the mirror and the paint take turns with the road reflection, so no frame pays for all three
