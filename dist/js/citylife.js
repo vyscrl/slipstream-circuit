@@ -123,10 +123,30 @@ function greenLots(scene) {
   const c = CITY(), r = localRand(2718), road = [];
   for (let s = 0; s < W.L; s += 12) road.push(posAt(s, 0));
   const clearOfRoad = q => road.every(p => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > (WALK + 3) ** 2);
-  const lawnTex = canvasTex(256, 256, x => {
-    x.fillStyle = '#34471f'; x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) { x.fillStyle = `hsl(${72 + r() * 40},${28 + r() * 24}%,${14 + r() * 18}%)`; x.fillRect(r() * 256, r() * 256, 1 + r() * 2, 2 + r() * 5); }
+  // soft worn patches first, then thousands of fine blades: calm from the road, grassy up close
+  const lawnTex = canvasTex(512, 512, x => {
+    x.fillStyle = '#394626'; x.fillRect(0, 0, 512, 512);
+    const wrapped = (px, py, reach, draw) => { for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) if (px + dx > -reach && px + dx < 512 + reach && py + dy > -reach && py + dy < 512 + reach) draw(px + dx, py + dy); };
+    for (let i = 0; i < 70; i++) {
+      const px = r() * 512, py = r() * 512, rad = 24 + r() * 70, tone = r() < 0.5 ? '28,40,16' : r() < 0.75 ? '98,104,48' : '112,92,56';
+      wrapped(px, py, rad, (cx, cy) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, `rgba(${tone},0.3)`); g.addColorStop(1, `rgba(${tone},0)`); x.fillStyle = g; x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2); });
+    }
+    x.lineWidth = 1.3;
+    for (let i = 0; i < 9000; i++) {
+      const px = r() * 512, py = r() * 512, lean = (r() - 0.5) * 5, tall = 3 + r() * 6;
+      x.strokeStyle = `hsla(${70 + r() * 38},${22 + r() * 22}%,${14 + r() * 24}%,0.75)`;
+      wrapped(px, py, 8, (cx, cy) => { x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + lean, cy - tall); x.stroke(); });
+    }
   }, { aniso: 8 });
+  // the gravel walk through each lot, and the clipped stone that edges lawn and walk
+  const gravelTex = canvasTex(128, 128, x => {
+    x.fillStyle = '#8a7c66'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 2600; i++) { x.fillStyle = `hsl(${28 + r() * 18},${8 + r() * 16}%,${30 + r() * 38}%)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
+    x.fillStyle = 'rgba(30,24,16,0.35)'; x.fillRect(0, 0, 5, 128); x.fillRect(123, 0, 5, 128);
+  }, { aniso: 8 });
+  const gravel = new THREE.MeshLambertMaterial({ map: gravelTex, side: THREE.DoubleSide });
+  const stone = new THREE.MeshLambertMaterial({ color: C(0x8d877b), side: THREE.DoubleSide });
+  const benches = [], beds = [];
   // lambert: a low sun must not turn the grass into a glaring sheet
   const lawn = new THREE.MeshLambertMaterial({ map: lawnTex, emissive: C(0xffffff), emissiveMap: lawnTex, emissiveIntensity: 0, side: THREE.DoubleSide });
   const lamps = [];
@@ -139,19 +159,50 @@ function greenLots(scene) {
       if (empty && from < 0) from = s;
       if ((!empty || s - from > 120) && from >= 0) {
         const lo = WALK + 0.6, hi = WALK + 36;
-        if (s - from >= STEP) scene.add(new THREE.Mesh(ribbon(sg > 0 ? lo : -hi, sg > 0 ? hi : -lo, 0.2, 0.2, 0, 6, 6, false, Math.floor(from / W.ds), Math.ceil(s / W.ds)), lawn));
+        if (s - from >= STEP) {
+          const i0 = Math.floor(from / W.ds), i1 = Math.ceil(s / W.ds);
+          const strip = (a, b, ya, yb, u, v, mat) => scene.add(new THREE.Mesh(ribbon(sg > 0 ? a : -b, sg > 0 ? b : -a, sg > 0 ? ya : yb, sg > 0 ? yb : ya, 0, u, v, false, i0, i1), mat));
+          strip(lo, hi, 0.2, 0.2, 6, 6, lawn);
+          strip(lo + 7.2, lo + 9.2, 0.215, 0.215, 1, 2, gravel);
+          strip(lo - 0.3, lo, 0.3, 0.3, 1, 1, stone); strip(lo - 0.3, lo - 0.3, 0.15, 0.3, 1, 1, stone);
+        }
         from = empty ? s : -1;
       }
       if (!empty) continue;
-      if (s % 30 === 0) { const q = posAt(s, sg * (WALK + 13)); if (clearOfRoad(q)) lamps.push(q); }
+      if (s % 30 === 0) { const q = posAt(s, sg * (WALK + 13)); if (clearOfRoad(q)) lamps.push({ x: q.x, z: q.z }); }
+      // a bench every other step beside the walk, facing the street, and flower beds along the front
+      if (s % 20 === 0) { const q = posAt(s + 4, sg * (WALK + 10.6)); if (clearOfRoad(q)) benches.push({ x: q.x, z: q.z, a: Math.atan2(sg * q.tz, -sg * q.tx) }); }
+      for (let i = 0; i < 6; i++) { const q = posAt(s + i * STEP / 6, sg * (WALK + 2.4 + r() * 0.5)); if (clearOfRoad(q) && (s / STEP) % 3 !== 2) beds.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.9 + r() * 0.7, c: r() }); }
       for (let i = 0; i < 2; i++) {
         const q = posAt(s + r() * STEP, sg * (WALK + 4 + r() * 30));
         if (r() < 0.8 && clearOfRoad(q)) TREES.park.push({ x: q.x, z: q.z, a: r() * TAU, k: 0.75 + r() * 0.6, kind: plan.mix[r() * plan.mix.length | 0], v: r() < 0.5 ? 1 : 0, tint: 0.8 + r() * 0.35 });
       }
     }
   }
+  const d = new THREE.Object3D();
+  const many = (geo, mat, list, y, colour) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((q, k) => { d.position.set(q.x, y, q.z); d.rotation.set(0, q.a, 0); d.scale.setScalar(q.k || 1); d.updateMatrix(); m.setMatrixAt(k, d.matrix); if (colour) m.setColorAt(k, colour(q)); });
+    m.frustumCulled = false; scene.add(m);
+  };
+  // slatted benches: seat and back boards on iron ends, facing +z
+  const wood = C(0x7a5230), iron = C(0x23262a), slats = [], paint = [];
+  const part = (w, h, deep, x, y, z, colour, tilt = 0) => { slats.push(new THREE.BoxGeometry(w, h, deep).rotateX(tilt).translate(x, y, z)); paint.push(colour); };
+  for (const z of [-0.13, 0.02, 0.17]) part(1.7, 0.04, 0.12, 0, 0.45, z, wood);
+  for (const y of [0.64, 0.8]) part(1.7, 0.12, 0.035, 0, y, -0.25 - (y - 0.64) * 0.15, wood, -0.14);
+  for (const x of [-0.74, 0.74]) { part(0.07, 0.45, 0.06, x, 0.22, 0.2, iron); part(0.07, 0.86, 0.06, x, 0.43, -0.23, iron, -0.1); part(0.08, 0.05, 0.5, x, 0.61, 0, iron); }
+  many(mergeGeos(slats, paint), new THREE.MeshLambertMaterial({ vertexColors: true }), benches, 0.2);
+  // low flowering clumps
+  const leaf = new THREE.IcosahedronGeometry(0.34, 0).scale(1, 0.55, 1).translate(0, 0.13, 0), buds = [leaf], hues = [C(0x2c4220)];
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, rad = 0.07 + 0.017 * i; buds.push(new THREE.TetrahedronGeometry(0.065).translate(Math.cos(a) * rad, 0.35 - rad * 0.42, Math.sin(a) * rad)); hues.push(C(0xffffff)); }
+  const petals = ['#b8404a', '#d8a030', '#c8c4b4', '#8a5ab0', '#d06890'].map(h => C(h));
+  const bloom = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // only the buds take each clump's colour; the leaves keep their own green
+  bloom.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = color; if (color.r > 0.9) vColor *= instanceColor;'); };
+  many(mergeGeos(buds, hues), bloom, beds, 0.19, q => petals[q.c * petals.length | 0]);
   if (!lamps.length) return;
-  const d = new THREE.Object3D(), place = (geo, mat, y) => {
+  const place = (geo, mat, y) => {
     const m = new THREE.InstancedMesh(geo, mat, lamps.length);
     lamps.forEach((q, k) => { d.position.set(q.x, y, q.z); d.updateMatrix(); m.setMatrixAt(k, d.matrix); });
     m.frustumCulled = false; scene.add(m); return m;
