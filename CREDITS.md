@@ -103,3 +103,8 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 | City bus, double-decker | [Окончательно+3](https://sketchfab.com/3d-models/c42b7bae122e421fb0c080a49178e498) (a MAZ 203 bus) | fedorovpavel396 | CC BY 4.0 |
 | Box truck (cab and chassis) | [Isuzu FFR](https://sketchfab.com/3d-models/29931659dfe84909a226a625cf5a8f75) | mekanismo | CC BY 4.0 |
 | Motorcycle | [Motorcycle](https://sketchfab.com/3d-models/693e83d86e1e4e5b95e4314dbdd95d40) | Silas6 | CC BY 4.0 |
+
+## Central Park South city kit
+
+- Quaternius, [Downtown City MegaKit Standard](https://quaternius.com/packs/downtowncitymegakit.html), CC0 1.0. The New York block uses the square brick window and first-floor storefront pieces with compacted geometry and resized brick, trim and window textures.
+- Quaternius, [Modular Streets Pack](https://quaternius.com/packs/modularstreets.html), CC0 1.0. The no-parking prop uses the kit mesh and baked vertex colors.

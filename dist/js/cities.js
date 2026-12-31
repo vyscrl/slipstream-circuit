@@ -8,10 +8,11 @@ const CITIES = {
     zones: [[0, 'CENTRAL PARK SOUTH', 'W 59 St'], [0.04, 'TIMES SQUARE', '7 Av & W 45 St'], [0.12, 'MIDTOWN EAST', 'E 42 St'], [0.22, 'FIFTH AVENUE', 'W 34 St'], [0.31, 'FLATIRON', 'Broadway & E 23 St'],
       [0.40, 'FDR DRIVE', 'East River'], [0.55, 'BROOKLYN BRIDGE', 'Brooklyn bound'], [0.64, 'DUMBO', 'Water St'], [0.78, 'DOWNTOWN', 'Wall St'], [0.90, 'CENTRAL PARK SOUTH', 'W 59 St']],
     reserved: [[0.07, -1, 30], [0.15, -1, 42], [0.18, 1, 50], [0.25, -1, 48], [0.335, -1, 36]],
-    open: [[0.90, 1.02, -1], [0.40, 0.55, 1], [0.64, 0.76, 1]], water: [[0.40, 0.55, 1], [0.64, 0.76, 1]],
+    open: [[0, 0.0195, 1], [0.90, 1.02, -1], [0.40, 0.55, 1], [0.64, 0.76, 1]], water: [[0.40, 0.55, 1], [0.64, 0.76, 1]],
     build(scene, M, L, put) {
       put(timesSquare, 0.07, -23); put(chrysler, 0.15, -30); put(grandCentral, 0.18, 26); put(empireState, 0.25, -33); put(flatiron, 0.335, -30);
       centralPark(scene, M, L * 0.90, L * 1.018);
+      buildNycKit(scene, M);
       skylineAcross(put, [0.44, 0.50, 0.70], 1, 230);
     },
   },

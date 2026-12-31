@@ -32,14 +32,23 @@ const RUN = (() => {
   const touring = () => live && R.mode === 'tour';
   function travel() { // maps are built once per page, so a new city is a reload that drives straight off
     save('visceralTour', tour); save('visceralMap', stop().id);
-    const q = new URLSearchParams(location.search); q.delete('map'); q.delete('tod'); q.set('car', carIdx); q.set('tour', '1'); location.search = q.toString();
+    const q = new URLSearchParams(location.search); q.set('map', stop().id); q.delete('tod'); q.set('car', carIdx); q.set('tour', '1'); location.search = q.toString();
   }
 
   R.start = () => {
+    if (R.mode === 'tour' && !W.map.city) setMode('run');
     R.r = fresh(); resetLap(); crashed = 0; record = false; live = R.mode !== 'cruise' && (!shotAuto || QS.has('run'));
     card.classList.add('hide'); bar.classList.toggle('hide', !live);
     if (!live) return;
-    if (R.mode === 'tour') { if (stop().id !== W.map.id) travel(); else toast('World Tour: ' + W.map.name); }
+    if (R.mode === 'tour') {
+      const leg = cities().findIndex(city => city.id === W.map.id);
+      if (tour.leg !== leg) {
+        tour.leg = leg;
+        tour.legDist = 0;
+        save('visceralTour', tour);
+      }
+      toast('World Tour: ' + W.map.name);
+    }
     paint();
   };
   R.stop = () => { live = false; R.over = false; card.classList.add('hide'); bar.classList.add('hide'); save('visceralTour', tour); };

@@ -261,3 +261,98 @@ function placeWalls(scene, M) {
 }
 
 function cullPlaces(x, z) { for (const p of PLACES.groups) p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < 620 * 620; }
+
+// Shared window bays keep the street-facing detail to one draw per material.
+function buildNycKit(scene, M) {
+  const sites = [[16, 4], [33, 5], [50, 4], [67, 6], [84, 5], [101, 4]];
+  const shell = new THREE.Group();
+  shell.name = 'Central Park South storefronts';
+  scene.add(shell);
+  const center = posAt(56, 15.1);
+  PLACES.groups.push({ g: shell, x: center.x, z: center.z });
+  const front = [], signs = [];
+  for (const [s, floors] of sites) {
+    const q = posAt(s, 15.1), angle = Math.atan2(-q.tz, q.tx);
+    const building = new THREE.Object3D();
+    building.position.set(q.x, 0, q.z);
+    building.rotation.y = angle;
+    shell.add(building);
+    building.updateMatrix();
+    const core = landmark(building, M, s, 15.1);
+    // Construct in building-local coordinates and keep the fallback facade behind the kit.
+    core.group.position.set(0, 0, 0);
+    core.group.rotation.y = 0;
+    core.box('brick', 15.9, floors * 3 + 0.08, 12, 0, floors * 1.5, -6.23);
+    core.box('stone', 16.15, 0.28, 12.2, 0, floors * 3 + 0.02, -6.09);
+    core.box('dark', 7.2, 1.25, 4.4, 1, floors * 3 + 0.75, -7.2);
+    core.done();
+    for (let floor = 0; floor < floors; floor++) {
+      for (let x = -7; x <= 7; x += 2) {
+        const kind = floor === 0 ? 'shop' : 'square';
+        front.push({ kind, matrix: building.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, floor * 3, 0)) });
+      }
+    }
+    const stop = posAt(s + 4, ROAD_HALF + 1.15);
+    signs.push(new THREE.Matrix4().makeRotationY(angle).setPosition(stop.x, 0, stop.z));
+    const back = posAt(s, 21.35);
+    colliderAdd({ kind: 'box', x: back.x, z: back.z, hw: 7.95, hd: 6,
+      c: Math.cos(angle), s: Math.sin(angle) });
+  }
+
+  const script = document.createElement('script');
+  script.src = 'models/nyc-kit.js';
+  script.onload = () => {
+    const data = window.NYC_KIT_ASSET;
+    delete window.NYC_KIT_ASSET;
+    script.remove();
+    if (!data) return;
+    const decode = (value, ArrayType) => new ArrayType(Uint8Array.from(atob(value), char => char.charCodeAt(0)).buffer);
+    const loadMap = url => {
+      const map = new THREE.TextureLoader().load(url);
+      map.flipY = false;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.encoding = THREE.sRGBEncoding;
+      map.anisotropy = 4;
+      return map;
+    };
+    const maps = Object.fromEntries(Object.entries(data.textures).map(([key, url]) => [key, loadMap(url)]));
+    const materials = {
+      brick: new THREE.MeshStandardMaterial({ map: maps.brick, roughness: 0.92 }),
+      trim: new THREE.MeshStandardMaterial({ map: maps.trim, roughness: 0.82 }),
+      store: new THREE.MeshStandardMaterial({ map: maps.trim, color: 0x929f97, roughness: 0.69 }),
+      glass: new THREE.MeshStandardMaterial({ map: maps.glass, emissiveMap: maps.glass, emissive: 0xf1cf9d,
+        emissiveIntensity: 0.45, metalness: 0.35, roughness: 0.36 }),
+    };
+    const makeGeometry = (pos, nor) => {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(decode(pos, Float32Array), 3));
+      geom.setAttribute('normal', new THREE.BufferAttribute(decode(nor, Int8Array), 3, true));
+      return geom;
+    };
+    const batch = (geom, mat, matrices) => {
+      const mesh = new THREE.InstancedMesh(geom, mat, matrices.length);
+      matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+      mesh.computeBoundingSphere?.();
+      mesh.frustumCulled = false; // The route culls this short block as a group.
+      mesh.receiveShadow = true;
+      shell.add(mesh);
+      return mesh;
+    };
+    for (const kind of ['square', 'shop']) {
+      const matrices = front.filter(tile => tile.kind === kind).map(tile => tile.matrix);
+      for (const [material, pos, nor, uv, indices] of data[kind]) {
+        const geom = makeGeometry(pos, nor);
+        geom.setAttribute('uv', new THREE.BufferAttribute(decode(uv, Float32Array), 2));
+        geom.setIndex(new THREE.BufferAttribute(decode(indices, Uint16Array), 1));
+        batch(geom, materials[material], matrices);
+      }
+    }
+    const [positions, normals, colors] = data.sign;
+    const sign = makeGeometry(positions, normals);
+    sign.setAttribute('color', new THREE.BufferAttribute(decode(colors, Uint8Array), 3, true));
+    batch(sign, new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true }), signs);
+    shell.userData.kitReady = true;
+  };
+  script.onerror = () => script.remove();
+  document.head.append(script);
+}
