@@ -256,7 +256,7 @@ const TODS = [
   { name: 'Midday', tr: 1.0, tg: 1.0, tb: 1.0, lr: 0, lg: 0, lb: 0.004, con: 1.1, el: 0.95, az: 0.4, top: '#3069b4', mid: '#7ba9d6', hor: '#c9dbe8', sun: '#fff6e8', sunI: 3.4, hemiS: '#cfe3ff', hemiG: '#80806a', hemiI: 0.65, fog: '#bfd1de', fogD: 0.0008, night: 0, win: 0.0, lamp: 0, exp: 0.7 },
   { name: 'Sunset', tr: 1.06, tg: 0.98, tb: 0.9, lr: 0.012, lg: 0.01, lb: 0.02, con: 1.03, el: 0.085, az: 2.6, top: '#33396a', mid: '#a9667e', hor: '#ee925c', sun: '#ffac6c', sunI: 3.0, hemiS: '#dfaab4', hemiG: '#5c5054', hemiI: 0.6, fog: '#cc8a72', fogD: 0.0011, night: 0.2, win: 0.55, lamp: 0.45, exp: 1.05 },
   { name: 'Night', tr: 0.94, tg: 0.99, tb: 1.08, lr: 0.014, lg: 0.018, lb: 0.028, con: 1.04, el: 0.55, az: 3.6, top: '#03040e', mid: '#0a0f28', hor: '#18204a', sun: '#8fa8ff', sunI: 0.42, hemiS: '#3c4c96', hemiG: '#303649', hemiI: 0.53, fog: '#0f1633', fogD: 0.0012, night: 1, win: 1.5, lamp: 1, exp: 1.25 },
-  { name: 'Downpour', wet: 1, rain: 0.58, tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.004, lg: 0.01, lb: 0.012, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.35, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0068, night: 0.9, win: 1.1, lamp: 0.55, exp: 0.82 },
+  { name: 'Downpour', wet: 1, rain: 0.58, tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.004, lg: 0.01, lb: 0.012, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.35, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0068, night: 0.9, win: 1.1, lamp: 0.75, exp: 0.86 },
   { name: 'Dawn', tr: 1.04, tg: 0.98, tb: 1.0, lr: 0.01, lg: 0.008, lb: 0.022, con: 1.02, el: 0.07, az: 1.1, top: '#27457e', mid: '#8a86b4', hor: '#f2b4a0', sun: '#ffc3a0', sunI: 2.2, hemiS: '#c4c0ee', hemiG: '#544c50', hemiI: 0.62, fog: '#bda2aa', fogD: 0.0017, night: 0.25, win: 0.4, lamp: 0.35, exp: 0.98 },
   { name: 'Golden Hour', tr: 1.1, tg: 1.0, tb: 0.86, lr: 0.008, lg: 0.005, lb: 0.008, con: 1.07, el: 0.3, az: 2.2, top: '#3560a8', mid: '#96a8c4', hor: '#ffc47a', sun: '#ffc070', sunI: 3.5, hemiS: '#e8ccaa', hemiG: '#6c5a44', hemiI: 0.8, fog: '#d9ad7c', fogD: 0.00085, night: 0.05, win: 0.15, lamp: 0.1, exp: 1.0 },
   { name: 'Blue Hour', tr: 0.95, tg: 0.99, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.05, az: 3.9, top: '#0b1540', mid: '#27408a', hor: '#8a6ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.68, fog: '#2c3a70', fogD: 0.0013, night: 0.8, win: 1.3, lamp: 0.9, exp: 1.15 },
@@ -284,13 +284,13 @@ function buildSky(scene) {
 
 // ---------- ribbons ----------
 function ribbon(a, b, ya, yb, uA, uB, vT, flip, from = 0, to = W.N) {
-  const N = to - from, pos = [], uv = [], idx = [];
+  const N = to - from, pos = [], uv = [], sl = [], idx = []; // aSL: metres along and across the road, for the street lighting
   for (let i = from; i <= to; i++) {
     const k = i % W.N, p = W.P[k], r = W.R[k], v = (i * W.ds) / vT;
-    pos.push(p[0] + r[0] * a, ya, p[1] + r[1] * a, p[0] + r[0] * b, yb, p[1] + r[1] * b); uv.push(uA, v, uB, v);
+    pos.push(p[0] + r[0] * a, ya, p[1] + r[1] * a, p[0] + r[0] * b, yb, p[1] + r[1] * b); uv.push(uA, v, uB, v); sl.push(i * W.ds, a, i * W.ds, b);
   }
   for (let i = 0; i < N; i++) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aSL', new THREE.Float32BufferAttribute(sl, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 
@@ -522,6 +522,8 @@ function buildWorld(scene, renderer, quality) {
     buildCanyon(scene);
     CY.refl.apply(roadMat, 1.15, 'asphalt');
     CY.refl.apply(walkMat, 0.45, 'paving');
+    lightStreet(roadMat, true);
+    lightStreet(walkMat, false);
     W.reflective = scene.children.filter(o => o.material === roadMat || o.material === walkMat); // must not sample their own target
   }
 }
@@ -616,7 +618,7 @@ function applyTod() {
   W.sunDir = dir; u.uSunDir.value.copy(dir);
   W.sun.color.copy(t.sun); W.sun.intensity = t.sunI; W.hemi.color.copy(t.hemiS); W.hemi.groundColor.copy(t.hemiG); W.hemi.intensity = t.hemiI;
   W.scene.fog.color.copy(t.fog); W.scene.fog.density = t.fogD;
-  W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.34; W.glowMat.uniforms.uInt.value = t.lamp * 0.9; // lamps are off by day, and their pools only tint the road
+  W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.15; W.glowMat.uniforms.uInt.value = t.lamp * 0.9; // lamps are off by day; the pools are a faint haze, the light on the road itself is in headbeams.js
   if (W.map.canyon) {
     CY.rain = t.rain;
     CY.refl.wet.value = t.wet;
