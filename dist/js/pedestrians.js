@@ -9,7 +9,14 @@ const PED_DETAIL_EXIT = PED_PHONE ? 22 : 28;
 const PED_RANGE = PED_PHONE ? 95 : 120;
 const PED_Y = 0.15; // pavement height
 
-const crowd = { people: [], seen: [], avatars: [], pose: new THREE.Object3D(), requested: false };
+// skeleton indices from tools/bake-people.py
+const PED_BONE = { chest: 3, lHand: 9, lFoot: 12, rFoot: 20 };
+// garment colours, as multipliers on the photograph's own light and shade (linear)
+const PED_DYES = [[0.14, 0.14, 0.15], [0.5, 0.52, 0.55], [1.7, 1.6, 1.45], [0.22, 0.34, 0.8], [2.1, 0.36, 0.3], [0.45, 1.2, 1.15],
+  [0.85, 0.95, 0.42], [2.2, 1.35, 0.25], [1.05, 0.3, 0.5], [1.6, 1.1, 0.7], [0.5, 1.0, 0.55], [0.8, 0.55, 1.55], [2.3, 0.85, 0.2]];
+const PED_SHOP_LIGHT = [[1.0, 0.66, 0.34], [1.0, 0.78, 0.55], [0.55, 0.8, 1.0], [1.0, 0.3, 0.62], [0.3, 0.95, 0.85], [1.0, 0.86, 0.66], [0.08, 0.06, 0.05]];
+
+const crowd = { people: [], seen: [], avatars: [], pose: new THREE.Object3D(), bone: new THREE.Matrix4(), local: new THREE.Matrix4(), requested: false };
 
 function pedestrianBytes(text) {
   const raw = atob(text), out = new Uint8Array(raw.length);
@@ -56,8 +63,35 @@ function pedestrianGeometry(lod, capacity, influences) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('aBone', new THREE.BufferAttribute(bone, 4));
   geo.setAttribute('aWeight', new THREE.BufferAttribute(weight, 4, true));
-  geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  for (const [name, size] of [['aAnim', 3], ['aTop', 3], ['aLegs', 3], ['aLamp', 4], ['aShop', 4]])
+    geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage));
   return geo;
+}
+
+// where props and footfalls hang, in the bind pose: the middle of the vertices a bone carries
+function pedestrianAnchors(geo) {
+  const P = geo.attributes.position.array, B = geo.attributes.aBone.array, Wt = geo.attributes.aWeight.array;
+  const mid = bone => {
+    const c = [0, 0, 0];
+    let n = 0, back = 0;
+    for (let i = 0; i < P.length / 3; i++) {
+      let w = 0;
+      for (let j = 0; j < 4; j++) if (B[i * 4 + j] === bone) w += Wt[i * 4 + j];
+      if (w < 150) continue;
+      for (let a = 0; a < 3; a++) c[a] += P[i * 3 + a];
+      back = Math.min(back, P[i * 3 + 2]); n++;
+    }
+    return n ? { x: c[0] / n, y: c[1] / n, z: c[2] / n, back } : null;
+  };
+  return { chest: mid(PED_BONE.chest), hand: mid(PED_BONE.lHand), lFoot: mid(PED_BONE.lFoot), rFoot: mid(PED_BONE.rFoot) };
+}
+
+// the bone's bind-to-posed matrix, blended between two animation frames
+function pedestrianBone(out, data, bones, row, next, mix, bone) {
+  const a = (row * bones + bone) * 12, b = (next * bones + bone) * 12, m = out.elements;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) m[c * 4 + r] = data[a + r * 4 + c] * (1 - mix) + data[b + r * 4 + c] * mix;
+  m[3] = m[7] = m[11] = 0; m[15] = 1;
+  return out;
 }
 
 // one row per animation frame, three texels (a 3x4 matrix) per bone
@@ -79,9 +113,12 @@ function pedestrianMaterial(map, frames, size, influences) {
     sh.uniforms.uFrames = { value: frames };
     sh.uniforms.uFrameSize = { value: size };
     sh.vertexShader = `attribute vec4 aBone, aWeight;
-attribute vec3 aAnim;
+attribute vec3 aAnim, aTop, aLegs;
+attribute vec4 aLamp, aShop;
 uniform sampler2D uFrames;
 uniform vec2 uFrameSize;
+varying vec3 vTop, vLegs, vLit, vRim;
+varying float vBindY;
 ` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `
   vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
@@ -99,11 +136,33 @@ uniform vec2 uFrameSize;
   vec3 objectNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));`)
       .replace('#include <begin_vertex>', `
   vec4 bind = vec4(position, 1.0);
-  vec3 transformed = vec3(dot(r0, bind), dot(r1, bind), dot(r2, bind));`);
-    // the lower left quarter of the atlas is hair and lashes; its mask sits to the right of it
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+  vec3 transformed = vec3(dot(r0, bind), dot(r1, bind), dot(r2, bind));
+  // street lamp and shop window light, worked out per vertex so that it costs next to nothing
+  vec3 wn = normalize(mat3(instanceMatrix) * objectNormal);
+  vec3 toLamp = aLamp.xyz - mat3(instanceMatrix) * transformed;
+  float d2 = dot(toLamp, toLamp), lampAt = aLamp.w / (1.0 + d2 * 0.012);
+  vec2 face = vec2(sin(aShop.w), cos(aShop.w));
+  float shopAt = max(dot(wn.xz, face) * 0.75 + 0.25, 0.0) * (1.0 - 0.45 * clamp(transformed.y / 1.9, 0.0, 1.0));
+  vLit = vec3(1.0, 0.64, 0.33) * lampAt * max(dot(wn, toLamp) / sqrt(d2) * 0.85 + 0.15, 0.0) + aShop.rgb * shopAt;
+  vRim = aShop.rgb + vec3(1.0, 0.64, 0.33) * lampAt * 0.5;
+  vTop = aTop; vLegs = aLegs; vBindY = position.y;`);
+    // the lower left quarter of the atlas is hair and lashes; its mask sits to the right of it.
+    // the upper left quarter is the body: its cloth is re-dyed per person, its skin is left alone
+    sh.fragmentShader = `varying vec3 vTop, vLegs, vLit, vRim;
+varying float vBindY;
+` + sh.fragmentShader.replace('#include <map_fragment>', `
   if (vUv.y < 0.5 && texture2D(map, vUv + vec2(0.5, 0.0)).r < 0.4) discard;
-  #include <map_fragment>`);
+  #include <map_fragment>
+  vec3 dye = vBindY > 0.96 ? vTop : vLegs;
+  if (dye.r >= 0.0 && vUv.x < 0.5 && vUv.y >= 0.5 && vBindY > 0.13) {
+    vec3 c = diffuseColor.rgb;
+    float skin = step(c.g * 1.18, c.r) * step(c.r, c.g * 2.7) * step(c.b * 1.02, c.g) * step(0.07, c.r);
+    diffuseColor.rgb = mix(min(dot(c, vec3(0.3, 0.55, 0.15)) * dye, vec3(0.92)), c, skin);
+  }`)
+      .replace('#include <emissivemap_fragment>', `
+  #include <emissivemap_fragment>
+  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  totalEmissiveRadiance += diffuseColor.rgb * vLit + vRim * rim * rim * rim * 0.22;`);
   };
   m.customProgramCacheKey = () => 'pedestrian-' + influences;
   return m;
@@ -139,10 +198,10 @@ function loadPedestrians() {
       const size = new THREE.Vector2(PEOPLE_DATA.bones * 3, avatar.rows);
       const lod = (data, capacity, influences) => pedestrianInstances(crowd.scene,
         pedestrianGeometry(data, capacity, influences), pedestrianMaterial(map, frames, size, influences), capacity);
+      const near = lod(avatar.near, PED_NEAR, 4);
       crowd.avatars[slot] = {
-        clips: avatar.clips, hand: avatar.hand,
-        near: lod(avatar.near, PED_NEAR, 4),
-        far: lod(avatar.far, PED_FAR, 2),
+        clips: avatar.clips, hand: avatar.hand, near, far: lod(avatar.far, PED_FAR, 2),
+        frames: frames.image.data, bones: PEOPLE_DATA.bones, anchor: pedestrianAnchors(near.geometry),
       };
     };
     image.src = avatar.atlas;
@@ -159,34 +218,88 @@ function pedestrianUmbrella() {
   return mergeGeos([canopy, shaft, tip], [new THREE.Color(1, 1, 1), new THREE.Color(0.16, 0.16, 0.16), new THREE.Color(0.3, 0.3, 0.3)]);
 }
 
+// a rucksack, about the origin at the middle of the back; +z faces the wearer
+function pedestrianBackpack() {
+  // a sphere squared off into a soft rounded sack
+  const body = new THREE.SphereGeometry(1, 12, 10), p = body.attributes.position;
+  const square = v => Math.sign(v) * Math.pow(Math.abs(v), 0.6);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, square(p.getX(i)) * 0.14 * (1 - 0.12 * Math.max(0, p.getY(i))), square(p.getY(i)) * 0.19, square(p.getZ(i)) * 0.085);
+  body.computeVertexNormals();
+  const pocket = new THREE.BoxGeometry(0.19, 0.13, 0.04).translate(0, -0.07, -0.09);
+  const zip = new THREE.BoxGeometry(0.17, 0.012, 0.008).translate(0, 0.0, -0.112);
+  const straps = [-0.085, 0.085].map(x => new THREE.BoxGeometry(0.035, 0.34, 0.016).translate(x, 0.03, 0.084));
+  const white = new THREE.Color(1, 1, 1), dark = new THREE.Color(0.55, 0.55, 0.55), pale = new THREE.Color(1.8, 1.8, 1.8);
+  return mergeGeos([body, pocket, zip, ...straps], [white, dark, pale, dark, dark]);
+}
+
+// a carrier bag; the origin is the hand holding its handles
+function pedestrianBag() {
+  const bag = new THREE.CylinderGeometry(0.15, 0.17, 0.3, 4, 1).rotateY(Math.PI / 4).scale(0.45, 1, 1.05).translate(0, -0.29, 0);
+  const handles = [-0.025, 0.025].map(x => new THREE.TorusGeometry(0.07, 0.007, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(x, -0.14, 0));
+  const label = [-1, 1].map(x => new THREE.BoxGeometry(0.004, 0.08, 0.12).translate(x * 0.077, -0.29, 0));
+  const white = new THREE.Color(1, 1, 1), dark = new THREE.Color(0.2, 0.2, 0.2), pale = new THREE.Color(1.8, 1.8, 1.8);
+  return mergeGeos([bag, ...handles, ...label], [white, dark, dark, pale, pale]);
+}
+
+// coloured per instance, so the colour buffer must exist before the warm-up compiles the shader
+function pedestrianProp(scene, geo, roughness, capacity) {
+  const mesh = pedestrianInstances(scene, geo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness, vertexColors: true }), capacity);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
+  return mesh;
+}
+
+function pedestrianDecal(scene, map, geo, capacity, opacity) {
+  const mesh = pedestrianInstances(scene, geo, new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), capacity);
+  mesh.renderOrder = 4; // over the lamp pools, which would otherwise wash the shadow out
+  return mesh;
+}
+
 function buildPedestrians(scene) {
   const rng = localRand(47291);
   const r = () => rng(), R = (lo, hi) => lo + (hi - lo) * r();
   const pick = list => list[Math.floor(r() * list.length)];
   crowd.scene = scene;
-  crowd.umbrellas = pedestrianInstances(scene, pedestrianUmbrella(),
-    new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.66, vertexColors: true }), PED_NEAR + PED_FAR);
-  // a soft contact patch under each person
-  const patch = canvasTex(64, 64, x => {
+  const all = PED_NEAR + PED_FAR;
+  crowd.umbrellas = pedestrianProp(scene, pedestrianUmbrella(), 0.66, all);
+  crowd.backpacks = pedestrianProp(scene, pedestrianBackpack(), 0.8, PED_NEAR);
+  crowd.bags = pedestrianProp(scene, pedestrianBag(), 0.55, PED_NEAR);
+  // soft contact patches: one under the body and a tight one under each shoe
+  const blob = canvasTex(64, 64, x => {
     const g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
-    g.addColorStop(0, 'rgba(0,0,0,0.8)'); g.addColorStop(0.45, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.4, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   }, { repeat: false });
-  crowd.shadows = pedestrianInstances(scene, new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2).translate(0, 0.014, 0),
-    new THREE.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), PED_NEAR + PED_FAR);
+  crowd.shadows = pedestrianDecal(scene, blob, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), all + PED_NEAR * 2, 0.96);
+  // and by day the long shadow the sun throws: feet at the origin, stretching along +z
+  const long = canvasTex(64, 128, x => {
+    x.filter = 'blur(4px)'; x.fillStyle = '#000';
+    const oval = (cx, cy, rx, ry) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); };
+    // the top of the canvas is the far end: head, shoulders, hips, two legs
+    oval(32, 18, 9, 11); oval(32, 48, 18, 22); oval(32, 72, 13, 14); oval(25, 98, 6, 24); oval(39, 98, 6, 24);
+  }, { repeat: false });
+  crowd.casts = pedestrianDecal(scene, long, new THREE.PlaneGeometry(0.62, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), all, 0);
   crowd.people.length = 0;
-  const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0'];
+  const shades = ['#c8322c', '#1a1c20', '#e8c030', '#2a78b8', '#d8d8dc', '#8a3ab0', '#1f6a4a', '#d86a1e', '#e890b0'];
+  const packs = ['#1c1e22', '#3a4a30', '#6a2a24', '#22345c', '#8a6a44', '#b8b0a0'];
+  const bags = ['#e8e4da', '#c8322c', '#1c1e22', '#a88458', '#2a78b8', '#e8a0b8', '#3f7a54'];
+  const dye = keep => r() < keep ? [-1, -1, -1] : pick(PED_DYES);
+  let face = 0;
   // walkers, joggers, people standing about, and pairs side by side
   for (const side of [-1, 1]) for (let s = r() * 8; s < W.L; s += R(2, 9)) {
     const kind = r(), dir = r() < 0.5 ? -1 : 1, v = (kind < 0.25 ? 0 : kind > 0.94 ? R(2.6, 3.4) : R(0.8, 1.7)) * dir;
-    const one = () => ({ s, side, lat: R(9.2, 10.1), v, k: R(0.95, 1.04), umbrella: r() < 0.7, shade: C(pick(shades)),
-      look: Math.floor(r() * 840), ph: r(), turn: v ? 0 : R(-0.8, 0.8) });
+    // faces are dealt in turn, so neighbours along the pavement are never the same person
+    const one = () => {
+      const k = R(0.92, 1.07), carry = r(), runs = Math.abs(v) > 2;
+      return { s, side, lat: R(9.2, 10.1), v, k, w: k * R(0.93, 1.09), umbrella: r() < 0.7, shade: C(pick(shades)),
+        top: dye(0.4), legs: dye(0.6), pack: carry < (runs ? 0.1 : 0.22) ? C(pick(packs)) : null,
+        bag: !runs && carry > 0.72 ? C(pick(bags)) : null,
+        look: (face += 1 + (r() < 0.5 ? 2 : 0)), ph: r(), turn: v ? 0 : R(-0.8, 0.8) };
+    };
     const first = one();
     crowd.people.push(first);
     if (r() < 0.22 && Math.abs(v) < 2) {
       const mate = one();
       mate.lat = first.lat + 0.62;
-      mate.look = first.look + 1 + Math.floor(r() * 3); // never the same face twice side by side
       if (!v) { first.turn = -side * 0.55; mate.turn = side * 0.55; } // chatting
       crowd.people.push(mate);
     }
@@ -195,9 +308,15 @@ function buildPedestrians(scene) {
 
 function updatePedestrians(dt, view, ps) {
   if (!crowd.requested) loadPedestrians();
-  const { umbrellas, shadows, pose, avatars } = crowd;
+  const { umbrellas, backpacks, bags, shadows, casts, pose, avatars, bone, local } = crowd;
   const rain = CY.rain > 0.05;
-  umbrellas.count = shadows.count = 0;
+  umbrellas.count = backpacks.count = bags.count = shadows.count = casts.count = 0;
+  // the sun's shadows fade out under cloud and at night; lamps and windows take over
+  const sun = W.sunDir, level = Math.hypot(sun.x, sun.z) || 1;
+  const cast = clamp((W.tod.sunI - 1.3) / 1.4, 0, 1) * (1 - clamp(W.night * 1.6, 0, 1)) * (rain ? 0 : 1);
+  casts.material.opacity = 0.68 * cast;
+  const castLength = clamp(1.75 * level / Math.max(sun.y, 0.05), 0.5, 3.4), castHeading = Math.atan2(-sun.x, -sun.z);
+  const lampOn = W.tod.lamp * 1.9, shopOn = clamp(W.tod.win, 0, 1.3) * 0.42;
   const ready = avatars.filter(Boolean);
   for (const a of ready) a.near.count = a.far.count = 0;
   if (!ready.length) return;
@@ -210,7 +329,7 @@ function updatePedestrians(dt, view, ps) {
     const q = posAt(person.s, person.side * person.lat);
     person.d = (q.x - view.position.x) ** 2 + (q.z - view.position.z) ** 2;
     if (person.d > PED_RANGE ** 2) continue;
-    person.x = q.x; person.z = q.z; person.heading = Math.atan2(q.tx, q.tz);
+    person.x = q.x; person.z = q.z; person.heading = Math.atan2(q.tx, q.tz); person.tx = q.tx; person.tz = q.tz;
     seen.push(person);
   }
   // nearest first, so the budgets always go to the people who are easiest to see
@@ -232,14 +351,63 @@ function updatePedestrians(dt, view, ps) {
     const cycle = speed ? CY.time * speed / (step * person.k) : CY.time / seconds;
     const at = ((cycle + person.ph) % 1) * frames, a = Math.floor(at) % frames;
     const heading = person.heading + (person.v < 0 ? Math.PI : 0) + person.turn;
+    const next = row + (a + 1) % frames, mix = at - Math.floor(at), k = person.k, w = person.w || k;
     pose.position.set(person.x, PED_Y, person.z);
     pose.rotation.set(0, heading, 0);
-    pose.scale.setScalar(person.k);
+    pose.scale.set(w, k, k);
     pose.updateMatrix();
-    const slot = mesh.count++;
+    const slot = mesh.count++, g = mesh.geometry.attributes;
     mesh.setMatrixAt(slot, pose.matrix);
-    mesh.geometry.attributes.aAnim.setXYZ(slot, row + a, row + (a + 1) % frames, at - Math.floor(at));
-    shadows.setMatrixAt(shadows.count++, pose.matrix);
+    g.aAnim.setXYZ(slot, row + a, next, mix);
+    g.aTop.setXYZ(slot, ...(person.top || PED_DYES[0]));
+    g.aLegs.setXYZ(slot, ...(person.legs || PED_DYES[0]));
+    // the nearest lamp head (one every 42 m), and the shop window behind, which changes every few doors
+    const post = Math.round((person.s - 10) / 42), lamp = W.lamps[clamp(post, 0, W.lamps.length - 1)];
+    g.aLamp.setXYZW(slot, lamp.hx - person.x, 8.75, lamp.hz - person.z, lampOn);
+    const door = person.s / 11, cell = Math.floor(door), blend = clamp((door - cell - 0.3) / 0.4, 0, 1);
+    const shop = n => PED_SHOP_LIGHT[((n * 7 + (person.side > 0 ? 3 : 0)) % PED_SHOP_LIGHT.length + PED_SHOP_LIGHT.length) % PED_SHOP_LIGHT.length];
+    const from = shop(cell), to = shop(cell + 1);
+    g.aShop.setXYZW(slot, (from[0] + (to[0] - from[0]) * blend) * shopOn, (from[1] + (to[1] - from[1]) * blend) * shopOn,
+      (from[2] + (to[2] - from[2]) * blend) * shopOn, Math.atan2(person.side * person.tz, -person.side * person.tx));
+    const blob = (x, z, turn, wide, long, y) => {
+      local.makeRotationY(turn).scale(V3(wide, 1, long)).setPosition(x, y, z);
+      shadows.setMatrixAt(shadows.count++, local);
+    };
+    // walkers' patches stretch along the stride
+    blob(person.x, person.z, heading, speed ? 0.78 : 0.9, speed ? 1.25 : 0.78, PED_Y + 0.014);
+    if (cast > 0.01) {
+      local.makeRotationY(castHeading).scale(V3(k, 1, castLength * k)).setPosition(person.x, PED_Y + 0.012, person.z);
+      casts.setMatrixAt(casts.count++, local);
+    }
+    if (close) {
+      const posed = index => pedestrianBone(bone, avatar.frames, avatar.bones, row + a, next, mix, index);
+      for (const [index, foot] of [[PED_BONE.lFoot, avatar.anchor.lFoot], [PED_BONE.rFoot, avatar.anchor.rFoot]]) {
+        const ankle = V3(foot.x, foot.y, foot.z).applyMatrix4(posed(index));
+        const planted = clamp(1 - (ankle.y - foot.y) * 7, 0, 1); // a lifted foot's shadow shrinks away
+        if (planted < 0.1) continue;
+        const at = ankle.setZ(ankle.z + 0.05).applyMatrix4(pose.matrix);
+        blob(at.x, at.z, heading, 0.28 * planted, 0.46 * planted, PED_Y + 0.016);
+      }
+      // carried things ride the bone that carries them
+      const carry = (props, anchor, index, dz, colour) => {
+        local.makeTranslation(anchor.x, anchor.y, anchor.z + dz);
+        local.premultiply(posed(index)).premultiply(pose.matrix);
+        props.setColorAt(props.count, colour);
+        props.setMatrixAt(props.count++, local);
+      };
+      const { chest, hand } = avatar.anchor;
+      // the chest bone's vertices reach up to the neck, so the sack hangs below their middle
+      if (person.pack) carry(backpacks, { x: chest.x, y: chest.y - 0.21, z: chest.back - 0.065 }, PED_BONE.chest, 0, person.pack);
+      if (person.bag && !running) {
+        // a bag hangs straight down however the hand is turned
+        const grip = V3(hand.x, hand.y, hand.z).applyMatrix4(posed(PED_BONE.lHand));
+        grip.x += 0.025;
+        grip.applyMatrix4(pose.matrix);
+        local.makeRotationY(heading).setPosition(grip.x, grip.y, grip.z);
+        bags.setColorAt(bags.count, person.bag);
+        bags.setMatrixAt(bags.count++, local);
+      }
+    }
     if (holding) {
       const grip = V3(...avatar.hand).applyMatrix4(pose.matrix);
       pose.position.copy(grip);
@@ -253,11 +421,12 @@ function updatePedestrians(dt, view, ps) {
   for (const a of ready) for (const mesh of [a.near, a.far]) {
     if (!mesh.count) continue;
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.geometry.attributes.aAnim.needsUpdate = true;
+    for (const name of ['aAnim', 'aTop', 'aLegs', 'aLamp', 'aShop']) mesh.geometry.attributes[name].needsUpdate = true;
   }
-  if (umbrellas.count) {
-    umbrellas.instanceMatrix.needsUpdate = true;
-    umbrellas.instanceColor.needsUpdate = true;
+  for (const mesh of [umbrellas, backpacks, bags, shadows, casts]) {
+    mesh.visible = mesh.count > 0;
+    if (!mesh.count) continue;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
-  if (shadows.count) shadows.instanceMatrix.needsUpdate = true;
 }
