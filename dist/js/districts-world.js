@@ -76,6 +76,8 @@
   function blocked(s, half) {
     if (goldenGate(s, 40 + half)) return true;
     if (CITY().zones.some(z => Math.abs(wrapS(s - z[0] * W.L)) < 16 + half)) return true;
+    // the guide sign stands just past each zone start (cities.js streetSigns): nothing overhead in front of it or close behind
+    if (CITY().zones.some(z => { const d = wrapS(s - (z[0] * W.L + (z[0] ? 8 : 90))); return d > -55 - half && d < 30 + half; })) return true;
     return W.map.city === 'paris' && Math.abs(wrapS(s - 0.07 * W.L)) < 55 + half;
   }
 
