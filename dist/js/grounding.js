@@ -65,7 +65,7 @@ THREE.Frustum.prototype.intersectsObject = (base => function (o) {
   if (!c) return base.call(this, o);
   if (c.ver !== o.instanceMatrix.version || c.n !== o.count) instanceBounds(o);
   if (!c.n || !this.intersectsSphere(c.all)) return false;
-  if (c.n > 96) return true;
+  if (c.n > 160) return true;
   for (let i = 0; i < c.n * 4; i += 4) { _cullS.center.set(c.pts[i], c.pts[i + 1], c.pts[i + 2]); _cullS.radius = c.pts[i + 3]; if (this.intersectsSphere(_cullS)) return true; }
   return false;
 })(THREE.Frustum.prototype.intersectsObject);
