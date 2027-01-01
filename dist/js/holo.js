@@ -129,7 +129,7 @@ void main(){
 // one soft falloff of the face's own colour into the air around the cabinet
 const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; uniform vec2 uHalf,uSize; varying vec2 vUv; varying float vD;
 void main(){ vec2 p=(vUv-0.5)*uSize; vec2 q=abs(p)-uHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
-  float a=d<=0.0?0.0:exp(-d*1.1)*0.16;
+  float a=d<=0.0?0.0:(exp(-d*2.6)*0.38+exp(-d*0.9)*0.2);
   a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,1.6,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
   gl_FragColor=vec4(uTint*a,1.0); }`;
 
