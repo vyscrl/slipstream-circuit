@@ -14,6 +14,155 @@ function loadModel(id, draco) {
   })());
 }
 
+// downloaded cars were decimated hard, and their stored normals shade black paint as a patchwork of triangles.
+// Rebuild them: filter face normals across gentle folds, then average per corner, keeping folds sharper than `crease`.
+function* smoothNormals(geo, paint) {
+  const crease = paint ? 46 : 38;
+  const pos = geo.attributes.position, n = pos.count, ix = geo.index, nf = (ix ? ix.count : n) / 3;
+  if (!geo.attributes.normal || !nf) return;
+  geo.computeBoundingBox();
+  const lo = geo.boundingBox.min, size = geo.boundingBox.getSize(new THREE.Vector3()), k = 16000 / (Math.max(size.x, size.y, size.z) || 1);
+  const weld = new Int32Array(n), seen = new Map(); // vertices split by uv seams still share a surface
+  for (let i = 0; i < n; i++) {
+    const key = (Math.round((pos.getX(i) - lo.x) * k) * 16384 + Math.round((pos.getY(i) - lo.y) * k)) * 16384 + Math.round((pos.getZ(i) - lo.z) * k);
+    let w = seen.get(key); if (w === undefined) seen.set(key, w = seen.size); weld[i] = w;
+    if (!(i & 4095)) yield;
+  }
+  const corner = new Int32Array(nf * 3), face = new Float32Array(nf * 3), area = new Float32Array(nf), angle = new Float32Array(nf * 3);
+  const start = new Int32Array(seen.size + 1), p = [0, 1, 2].map(() => new THREE.Vector3()), u = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let f = 0; f < nf; f++) {
+    for (let j = 0; j < 3; j++) { const i = corner[f * 3 + j] = ix ? ix.getX(f * 3 + j) : f * 3 + j; p[j].fromBufferAttribute(pos, i); start[weld[i] + 1]++; }
+    c.crossVectors(u.subVectors(p[1], p[0]), v.subVectors(p[2], p[0]));
+    const len = c.length(); area[f] = len / 2; if (len > 0) c.divideScalar(len).toArray(face, f * 3);
+    for (let j = 0; j < 3; j++) { u.subVectors(p[(j + 1) % 3], p[j]); v.subVectors(p[(j + 2) % 3], p[j]); const d = u.length() * v.length(); angle[f * 3 + j] = d > 0 ? Math.acos(clamp(u.dot(v) / d, -1, 1)) : 0; }
+    if (!(f & 1023)) yield;
+  }
+  for (let w = 0; w < seen.size; w++) start[w + 1] += start[w];
+  const fill = start.slice(), around = new Int32Array(nf * 3);
+  for (let q = 0; q < nf * 3; q++) around[fill[weld[corner[q]]]++] = q; // corners touching each welded point
+  const cos = Math.cos(crease * Math.PI / 180);
+  let from = face, to = new Float32Array(nf * 3);
+  for (let pass = 0; pass < (paint ? 3 : 1); pass++) { // bilateral: like faces pull together, a panel edge stays put
+    for (let f = 0; f < nf; f++) {
+      const x = from[f * 3], y = from[f * 3 + 1], z = from[f * 3 + 2];
+      let sx = 0, sy = 0, sz = 0;
+      for (let j = 0; j < 3; j++) {
+        const w = weld[corner[f * 3 + j]];
+        for (let a = start[w]; a < start[w + 1]; a++) {
+          const g = (around[a] / 3) | 0, gx = from[g * 3], gy = from[g * 3 + 1], gz = from[g * 3 + 2], d = x * gx + y * gy + z * gz;
+          if (d <= cos) continue;
+          const t = (d - cos) / (1 - cos), m = area[g] * t * t + 1e-12;
+          sx += gx * m; sy += gy * m; sz += gz * m;
+        }
+      }
+      const len = Math.hypot(sx, sy, sz) || 1; to[f * 3] = sx / len; to[f * 3 + 1] = sy / len; to[f * 3 + 2] = sz / len;
+      if (!(f & 511)) yield;
+    }
+    const swap = from === face ? new Float32Array(nf * 3) : from; from = to; to = swap;
+  }
+  // decimation pulled neighbouring pieces of a panel apart by millimetres, so also borrow from points that only nearly touch
+  const reach = (Math.max(size.x, size.y, size.z) || 1) * (paint ? 0.006 : 1e-6), cells = new Map(), at3 = new Float32Array(seen.size * 3), near = new Array(seen.size);
+  const cell = (x, y, z) => (x * 4096 + y) * 4096 + z;
+  for (let i = 0; i < n; i++) at3.set([pos.getX(i) - lo.x, pos.getY(i) - lo.y, pos.getZ(i) - lo.z], weld[i] * 3);
+  for (let w = 0; paint && w < seen.size; w++) {
+    const key = cell(Math.floor(at3[w * 3] / reach) + 1, Math.floor(at3[w * 3 + 1] / reach) + 1, Math.floor(at3[w * 3 + 2] / reach) + 1);
+    const list = cells.get(key); if (list) list.push(w); else cells.set(key, [w]);
+  }
+  const nearTo = w => { // pairs of point, closeness
+    if (!paint) return [w, 1];
+    const out = [], x = at3[w * 3], y = at3[w * 3 + 1], z = at3[w * 3 + 2];
+    const cx = Math.floor(x / reach) + 1, cy = Math.floor(y / reach) + 1, cz = Math.floor(z / reach) + 1;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let l = -1; l < 2; l++) for (const o of cells.get(cell(cx + i, cy + j, cz + l)) || []) {
+      const d = Math.hypot(at3[o * 3] - x, at3[o * 3 + 1] - y, at3[o * 3 + 2] - z);
+      if (d < reach && out.length < 20) out.push(o, o === w ? 1 : 1 - d / reach);
+    }
+    return out;
+  };
+  // one normal per corner; a vertex splits only where its corners disagree
+  const first = new Int32Array(n).fill(-1), next = [], source = [], normals = [], index = new Uint32Array(nf * 3);
+  for (let q = 0; q < nf * 3; q++) {
+    const f = (q / 3) | 0, i = corner[q], w = weld[i], x = from[f * 3], y = from[f * 3 + 1], z = from[f * 3 + 2];
+    const list = near[w] || (near[w] = nearTo(w));
+    let sx = 0, sy = 0, sz = 0;
+    for (let b = 0; b < list.length; b += 2) for (let a = start[list[b]]; a < start[list[b] + 1]; a++) {
+      const o = around[a], g = (o / 3) | 0, gx = from[g * 3], gy = from[g * 3 + 1], gz = from[g * 3 + 2], d = x * gx + y * gy + z * gz;
+      if (d <= cos) continue;
+      const m = angle[o] * Math.sqrt(area[g]) * list[b + 1] * (d - cos) + 1e-12; sx += gx * m; sy += gy * m; sz += gz * m;
+    }
+    let len = Math.hypot(sx, sy, sz); if (!len) { sx = x; sy = y; sz = z; len = Math.hypot(x, y, z) || 1; }
+    sx /= len; sy /= len; sz /= len;
+    let at = first[i];
+    while (at >= 0 && normals[at * 3] * sx + normals[at * 3 + 1] * sy + normals[at * 3 + 2] * sz < 0.996) at = next[at];
+    if (at < 0) { at = source.length; source.push(i); normals.push(sx, sy, sz); next.push(first[i]); first[i] = at; }
+    index[q] = at;
+    if (!(q & 255)) yield;
+  }
+  for (const name of Object.keys(geo.attributes)) {
+    if (name === 'normal') continue;
+    const a = geo.attributes[name], s = a.itemSize, arr = a.isInterleavedBufferAttribute ? a.data.array : a.array, stride = a.isInterleavedBufferAttribute ? a.data.stride : s, off = a.offset || 0;
+    const out = new arr.constructor(source.length * s);
+    for (let i = 0; i < source.length; i++) for (let j = 0; j < s; j++) out[i * s + j] = arr[source[i] * stride + off + j];
+    geo.setAttribute(name, new THREE.BufferAttribute(out, s, a.normalized));
+    yield;
+  }
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(new THREE.BufferAttribute(source.length > 65535 ? index : new Uint16Array(index), 1));
+}
+
+// once per model, in slices short enough that the menu never hitches
+const MODEL_PREP = {};
+let prepTurn = Promise.resolve(); // one at a time: the menu prefetches three neighbours, and together they ate whole frames
+function prepModel(M_) {
+  return MODEL_PREP[M_.id] || (MODEL_PREP[M_.id] = loadModel(M_.id, M_.draco).then(scene => prepTurn = prepTurn.catch(() => {}).then(async () => {
+    const meshes = [], done = new Set(), aniso = Math.min(8, W.renderer.capabilities.getMaxAnisotropy());
+    scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+    let began = performance.now();
+    for (const o of meshes) {
+      for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) { const t = o.material[key]; if (t) t.anisotropy = aniso; }
+      if (M_.artist || done.has(o.geometry) || o.isSkinnedMesh || Object.keys(o.geometry.morphAttributes).length) continue;
+      done.add(o.geometry);
+      for (const _ of smoothNormals(o.geometry, o.material.name === 'PAINT')) if (performance.now() - began > 8) { await new Promise(r => setTimeout(r, 0)); began = performance.now(); }
+    }
+    return scene;
+  })));
+}
+
+// some models reuse the tail-lamp material on window surrounds and trim, which then glowed red along the glass
+function keepTailsAft(src, id) {
+  const box = new THREE.Box3().setFromObject(src), aft = box.min.z + (box.max.z - box.min.z) * 0.24, v = new THREE.Vector3(), trim = new Map(), found = [];
+  src.traverse(o => { if (o.isMesh && lampKind(id, o.material.name) === 'tail') found.push(o); });
+  for (const o of found) {
+    const g = o.geometry, pos = g.attributes.position, ix = g.index, back = [], rest = [];
+    for (let i = 0, n = ix ? ix.count : pos.count; i < n; i += 3) {
+      const tri = [0, 1, 2].map(j => ix ? ix.getX(i + j) : i + j);
+      (tri.reduce((z, k) => z + v.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld).z, 0) / 3 < aft ? back : rest).push(...tri);
+    }
+    if (!rest.length) continue;
+    const part = index => { const p = new THREE.BufferGeometry(); for (const k in g.attributes) p.setAttribute(k, g.attributes[k]); p.setIndex(index); return p; };
+    if (!trim.has(o.material)) trim.set(o.material, new THREE.MeshStandardMaterial({ color: C(0x060608), metalness: 0.4, roughness: 0.18 }));
+    const other = new THREE.Mesh(part(rest), trim.get(o.material));
+    other.position.copy(o.position); other.quaternion.copy(o.quaternion); other.scale.copy(o.scale); o.parent.add(other); other.updateMatrixWorld(true);
+    o.geometry = part(back);
+  }
+}
+
+// downloaded parts carry no names worth reading, so tyres and rims are told apart by where they sit on the wheel
+function wheelRoles(wheels) {
+  const roles = new Map(), v = new THREE.Vector3();
+  for (const wheel of wheels) {
+    const box = new THREE.Box3().setFromObject(wheel), c = box.getCenter(new THREE.Vector3()), R = (box.max.y - box.min.y) / 2;
+    wheel.traverse(o => {
+      if (!o.isMesh) return;
+      const p = o.geometry.attributes.position, step = Math.max(1, p.count >> 9);
+      let sum = 0, max = 0, n = 0;
+      for (let i = 0; i < p.count; i += step, n++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y - c.y, v.z - c.z) / R; sum += r; max = Math.max(max, r); }
+      const col = o.material.color;
+      roles.set(o, max > 0.93 && sum / n > 0.77 && col.r + col.g + col.b < 0.6 ? 'tyre' : 'rim');
+    });
+  }
+  return roles;
+}
+
 const phys = (base, o) => Object.assign({}, base.phys, o);
 const specOf = id => CAR_SPECS.find(s => s.id === id);
 (() => {
@@ -22,10 +171,10 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
     id: 'f458', name: 'Ferrari 458 Spider', tag: '4.5L V8  |  RWD  |  562 hp  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.325,
     paints: [paint('Rosso Corsa', 0xb00610), paint('Giallo Modena', 0xf2c200), paint('Blu Tour de France', 0x0a2a6a), paint('Nero', 0x0a0a0c), paint('Bianco Avus', 0xe8e9ea)],
     phys: phys(base, { mass: 1485, kw: 419, tq: 540, redline: 9000, mu: 1.64, topKmh: 325, g1: 82, cyl: 4, turbo: 0 }),
-    model: { id: 'f458', draco: true, wb: 2.65, paint: ['Body_Color'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: ['steering_wheel'], own: true, credit: 'Ferrari 458 by vicent091036 (CC BY)' },
+    model: { id: 'f458', artist: true, draco: true, wb: 2.65, paint: ['Body_Color'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: ['steering_wheel'], own: true, credit: 'Ferrari 458 by vicent091036 (CC BY)' },
     credit: 'Model by vicent091036 (CC BY 4.0)',
   }));
-  const concept = { id: 'concept', draco: false, wb: 2.75, eye: [0.37, -0.46], paint: ['Paint_1_Carmine', 'Paint 1 Carmine'], wheels: ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'], steer: ['InteriorSteeringCylinder'], own: true, credit: 'Car Concept by Eric Chadwick / DGG (CC BY 4.0)' };
+  const concept = { id: 'concept', artist: true, draco: false, wb: 2.75, eye: [0.37, -0.46], paint: ['Paint_1_Carmine', 'Paint 1 Carmine'], wheels: ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'], steer: ['InteriorSteeringCylinder'], own: true, credit: 'Car Concept by Eric Chadwick / DGG (CC BY 4.0)' };
   CAR_SPECS.push(Object.assign({}, base, {
     id: 'concept', name: 'Concept GT', tag: 'Twin-turbo V8  |  RWD  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.375,
     paints: [paint('Carmine', 0x8c0a12), paint('Graphite', 0x2b2e33), paint('Pearl', 0xd8d6d0), paint('Lagoon', 0x0d6a70)],
@@ -222,7 +371,7 @@ function fitLamps(car, id, holder) {
 
 function attachModel(car, S) {
   const M_ = S.model;
-  loadModel(M_.id, M_.draco).then(scene => {
+  prepModel(M_).then(scene => {
     const src = scene.clone(true), holder = new THREE.Group(); holder.add(src);
     const find = n => src.getObjectByName(n) || src.getObjectByName(n.replace(/ /g, '_'));
     const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
@@ -231,16 +380,18 @@ function attachModel(car, S) {
     alignCar(holder, wheels, M_.wb);
 
     car.wheels.forEach(w => { w.root.visible = false; });
-    const mats = new Map(); car.modelHead = []; car.modelTail = []; car.modelPaint = car.modelPaint || [];
+    keepTailsAft(src, M_.id);
+    const mats = new Map(), roles = wheelRoles(wheels); car.modelHead = []; car.modelTail = []; car.modelPaint = car.modelPaint || [];
     src.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
-      let m = mats.get(o.material);
+      const role = roles.get(o) || '', key = o.material.uuid + role;
+      let m = mats.get(key);
       if (!m) {
         const name = o.material.name || '';
         m = o.material.clone();
         const lamp = lampKind(M_.id, name);
-        if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.65, roughnessMap: m.roughnessMap, roughness: 0.32, clearcoat: 0.86, clearcoatRoughness: 0.085, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
+        if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.55, roughnessMap: m.roughnessMap, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.025, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
         else if (M_.id === 'concept' && name === 'Dashboard') {
           // The original emissive atlas contains a static zero. Keep the native UVs.
           const tex = car.interior.clusterTex;
@@ -252,14 +403,20 @@ function attachModel(car, S) {
         }
         else if (lamp) { // a mapped lamp glows through its own texture so the lens detail survives
           const tail = lamp === 'tail';
-          if (tail && !m.map) m.color = C(0x6a0308);
-          m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff1408 : 0xdfeaff); m.emissiveIntensity = tail ? 1.1 : 0.25;
+          if (tail) { // a solid deep-red lens: clear or chromed ones mirror the sky and read white
+            if (!m.map) { m.color = C(0x5c0205); m.metalness = 0.2; m.roughness = 0.1; }
+            m.transparent = false; m.opacity = 1; m.depthWrite = true; m.envMapIntensity = 0.5;
+          }
+          m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff0a04 : 0xdfeaff); m.emissiveIntensity = tail ? 1.1 : 0.25;
           (tail ? car.modelTail : car.modelHead).push(m);
         }
-        else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x6a7a84 : 0x0b141a), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0.2, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false, envMapIntensity: 2.4, side: THREE.DoubleSide });
+        else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; }
+        else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x4a5660 : 0x05080b), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0, roughness: 0.01, reflectivity: 0.55, clearcoat: 1, clearcoatRoughness: 0, transparent: true, opacity: M_.own ? 0.34 : 0.72, depthWrite: false, envMapIntensity: 1.5, side: THREE.DoubleSide });
         else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }
+        else if (role === 'rim' && (m.metalness > 0.5 || m.color.r > 0.2)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = clamp(m.roughness, 0.14, 0.26); m.envMapIntensity = 1.7; }
         else if (/chrome|metal|(^|[^t])rim|alloy|jante|alum/i.test(name)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = Math.min(m.roughness, 0.24); m.envMapIntensity = 1.9; }
-        ENV_MATS.push(m); mats.set(o.material, m);
+        else if (!M_.artist && !m.roughnessMap) m.roughness = Math.max(m.roughness, 0.08); // a perfect mirror only sparkles
+        ENV_MATS.push(m); mats.set(key, m);
         if (W.envRT) m.envMap = W.envRT.texture;
       }
       o.material = m;

@@ -38,7 +38,7 @@ if (post && OPT.quality === 'smooth') post.setSamples(0);
 const precip = W.map.precip ? new Precip(scene, W.map.precip) : null;
 const skids = new Skids(scene), fx = new Particles(scene), snd = new Sound();
 // live street reflections on the car's paint: one face of a small cube map per frame
-const cubeRT = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const cubeCam = new THREE.CubeCamera(0.6, 130, cubeRT);
 let cubeFace = 0, cubeReady = 0;
 const showFarCity = on => { if (W.far) W.far.towers.visible = W.far.masts.visible = W.far.pts.visible = on; };

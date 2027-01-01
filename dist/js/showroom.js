@@ -31,20 +31,30 @@ function hallName(maker, model) {
 function initShowroom(renderer) {
   const scene = SHOW.scene = new THREE.Scene(); scene.background = new THREE.Color(0x05040b);
   SHOW.cam = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.2, 120); SHOW.renderer = renderer;
-  { // studio reflections for paint and glass
-    const env = new THREE.Scene(); env.background = new THREE.Color(0x0b0a16);
-    softbox(env, [2.6, 2.6, 2.8], 9, 1.3, 0, 8, 0); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, 6); softbox(env, [3, 3, 3.2], 12, 0.5, 0, 3.4, -6);
-    softbox(env, [4.5, 0.5, 1.6], 1.2, 7, -7, 2.5, 2); softbox(env, [0.3, 2.6, 4], 1.2, 7, 7, 2.5, -2); softbox(env, [0.5, 0.45, 0.6], 30, 3, 0, -0.5, -12);
-    hexGrid(env, 7, 9, 1.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.7, 3) }));
-    const pm = new THREE.PMREMGenerator(renderer); SHOW.env = pm.fromScene(env, 0.015).texture; pm.dispose();
+  { // studio reflections for paint and glass: a black room with soft strip lights, so the body lines read as long clean highlights
+    const env = new THREE.Scene(); env.background = new THREE.Color(0x020308);
+    const soft = canvasTex(128, 128, (x, w, h) => {
+      x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 22; i++) { const v = Math.round(255 * Math.min(1, (i + 1) / 18)); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i, i, w - i * 2, h - i * 2); }
+    }, { repeat: false });
+    const light = (col, w, h, px, py, pz) => { softbox(env, col, w, h, px, py, pz).material.map = soft; };
+    light([2.3, 2.35, 2.5], 13, 4.2, 0, 7.5, 0);                     // the ceiling bank
+    light([3.4, 3.4, 3.6], 15, 0.65, 0, 2.5, 7); light([3.4, 3.4, 3.6], 15, 0.65, 0, 2.5, -7); // one line down each flank
+    light([1.1, 1.15, 1.3], 15, 0.3, 0, 0.9, 8); light([1.1, 1.15, 1.3], 15, 0.3, 0, 0.9, -8);
+    light([0.15, 2.1, 2.3], 1.1, 7, -8, 2.6, 3.5); light([3.4, 1.55, 0.3], 1.1, 7, 8, 2.6, -3.5); // teal on one side, amber on the other
+    light([2.4, 2.5, 2.8], 0.5, 6, -7.5, 3, -5); light([2.4, 2.5, 2.8], 0.5, 6, 7.5, 3, 5);
+    light([0.1, 0.1, 0.13], 30, 30, 0, -3, 0);
+    hexGrid(env, 9, 9, 1.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.95, 1.1) }));
+    const pm = new THREE.PMREMGenerator(renderer); SHOW.env = pm.fromScene(env, 0.004).texture; pm.dispose(); soft.dispose();
   }
   const back = canvasTex(64, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#030208'); g.addColorStop(0.55, '#120a26'); g.addColorStop(0.82, '#3a1246'); g.addColorStop(1, '#0a0610'); x.fillStyle = g; x.fillRect(0, 0, w, h); }, { repeat: false });
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 18, 48, 1, true), new THREE.MeshBasicMaterial({ map: back, side: THREE.BackSide })); wall.position.y = 8.6; scene.add(wall);
   const floorMat = new THREE.MeshStandardMaterial({
-    color: C(0x12111b).multiplyScalar(4.5), map: photoTex('concrete', 'map', 14.56),
-    roughness: 0.32, metalness: 0.1, envMap: SHOW.env, envMapIntensity: 0.12,
+    color: C(0x0d0d14).multiplyScalar(3.6), map: photoTex('concrete', 'map', 14.56),
+    roughness: 0.16, metalness: 0.15, envMap: SHOW.env, envMapIntensity: 0.16,
+    transparent: true, opacity: 0.8, // polished: the car's mirror image shows through from underneath
   });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(26, 72).rotateX(-Math.PI / 2), floorMat); floor.receiveShadow = true; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(26, 72).rotateX(-Math.PI / 2), floorMat); floor.receiveShadow = true; floor.renderOrder = -1; scene.add(floor);
   const neon = (r, t, col) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(...col) })); m.position.y = 0.012; scene.add(m); return m; };
   SHOW.rings = [neon(3.3, 0.022, [3.2, 0.35, 1.1]), neon(3.55, 0.009, [3.2, 1.6, 0.4]), neon(7.5, 0.035, [0.2, 1.5, 2.6]), neon(12.5, 0.05, [2.2, 0.25, 1.4])];
   SHOW.blades = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
@@ -77,7 +87,7 @@ function initShowroom(renderer) {
   SHOW.sweep = new THREE.PointLight(0xffffff, 0, 9, 1.4); scene.add(SHOW.sweep);
   SHOW.colA = new THREE.Color(0xff2f8a); SHOW.colB = new THREE.Color(0x35d8ff); SHOW.goalA = SHOW.colA.clone(); SHOW.goalB = SHOW.colB.clone(); SHOW.clock = 0;
   scene.add(new THREE.HemisphereLight(0xb8c4ff, 0x140c1c, 0.3));
-  const key = new THREE.SpotLight(0xfff2e6, 1.4, 30, 0.62, 0.8, 1); key.position.set(3.5, 8, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.radius = 4; scene.add(key);
+  const key = new THREE.SpotLight(0xfff2e6, 1.4, 30, 0.62, 0.8, 1); key.position.set(3.5, 8, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.radius = 4; key.shadow.normalBias = 0.025; scene.add(key);
   SHOW.rim = [[0xff3d8b, -7, -3], [0x3fd8ff, 7, -4]].map(([col, x, z]) => { const l = new THREE.DirectionalLight(col, 0.45); l.position.set(x, 3.2, z); scene.add(l); return l; });
 }
 
@@ -87,9 +97,17 @@ function dress(car, env) {
   car.root.traverse(o => {
     for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial && m.envMap !== env) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; }
   });
-  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 0.95 - 0.55 * Math.min(1, (m.color.r + m.color.g + m.color.b) / 2.2) // pale paint needs far less;
+  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 1.35 - 0.75 * Math.min(1, (m.color.r + m.color.g + m.color.b) / 2.2); // pale paint needs far less
 }
 const carReady = car => !car.spec.model || car.ready;
+// the floor's reflection: the car again, upside down, sharing every mesh and material
+function mirrorCar(car) {
+  const m = car.root.clone(true), lights = [];
+  m.traverse(o => { o.castShadow = false; if (o.isLight) lights.push(o); });
+  for (const l of lights) l.parent.remove(l); // an extra light would rebuild every shader
+  m.scale.y = -1; return m;
+}
+function showroomDrop(car) { SHOW.scene.remove(car.root); if (car.mirrored) { SHOW.scene.remove(car.mirrored); car.mirrored = null; } }
 
 // A car seen for the first time has shaders to build, and drawing it before they are ready froze the menu for up to half a second.
 // So they are built behind the current car, and it only rolls in once the graphics driver reports them finished.
@@ -128,7 +146,7 @@ function showroomSelect(car, dir) {
   SHOW.want = car; SHOW.dir = dir || 1; SHOW.rest = 0;
 }
 function showroomLeave() {
-  for (const c of [SHOW.car, SHOW.out, SHOW.want]) if (c) { SHOW.scene.remove(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.visible = true; if (W.envRT) dress(c, W.envRT.texture); }
+  for (const c of [SHOW.car, SHOW.out, SHOW.want]) if (c) { showroomDrop(c); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.visible = true; if (W.envRT) dress(c, W.envRT.texture); }
   SHOW.car = SHOW.out = SHOW.want = null;
 }
 
@@ -137,11 +155,12 @@ function updateShowroom(dt) {
   prefetchCars(dt);
   // swap only once the next car has arrived, so the stage is never empty
   if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want) && warmCar(SHOW.want)) {
-    if (SHOW.out) SHOW.scene.remove(SHOW.out.root);
+    if (SHOW.out) showroomDrop(SHOW.out);
     SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.75; SHOW.pulse = 1; SHOW.paint = -1;
     const c = SHOW.car, s = c.spec; hallName(makerOf(s), modelOf(s));
     const hall = HALL.find(h => h[0].test(s.name)); SHOW.goalA.setHex(hall[1]).convertSRGBToLinear(); SHOW.goalB.setHex(hall[2]).convertSRGBToLinear();
     c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env);
+    if (c.mirrored) SHOW.scene.remove(c.mirrored); c.mirrored = mirrorCar(c); SHOW.scene.add(c.mirrored);
   }
   $('spin').classList.toggle('hide', !SHOW.want || SHOW.want === SHOW.car || SHOW.want.warm === true);
   SHOW.t = Math.min(1, SHOW.t + dt / 0.36);
@@ -150,12 +169,12 @@ function updateShowroom(dt) {
   const e = SHOW.t < 0.5 ? 4 * SHOW.t ** 3 : 1 - Math.pow(-2 * SHOW.t + 2, 3) / 2; // ease in and out
   const rx = Math.cos(SHOW.yaw), rz = -Math.sin(SHOW.yaw); // camera's right
   const slide = (car, off, roll) => {
-    car.root.position.set(rx * off, 0, rz * off);
+    car.root.position.set(rx * off, 0, rz * off); if (car.mirrored) car.mirrored.position.copy(car.root.position);
     for (const w of car.wheels) w.spin.rotation.x = roll / Math.max(w.R || 0.34, 0.25) * (w.side > 0 ? 1 : -1);
   };
   if (SHOW.car && SHOW.car.paintIdx !== SHOW.paint) { SHOW.paint = SHOW.car.paintIdx; dress(SHOW.car, SHOW.env); }
   if (SHOW.car) slide(SHOW.car, SHOW.dir * 12 * (1 - e), -12 * (1 - e));
-  if (SHOW.out) { slide(SHOW.out, -SHOW.dir * 12 * e, 12 * e); if (SHOW.t >= 1) { SHOW.scene.remove(SHOW.out.root); SHOW.out = null; } }
+  if (SHOW.out) { slide(SHOW.out, -SHOW.dir * 12 * e, 12 * e); if (SHOW.t >= 1) { showroomDrop(SHOW.out); SHOW.out = null; } }
   SHOW.pulse = Math.max(0, SHOW.pulse - dt * 1.6);
   const t = SHOW.clock += dt, k = Math.min(1, dt * 3.5), A = SHOW.colA.lerp(SHOW.goalA, k), B = SHOW.colB.lerp(SHOW.goalB, k);
   SHOW.rings[0].material.color.copy(A).multiplyScalar(3.4 + SHOW.pulse * 6); SHOW.rings[0].scale.setScalar(1 + SHOW.pulse * 0.06);
