@@ -11,27 +11,6 @@ kitBuilder = (base => function (scene) {
 const HOLO = { mats: [], time: { value: 0 }, power: { value: 1 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0.001 } };
 const HOLO_TINTS = [0xff2fa0, 0x28e6ff, 0xffa428, 0x9a5cff, 0x37ffb0];
 
-// night-life campaigns, drawn once
-function viceArt(top, bottom, sun, title, sub, ink, scene) {
-  return canvasTex(1024, 512, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(1, bottom); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    const s = x.createLinearGradient(0, 90, 0, 430); s.addColorStop(0, '#fff2a8'); s.addColorStop(1, sun);
-    x.fillStyle = s; x.beginPath(); x.arc(760, 290, 170, 0, TAU); x.fill();
-    x.fillStyle = bottom; for (let i = 0; i < 7; i++) x.fillRect(580, 300 + i * 24, 360, 3 + i * 2); // the sun sliced into the horizon
-    x.fillStyle = '#0a0418';
-    if (scene === 'palms') for (const [px, lean, ht] of [[640, -40, 300], [900, 50, 360], [960, -20, 230]]) {
-      x.strokeStyle = '#0a0418'; x.lineWidth = 16; x.beginPath(); x.moveTo(px, h); x.quadraticCurveTo(px + lean * 0.3, h - ht * 0.6, px + lean, h - ht); x.stroke();
-      for (let k = 0; k < 7; k++) { const a = -Math.PI + k * Math.PI / 6; x.lineWidth = 9; x.beginPath(); x.moveTo(px + lean, h - ht); x.quadraticCurveTo(px + lean + Math.cos(a) * 60, h - ht - 60 + Math.sin(a) * 20, px + lean + Math.cos(a) * 120, h - ht + 30 + Math.sin(a) * 40); x.stroke(); }
-    } else for (let i = 0, px = 540; px < w; i++) { const bw = 34 + (i * 37 % 50), bh = 90 + (i * 83 % 190); x.fillRect(px, h - bh, bw, bh); x.fillStyle = '#ffd27a'; for (let wy = h - bh + 12; wy < h - 14; wy += 24) for (let wx = px + 7; wx < px + bw - 8; wx += 14) if ((wx * 7 + wy) % 5 < 2) x.fillRect(wx, wy, 5, 9); x.fillStyle = '#0a0418'; px += bw + 6; }
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-    x.font = 'italic 900 112px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    x.shadowColor = ink; x.shadowBlur = 34; x.strokeStyle = ink; x.lineWidth = 5;
-    title.forEach((line, i) => { x.fillStyle = '#fff'; x.fillText(line, 54, 178 + i * 116, 560); x.strokeText(line, 54, 178 + i * 116, 560); });
-    x.shadowBlur = 14; x.fillStyle = ink; x.fillRect(56, 324, 380, 7);
-    x.font = '700 36px "Avenir Next", "Helvetica Neue", Arial, sans-serif'; x.fillStyle = '#fff'; x.fillText(sub, 56, 380, 480);
-  }, { repeat: false, aniso: 8 });
-}
-
 const BB_VS = `varying vec2 vUv; varying float vD; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vD=length(mv.xyz); gl_Position=projectionMatrix*mv; }`;
 const BB_FS = `uniform sampler2D uA,uB; uniform float uTime,uPhase,uPower,uFogD,uMode; uniform vec3 uTint,uFog; varying vec2 vUv; varying float vD;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -291,7 +270,7 @@ buildBillboards = function (scene) {
   const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
   H.spill = H.mats.map(m => { const o = new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); o.color = m.tint; return o; }); // pavement takes the colour on the screen
   let k = 0;
-  const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo';
+  const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo', hk = W.map.city === 'hongkong', miami = W.map.city === 'miami';
   if (nyc) {
     // Dramatic overhead Times Square LED media gantries
     for (const f of [0.055, 0.088, 0.118, 0.312]) {
@@ -311,6 +290,13 @@ buildBillboards = function (scene) {
       const ss = f * W.L;
       if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
       holoCurved(scene, ss, side * (WALK + 1.0), 5.8, 7.2, 8.8, k++);
+    }
+  } else if (hk || miami) {
+    // Curved waterfront/downtown LED wrap-around spectaculars
+    for (const [f, side] of hk ? [[0.06, 1], [0.24, -1], [0.42, 1], [0.84, -1]] : [[0.68, 1], [0.76, -1], [0.88, 1]]) {
+      const ss = f * W.L;
+      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
+      holoCurved(scene, ss, side * (WALK + 1.0), 5.6, 6.8, 8.6, k++);
     }
   }
   for (let s = 55; s < W.L - 40;) {
