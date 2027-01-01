@@ -189,6 +189,14 @@ class RoadFleet {
       map.anisotropy = 8;
     }
     const paint = roadBodyMaterial(name === 'bus' || name === 'decker', art);
+    if (name === 'tanker') {
+      // Keep the large stainless barrel from blowing out to flat white under bright night neon/sky env maps.
+      paint.envMapIntensity = 0.72;
+      paint.color.setRGB(0.82, 0.84, 0.86);
+    } else if (name === 'van') {
+      paint.envMapIntensity = 0.92;
+      paint.color.setRGB(0.90, 0.91, 0.93);
+    }
     if (map) paint.map = map;
     paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
     const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map: map || null, roughness: 0.42, metalness: 0.45, side: THREE.DoubleSide });
@@ -210,6 +218,20 @@ class RoadFleet {
         const set = this.heavy[name] = this.addSet(batch, capacity, name, data, null, false, this.wheels[1]);
         set.wheels = this.wheels;
         if (name === heavyName('bus')) heavyDrawn.add('bus');
+        continue;
+      }
+      if (name === 'van') {
+        // Give the commercial van a crisp painted-panel roughness/seam map instead of the plain white placeholder JPEG.
+        const map = canvasTex(256, 256, (x, w, h) => {
+          const g = x.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#eef0f2'); g.addColorStop(0.55, '#dfe3e8'); g.addColorStop(1, '#bcc2c9');
+          x.fillStyle = g; x.fillRect(0, 0, w, h);
+          x.fillStyle = 'rgba(24,28,34,0.16)';
+          for (const px of [64, 128, 192]) x.fillRect(px, 0, 2, h);
+          x.fillRect(0, h * 0.62, w, 3);
+        }, { repeat: false });
+        const set = this.heavy[name] = this.addSet(batch, capacity, name, data, map, false, this.wheels[1]);
+        heavyDrawn.add(name);
         continue;
       }
       new THREE.TextureLoader().load(data.tex, map => {
