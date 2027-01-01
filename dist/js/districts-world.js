@@ -402,3 +402,46 @@
 // New York: no gold-lit maglev. Its deck and dashed underside filled the sky between the towers; the builder lives in
 // districts-neon.js, so it is switched off from here.
 NEON.maglev = (base => (api, o) => { if (api.id !== 'nyc') base(api, o); })(NEON.maglev);
+
+// ---------- imported buildings: no two neighbours alike ----------
+// The kit repeats a few dozen models in every city. Each copy already carries its own number (vTag.w), so the one shared
+// material gives it a stone cast, coursing, weather and blinds of its own. No extra material, mesh or draw call.
+cityMaterial = (base => function () {
+  const m = base(), compile = m.onBeforeCompile;
+  m.onBeforeCompile = sh => {
+    compile(sh);
+    sh.uniforms.uVary = { value: { nyc: 1, london: 0.8, sf: 0.55, sydney: 0.6, hongkong: 0.6, tokyo: 0.4, paris: 0.35, dubai: 0.35 }[W.map.city] || 0.3 };
+    const swap = (from, to) => { if (sh.fragmentShader.includes(from)) sh.fragmentShader = sh.fragmentShader.replace(from, to); else console.warn('facade variation: citymodels shader changed at', from); };
+    swap('float cmGlass, cmLevel,', 'uniform float uVary; float cmBlind = 0.0; vec3 cmCloth = vec3(0.0); float cmGlass, cmLevel,');
+    swap('diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));', `diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));
+  {
+    float b = vTag.w, h1 = ch(vec2(b * 91.7, 3.1)), h2 = ch(vec2(b * 57.3, 11.9)), h3 = ch(vec2(b * 23.1, 7.7)), solid = (1.0 - cmGlass) * uVary;
+    // tone: sooty, buff, red, cold grey or washed
+    vec3 hue = h1 < 0.2 ? vec3(0.68, 0.67, 0.68) : h1 < 0.4 ? vec3(1.14, 0.98, 0.8) : h1 < 0.6 ? vec3(0.98, 0.76, 0.68) : h1 < 0.8 ? vec3(0.82, 0.92, 1.04) : vec3(1.12, 1.1, 1.04);
+    diffuseColor.rgb *= mix(vec3(1.0), hue, solid);
+    // coursing: this building's own block height, with a joint and a little difference from block to block
+    float course = mix(0.26, 0.66, h2), row = floor(vWp.y / course), blockAt = vS / (course * 2.4) + 0.5 * mod(row, 2.0);
+    float fine = 1.0 - smoothstep(0.15, 0.45, fwidth(vWp.y) / course);
+    float joint = max(step(0.9, fract(vWp.y / course)), step(0.95, fract(blockAt)));
+    diffuseColor.rgb *= 1.0 - solid * fine * (0.2 * joint + 0.22 * (ch(vec2(floor(blockAt), row)) - 0.5));
+    // weather: rain runs and patched damp, heavier on some buildings than others
+    float runs = smoothstep(0.5, 0.85, cn(vec2(vS * (1.2 + 1.6 * h3), vWp.y * 0.1 + b * 40.0))), patches = smoothstep(0.55, 0.8, cn(vec2(vS, vWp.y) * 0.23 + b * 17.0));
+    diffuseColor.rgb *= 1.0 - solid * (0.1 + 0.28 * h3) * max(runs, patches * 0.7);
+    // pale granite steps and plinths sit right under the lamps: hold them to a mid stone
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), cap = mix(0.14, 0.3, smoothstep(1.4, 2.8, vWp.y));
+    if (vWp.y < 2.8) diffuseColor.rgb *= min(1.0, mix(1.0, cap / max(lum, 0.001), 1.0 - cmGlass));
+    // windows: blinds and curtains let down to different heights, in this building's cloth
+    if (cmGlass > 0.0 && vWp.y > vFh.y) {
+      float up = (vWp.y - vFh.y) / vFh.x, pane = floor(cmLevel * 130.0 + 0.5), dice = ch(vec2(pane + vTag.y * 7.0, floor(up) * 5.0 + b * 31.0));
+      cmCloth = h3 < 0.25 ? vec3(0.5, 0.44, 0.32) : h3 < 0.5 ? vec3(0.55, 0.55, 0.52) : h3 < 0.7 ? vec3(0.36, 0.17, 0.08) : h3 < 0.85 ? vec3(0.12, 0.2, 0.24) : vec3(0.42, 0.3, 0.14);
+      cmBlind = step(0.42, dice) * step(0.88 - 0.6 * fract(dice * 7.0), fract(up)) * cmGlass;
+      float slat = h2 < 0.5 ? 0.76 + 0.24 * step(0.3, fract(vWp.y * 11.0)) : 0.8 + 0.2 * sin(vS * 34.0);
+      cmCloth *= mix(0.88, slat, cmNear);
+      diffuseColor.rgb = mix(diffuseColor.rgb, cmCloth * mix(0.75, 0.35, step(0.3, uNight)), cmBlind * 0.85);
+    }
+  }`);
+    swap('totalEmissiveRadiance += room * mix(0.035, 1.0, on)', 'room = mix(room, cmCloth * lamp * 0.9, cmBlind);\n      totalEmissiveRadiance += room * mix(0.035, 1.0, on)');
+  };
+  m.customProgramCacheKey = () => 'citymodels-varied';
+  return m;
+})(cityMaterial);
