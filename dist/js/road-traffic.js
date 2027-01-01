@@ -205,11 +205,17 @@ class RoadFleet {
   }
   addHeavy(batch, capacity) {
     for (const [name, data] of Object.entries(window.HEAVY_BODIES)) {
+      const cleanBus = name === 'bus' || name === 'decker';
+      if (cleanBus) {
+        const set = this.heavy[name] = this.addSet(batch, capacity, name, data, null, false, this.wheels[1]);
+        set.wheels = this.wheels;
+        if (name === heavyName('bus')) heavyDrawn.add('bus');
+        continue;
+      }
       new THREE.TextureLoader().load(data.tex, map => {
         const set = this.heavy[name] = this.addSet(batch, capacity, name, data, map, !!data.art);
         if (set.wheels[0]) set.wheels[1] = set.wheels[1] || this.wheels[1];
         if (name === 'truck') heavyDrawn.add('boxtruck');
-        else if (name === 'bus' || name === 'decker') { if (name === heavyName('bus')) heavyDrawn.add('bus'); }
         else heavyDrawn.add(name);
       });
     }

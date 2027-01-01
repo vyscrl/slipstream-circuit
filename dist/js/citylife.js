@@ -158,23 +158,30 @@ function seaMaterial() {
     #include <fog_pars_fragment>
     void main(){
       vec3 V=cameraPosition-vW; float dist=max(length(V),0.001); V/=dist;
-      vec2 broad=texture2D(uWave,vW.xz*0.066+vec2(0.009,0.004)*uTime).rg*2.0-1.0;
-      vec2 fine=texture2D(uWave,vW.zx*0.19-vec2(0.012,0.017)*uTime).gr*2.0-1.0;
-      vec2 slope=(broad*0.17+fine*0.065)/(1.0+dist*0.003);
+      vec2 w1=texture2D(uWave,vW.xz*0.042+vec2(0.011,0.005)*uTime).rg*2.0-1.0;
+      vec2 w2=texture2D(uWave,vW.zx*0.115-vec2(0.016,0.021)*uTime).gr*2.0-1.0;
+      vec2 w3=texture2D(uWave,vW.xz*0.28+vec2(-0.024,0.018)*uTime).rg*2.0-1.0;
+      float atten=1.0/(1.0+dist*0.0024);
+      vec2 slope=(w1*0.16+w2*0.095+w3*0.042)*atten;
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
-      vec3 R=reflect(-V,n); R.y=abs(R.y);
-      vec3 sky=mix(uHor,uMid,smoothstep(0.0,0.26,R.y)); sky=mix(sky,uTop,smoothstep(0.18,0.8,R.y));
+      vec3 R=reflect(-V,n); R.y=max(abs(R.y),0.002);
+      vec3 sky=mix(uHor,uMid,smoothstep(0.0,0.28,R.y)); sky=mix(sky,uTop,smoothstep(0.2,0.85,R.y));
       if(uPic>0.0){
         vec3 reflected=mix(skyPhoto(uPicA,uOffA,R),skyPhoto(uPicB,uOffB,R),uFade);
         float light=dot(reflected,vec3(0.2126,0.7152,0.0722));
-        sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.77);
+        sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.82);
       }
-      sky+=uGlow*exp(-R.y*6.0)*0.52;
-      float f=0.04+0.96*pow(1.0-max(dot(n,V),0.0),5.0);
-      vec3 deep=mix(vec3(0.012,0.055,0.075),vec3(0.004,0.012,0.028),uNight)+uTop*0.06;
-      vec3 c=mix(deep,sky*0.85,clamp(f,0.0,0.9));
+      sky+=uGlow*exp(-R.y*5.5)*0.58;
+      float ndv=max(dot(n,V),0.0);
+      float f=0.03+0.97*pow(1.0-ndv,4.6);
+      float crest=smoothstep(0.45,0.95,w1.x+w2.y)*atten;
+      vec3 shallow=mix(vec3(0.022,0.125,0.145),vec3(0.006,0.024,0.044),uNight);
+      vec3 deep=mix(vec3(0.008,0.048,0.078),vec3(0.003,0.010,0.026),uNight)+uTop*0.05;
+      vec3 body=mix(deep,shallow,0.32+0.42*ndv+0.26*crest);
+      vec3 c=mix(body,sky*0.92,clamp(f,0.0,0.92));
+      c+=mix(vec3(0.18,0.24,0.26),vec3(0.04,0.06,0.08),uNight)*smoothstep(0.72,1.15,w2.x+w3.y)*atten*0.28;
       float sd=max(dot(R,uSunDir),0.0);
-      c+=uSun*(pow(sd,380.0)*3.2+pow(sd,40.0)*0.16)*(1.0-uNight*0.65);
+      c+=uSun*(pow(sd,460.0)*4.2+pow(sd,54.0)*0.22+pow(sd,14.0)*0.04)*(1.0-uNight*0.72);
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
