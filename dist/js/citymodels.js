@@ -110,6 +110,7 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
   }
   vec2 wall2 = vec2(vS, vWp.y);
   float weather = mix(0.86, 1.08, cn(wall2 * vec2(0.35, 0.16) + vTag.w * 9.0)) * mix(0.72, 1.0, smoothstep(-0.2, 2.6, vWp.y)); // soot and damp, heaviest at the pavement
+  weather *= mix(0.55, 1.0, smoothstep(0.7, 1.9, vWp.y)); // splash and grime: pale granite plinths and steps glared at lamp height
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
   diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight)); // unlit rooms go dark behind the glass`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.16, cmGlass);')
