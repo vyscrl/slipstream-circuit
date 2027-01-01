@@ -286,7 +286,7 @@ function attachCockpit(car, S) {
     // Cover donor dash lettering cleanly and mask the donor's glowing dial behind the steering wheel
     facing(canvasTex(512, 112, (x, w, h) => { x.fillStyle = '#0a0b0f'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.14)'; x.lineWidth = 4; x.strokeRect(4, 4, w - 8, h - 8); x.fillStyle = '#cfd5de'; x.textAlign = 'center'; x.textBaseline = 'middle'; let size = 46; do x.font = `italic 700 ${size--}px "Avenir Next", sans-serif`; while (x.measureText(S.name.toUpperCase()).width > w - 32); x.fillText(S.name.toUpperCase(), w / 2, h / 2); }, { repeat: false }), 0.22, 0.044, at(c.x - 0.8, 0.008, 0.175), group, -0.3);
     { // matte cowl mask over donor's circular yellow dial so only our crisp digital cluster shows
-      const mask = new THREE.Mesh(new THREE.ShapeGeometry(pill(0.24, 0.15, 0.045), 10), new THREE.MeshStandardMaterial({ color: C(0x0b0c10), roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide }));
+      const mask = new THREE.Mesh(new THREE.ShapeGeometry(pill(0.24, 0.15, 0.045), 10), new THREE.MeshStandardMaterial({ color: C(0x0b0c10), roughness: 0.96, metalness: 0, envMapIntensity: 0.08, side: THREE.DoubleSide }));
       mask.position.copy(at(c.x, 0.095, 0.105));
       mask.rotation.set(-0.14, Math.PI, 0, 'YXZ');
       group.add(mask);
@@ -295,7 +295,9 @@ function attachCockpit(car, S) {
       const shell = new THREE.MeshStandardMaterial({ color: C(0x0d0d10), roughness: 0.3, metalness: 0.5, envMapIntensity: 0.6 });
       const house = (w, h, p, tilt) => { const g = new THREE.Group(); g.position.copy(p); g.rotation.set(tilt, Math.PI, 0, 'YXZ'); group.add(g);
         const bezel = new THREE.Mesh(new THREE.ExtrudeGeometry(pill(w + 0.012, h + 0.012, 0.022), { depth: 0.018, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 10 }), shell); bezel.position.z = -0.024; bezel.castShadow = bezel.receiveShadow = true; g.add(bezel);
-        const sheet = new THREE.Mesh(new THREE.ShapeGeometry(pill(w, h, 0.016), 8), new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false })); sheet.material.userData.glass = true; sheet.position.z = 0.002; sheet.renderOrder = 9; g.add(sheet); };
+        const face = new THREE.ShapeGeometry(pill(w, h, 0.016), 8), p0 = face.attributes.position, uv = face.attributes.uv;
+        for (let i = 0; i < p0.count; i++) uv.setXY(i, p0.getX(i) / w + 0.5, p0.getY(i) / h + 0.5);
+        const sheet = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: glareTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); sheet.position.z = 0.002; sheet.renderOrder = 9; g.add(sheet); };
       house(0.235, 0.092, at(c.x, 0.19, 0.05), -0.14);
       I.leds = shiftLights(group, at(c.x, 0.246, 0.048)); house(0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), -0.22);
     }
@@ -336,6 +338,27 @@ float cabEdge = pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 
 reflectedLight.indirectDiffuse += (diffuseColor.rgb * 2.1 + 0.014) * cabTint * cabLift * (0.3 + 1.1 * cabKey);
 reflectedLight.indirectSpecular += cabTint * cabEdge * mix(0.07, 0.04, uCabNight);`);
 }
+
+// A dash screen holds one texel per screen pixel: drawn in its own w x h units onto a canvas sized for the
+// window, and sampled without mipmaps, which would soften the type and be rebuilt on every upload.
+function screenRes(tex, cv, w, h, share) { // share: screen width as a fraction of the view height
+  const k = clamp(Math.round(innerHeight * pr * share / w * 8) / 8, 0.75, 1.5), cw = Math.round(w * k), ch = Math.round(h * k);
+  if (cv.width !== cw || cv.height !== ch || tex.generateMipmaps) {
+    tex.dispose(); cv.width = cw; cv.height = ch;
+    tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.anisotropy = 8;
+  }
+  const x = cv.getContext('2d'); x.setTransform(cw / w, 0, 0, ch / h, 0, 0); return x;
+}
+let GLARE = null; // cover glass: a soft window reflection and the shadow of the bezel lip, shared and never redrawn
+const glareTex = () => GLARE || (GLARE = canvasTex(256, 128, (x, w, h) => {
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  const band = x.createLinearGradient(0, 0, w * 0.55, h * 1.25);
+  [[0, 46], [0.22, 20], [0.4, 6], [0.5, 22], [0.56, 7], [1, 0]].forEach(([at, v]) => band.addColorStop(at, `rgb(${v * 0.8 | 0},${v * 0.92 | 0},${v})`));
+  x.fillStyle = band; x.fillRect(0, 0, w, h);
+  const lip = x.createLinearGradient(0, 0, 0, h * 0.14);
+  lip.addColorStop(0, 'rgba(150,175,205,.22)'); lip.addColorStop(1, 'rgba(150,175,205,0)');
+  x.fillStyle = lip; x.fillRect(0, 0, w, h * 0.14);
+}, { repeat: false }));
 
 // ---------- instrument cluster: tach, mph/kmh speedometer, gear, nitro ----------
 const spdUnit = () => (typeof units === 'undefined' || units) ? [1, 'MPH'] : [1.609344, 'KM/H'];
@@ -420,7 +443,6 @@ function drawTrackCluster(x, s, acc, hex) {
   if (red) { x.fillStyle = '#ff2f55'; x.font = '900 14px "Avenir Next", sans-serif'; x.fillText('▲ SHIFT ▲', 256, 180); }
   if (s.hb) { x.fillStyle = '#ff4339'; x.font = '800 13px "Avenir Next", sans-serif'; x.fillText('(P)', 64, 178); }
   if (s.lights) { x.fillStyle = '#48e898'; x.font = '800 12px "Avenir Next", sans-serif'; x.fillText('LOW BEAM', 120, 178); }
-  glassSheen(x, 512, 200);
 }
 
 // Porsche and Ferrari put one big tachometer dead centre: silver-on-black for Stuttgart, yellow for Maranello.
@@ -447,7 +469,6 @@ function drawCentreTach(x, s, acc, yellow) {
   x.fillStyle = '#9bb0c4'; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText('NITRO', 428, 182);
   if (s.hb) { x.fillStyle = '#ff4339'; x.fillText('(P)', 50, 174); }
   if (s.lights) { x.fillStyle = '#48e898'; x.fillText('LIGHTS', 112, 174); }
-  glassSheen(x, 512, 200);
 }
 
 function drawCluster(car, s) {
@@ -455,8 +476,12 @@ function drawCluster(car, s) {
   const rpmFrac = clamp(s.rpm / s.redline, 0, 1);
   if (I.nativeCabin) return drawConceptCluster(I, s);
   const classic = /^(m3e30|m3e36|p930|kenmeri|miata|rx7|r34)$/.test(car.spec.id);
-  const x = I.clusterCanvas.getContext('2d'), w = 512, h = 200, acc = classic ? '#ffad56' : car.accent || '#4fe6ff';
-  const cv = I.clusterCanvas; if (cv.height !== h) cv.height = h;
+  const w = 512, h = 200, acc = classic ? '#ffad56' : car.accent || '#4fe6ff';
+  const x = screenRes(I.clusterTex, I.clusterCanvas, w, h, 0.45);
+  // nothing on the dial moved: keep the texture the card already has
+  const key = [Math.round(spd), Math.round(s.rpm / 25), s.gearLabel, Math.round(s.nitro * 96), s.boost > 0.5, s.hb, s.lights, unitLbl, acc, I.clusterCanvas.width].join();
+  if (key === I.clusterKey) return;
+  I.clusterKey = key;
   const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0f1420'); g.addColorStop(0.55, '#070a10'); g.addColorStop(1, '#020305');
   x.clearRect(0, 0, w, h); x.fillStyle = g;
   x.beginPath(); x.moveTo(64, 4); x.lineTo(448, 4); x.quadraticCurveTo(510, 18, 508, 196); x.lineTo(4, 196); x.quadraticCurveTo(2, 18, 64, 4); x.fill();
@@ -520,13 +545,12 @@ function drawCluster(car, s) {
   x.fillStyle = s.boost > 0.5 ? '#fff' : '#8fa0b5'; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText(s.boost > 0.5 ? 'BOOST' : 'NITRO', 256, 160);
   x.fillStyle = s.hb ? '#ff3040' : '#252e3c'; x.fillText('(P)', 224, 179);
   x.fillStyle = s.lights ? '#44e896' : '#252e3c'; x.fillText('LIGHTS', 284, 179);
-  glassSheen(x, w, h);
   I.clusterTex.needsUpdate = true;
 }
 // ---------- centre screen: live nav with traffic blips, G-meter, lap %, radio EQ ----------
 function drawDash(car, v, road, radio) {
   const I = car.interior; if (!I.dashCanvas) return;
-  const x = I.dashCanvas.getContext('2d'), w = 384, h = 224, acc = car.accent || '#4fe6ff';
+  const w = 384, h = 224, x = screenRes(I.dashTex, I.dashCanvas, w, h, 0.352), acc = car.accent || '#4fe6ff';
   x.fillStyle = car.navBg || (car.navBg = '#' + new THREE.Color(acc).lerp(new THREE.Color(0x0e1830), 0.9).getHexString()); x.fillRect(0, 0, w, h);
   const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), i0 = road >= 0 ? road : 0;
   // Subtle radar grid behind map
@@ -590,6 +614,5 @@ function drawDash(car, v, road, radio) {
   }
   x.fillStyle = '#dce6f2'; x.textAlign = 'right'; x.font = '800 22px "Avenir Next", sans-serif';
   x.fillText(Math.abs(v.latG).toFixed(1) + ' G', w - 12, 203);
-  glassSheen(x, w, h);
   I.dashTex.needsUpdate = true;
 }

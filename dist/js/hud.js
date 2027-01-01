@@ -8,10 +8,10 @@ const HUD = (() => {
 #speedo,#nitro,#tod,#asst{display:none!important}
 #dial{position:absolute;right:18px;bottom:10px;width:292px;height:292px}
 #mapName{position:absolute;left:20px;bottom:20px;min-width:190px;padding:10px 14px 11px;border-left:3px solid var(--cyan);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.34));border-radius:0 8px 8px 0;font-size:11px;font-weight:900;letter-spacing:.26em;text-transform:uppercase}
-#mapName b{display:block;color:var(--amber);font-size:9.5px;letter-spacing:.18em;margin-top:3px;font-weight:800}
+#mapName b{display:block;color:var(--amber);font-size:10.5px;letter-spacing:.18em;margin-top:3px;font-weight:800}
 #mapName .lapbar{height:3px;margin-top:7px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
 #mapName .lapbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--amber));transition:width .25s linear}
-#trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.3));border-radius:0 10px 10px 0;font-size:8.5px;font-weight:800;letter-spacing:.26em;color:var(--mute)}
+#trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.3));border-radius:0 10px 10px 0;font-size:9.5px;font-weight:800;letter-spacing:.22em;color:rgba(246,244,255,.72)}
 #trip b{display:block;margin-top:2px;font-size:18px;font-style:italic;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
 #hudState{position:absolute;right:24px;bottom:304px;padding:3px 11px;border-radius:14px;font-size:9.5px;font-weight:900;letter-spacing:.24em;background:rgba(79,230,255,.22);border:1px solid rgba(79,230,255,.55);color:#d7fbff;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #hudState.on{opacity:1;transform:none}
@@ -108,7 +108,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     x.fillStyle = boostOn ? '#e8fcff' : '#f6f4ff';
     x.font = 'italic 900 72px "Avenir Next", sans-serif'; x.fillText(String(speed), c, c + 18);
     x.shadowBlur = 4;
-    x.fillStyle = 'rgba(246,244,255,.68)'; x.font = '800 11px "Avenir Next", sans-serif'; x.fillText(units ? 'M P H' : 'K M / H', c, c + 39);
+    x.fillStyle = 'rgba(246,244,255,.68)'; x.font = '800 12px "Avenir Next", sans-serif'; x.fillText(units ? 'M P H' : 'K M / H', c, c + 39);
     // Boxed gear indicator pill
     x.fillStyle = lim ? 'rgba(255,47,85,.32)' : 'rgba(255,176,46,.12)';
     x.strokeStyle = lim ? '#ff2f55' : 'rgba(255,176,46,.65)'; x.lineWidth = 1.8;
@@ -117,8 +117,8 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     x.font = 'italic 900 30px "Avenir Next", sans-serif'; x.fillText(gear, c, c + 84);
     x.shadowBlur = 0;
     // Top micro labels
-    x.fillStyle = boostOn ? '#8ff6ff' : 'rgba(246,244,255,.52)';
-    x.font = '800 9.5px "Avenir Next", sans-serif'; x.fillText(boostOn ? 'B O O S T' : 'N I T R O', c, c - 50);
+    x.fillStyle = boostOn ? '#8ff6ff' : 'rgba(246,244,255,.66)';
+    x.font = '800 11px "Avenir Next", sans-serif'; x.fillText(boostOn ? 'B O O S T' : 'N I T R O', c, c - 50);
     if (lim) {
       x.fillStyle = '#ff2f55'; x.font = '900 10px "Avenir Next", sans-serif'; x.fillText('▲ S H I F T ▲', c, c - 68);
     }
