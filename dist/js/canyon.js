@@ -433,11 +433,14 @@ function dressFront(put, has, o) {
   if (has.has('flowers') && r() < 0.2) prop('flowers', along(), 0.15, 0.65);
   if (has.has('arcade') && r() < 0.75) run('arcade', 3.2, 0.95, 0.1);
   if (has.has('bollard')) for (let u = -width / 2 + 1; u < width / 2; u += 3.4) prop('bollard', u, 0.15, kerb + 0.3);
-  if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0, 0.62);
+  if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0.2, 0.62);
   if (has.has('stall') && r() < 0.45) prop('stall', along(), 0.15, 0.8);
-  if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), 3.8 * (1 - k), 0.05, 0, 1, k, 0.8); }
+  // claimFrontage reads anything set below 0.2 m as pavement furniture. Bays, fins and scaffolds hang on this frontage's
+  // own wall, so they sit at MOUNT and leave with it when an imported building takes the lot.
+  const MOUNT = 0.2;
+  if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), Math.max(MOUNT, 3.8 * (1 - k)), 0.05, 0, 1, k, 0.8); }
   if (has.has('meter') && r() < 0.6) prop('meter', along(), 0.15, kerb + 0.25);
-  if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
+  if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0.2, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
   if (has.has('umbrella') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('umbrella', along(), 0.15, R(0.9, 1.4), 0, 1, 0.87);
   if (has.has('kiosk') && r() < 0.3) prop('kiosk', along(), 0.15, 1.25, 0, 1, 0.73);
   if (has.has('verandah')) run('verandah', 6.4, 1.6);
