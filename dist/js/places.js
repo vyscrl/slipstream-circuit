@@ -13,7 +13,7 @@ function placeMaterials() {
     stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
     gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
-    hill: skin('stone', flat(0x3c4a2c, { roughness: 1 }), { scale: 24, bump: 1.4 }), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
+    hill: skin('stone', flat(0x33452a, { roughness: 1 }), { scale: 24, bump: 1.4, strength: 0.25 }), canopy: flat(0x334a28, { roughness: 1 }), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
     ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('concrete', flat(0x5a5650, { roughness: 0.7 })),
     pane: skyGlass(), slate: skin('stone', flat(0x3a414c, { roughness: 0.5, metalness: 0.4 }), { scale: 2.2, strength: 0.7 }),
     lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
@@ -93,6 +93,21 @@ function archWindow(t, mat, x, y, z, ry, w, h, k = 0.8) {
 // a string course or cornice: two stepped mouldings round a block
 function course(t, mat, w, d, x, y, z, out = 0.45) {
   t.box(mat, w + out, 0.3, d + out, x, y, z); t.box(mat, w + out * 2, 0.35, d + out * 2, x, y + 0.32, z);
+}
+
+// a hillside with gullies and spurs, clothed in tree crowns where it is not too steep
+function crag(t, rx, ry, rz, x, y, z, seed, trees = 0) {
+  const r = localRand(seed), ph = [r() * TAU, r() * TAU, r() * TAU];
+  const lump = (u, v, w) => 1 + 0.17 * Math.sin(u * 3.1 + ph[0] + v * 2.3) * Math.sin(w * 2.7 + ph[1]) + 0.09 * Math.sin(u * 7.3 + w * 5.1 + ph[2]) + 0.05 * Math.sin(v * 13 + u * 11) * Math.sin(w * 12 + ph[0]) + 0.025 * Math.sin(u * 29 + v * 23 + w * 31);
+  const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P.getZ(i), k = lump(u, v, w); P.setXYZ(i, u * k * rx, v * k * ry, w * k * rz); }
+  g.computeVertexNormals();
+  t.add('hill', g.translate(x, y, z));
+  for (let i = 0; i < trees * 2.4; i++) {
+    const v = Math.pow(r(), 1.3) * 0.92, a = r() * TAU, q = Math.sqrt(1 - v * v), u = Math.cos(a) * q, w = Math.sin(a) * q, k = lump(u, v, w), s = 1.3 + r() * 1.5;
+    const py = v * k * ry + y; if (py < 1) continue;
+    t.add('canopy', new THREE.IcosahedronGeometry(s, 0).scale(1, 0.7 + r() * 0.5, 1).rotateY(r() * 6).translate(u * k * rx + x, py - s * 0.35, w * k * rz + z));
+  }
 }
 
 // ----- New York -----
@@ -235,13 +250,17 @@ function transamerica(t) { // quartz-clad four-sided pyramid with its two side w
   t.box('red', 0.8, 0.8, 0.8, 0, 181);
 }
 function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
-  t.box('stone', 100, 14, 16, 0, 7, -3); t.box('dark', 102, 1.4, 18, 0, 14.7, -3); t.box('stone', 40, 5, 12, 0, 17.5, -3);
-  for (let x = -46; x <= 46; x += 7.66) { t.box('lit', 4.2, 6, 0.3, x, 4, 5.2); t.add('lit', new THREE.CircleGeometry(2.1, 16, 0, Math.PI).translate(x, 7, 5.36)); t.add('dark', new THREE.TorusGeometry(2.3, 0.3, 5, 16, Math.PI).translate(x, 7, 5.3)); }
+  t.box('stone', 100, 14, 16, 0, 7, -3); t.box('slate', 102, 1.4, 18, 0, 14.7, -3); t.box('stone', 40, 5, 12, 0, 17.5, -3);
+  for (let x = -46; x <= 46; x += 7.66) { archWindow(t, 'stone', x, 1, 5, 0, 4.4, 8.4, 0); archRing(t, 'stone', 0.7, 0.8, { a: 2.5, spring: 6.2 }, x, 1, 5.2); }
+  for (let x = -49.8; x <= 50; x += 7.66) { t.box('stone', 1.1, 13, 0.7, x, 7.2, 5.2); t.box('stone', 1.7, 0.6, 1.1, x, 13.5, 5.2); }
+  course(t, 'stone', 100, 16, 0, 10.9, -3, 0.35); course(t, 'stone', 100, 16, 0, 13.7, -3, 0.8);
+  for (const y of [30, 40, 49.6, 60]) course(t, 'stone', y > 50 ? 8 : 11, y > 50 ? 8 : 11, 0, y, -3, 0.35);
+  for (const ry of [0, Math.PI / 2, -Math.PI / 2]) for (const u of [-3, 0, 3]) archWindow(t, 'stone', u * Math.cos(ry) + 5.55 * Math.sin(ry), 31, -3 - u * Math.sin(ry) + 5.55 * Math.cos(ry), ry, 1.6, 7, 0);
   t.box('stone', 11, 30, 11, 0, 35, -3); t.box('stone', 12.4, 1.6, 12.4, 0, 50.5, -3); t.box('stone', 8, 10, 8, 0, 56, -3); t.box('stone', 6, 6, 6, 0, 64, -3);
   t.cyl('copper', 0.4, 4.4, 8, 0, 71, -3, 8); t.cyl('steel', 0.15, 0.3, 8, 0, 79, -3, 6);
   const face = canvasTex(128, 128, c => { c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false });
   for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
-  t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 3, 0, 12.6, 5.4);
+  t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 2.2, 0, 12.6, 6.1);
 }
 // a sash window on a wall facing ry: dark glass, painted surround, hood and sill
 function sashWindow(t, x, y, z, ry, w, h, trim = 'white') {
@@ -289,7 +308,17 @@ function paintedLadies(t) { // Victorian row: clapboard, angled bay windows, por
   });
 }
 function palaceOfFineArts(t) { // terracotta dome on an open colonnade
-  for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; t.cyl('stone', 1.1, 1.3, 22, Math.cos(a) * 14, 11, Math.sin(a) * 14, 12); t.box('stone', 3.4, 1.4, 3.4, Math.cos(a) * 14, 22.6, Math.sin(a) * 14); }
+  const arch = { a: 4.2, spring: 14.5, k: 0 };
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8 + TAU / 16, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
+    for (const u of [-1.2, 1.2]) { const px = x - Math.sin(a) * u, pz = z + Math.cos(a) * u; t.cyl('stone', 0.72, 0.86, 19, px, 11.6, pz, 16); t.cyl('stone', 1.15, 0.72, 1.3, px, 21.7, pz, 16); t.cyl('stone', 1.0, 1.05, 0.5, px, 2.3, pz, 16); }
+    t.box('stone', 4.4, 2, 4.4, x, 1, z, -a); t.box('stone', 4.6, 1, 4.6, x, 22.8, z, -a);
+    const mid = i * TAU / 8 + TAU / 8, r = 14 * Math.cos(TAU / 16);
+    archWall({ add: (m, g) => t.add(m, g.rotateY(Math.PI / 2 - mid).translate(Math.cos(mid) * r, 0, Math.sin(mid) * r)) }, 'stone', 10.8, 8, 1.4, { a: 4.4, spring: 0.01, k: 0 }, 0, 15.6, 0);
+    t.add('stone', new THREE.BoxGeometry(0.55, 11, 0.9).rotateZ(0).translate(0, 0, 0).rotateY(-a).translate(Math.cos(a) * 12.6, 31, Math.sin(a) * 12.6));
+  }
+  for (const [y, rad] of [[23.6, 16.4], [27.4, 16.7], [31, 13.4]]) t.cyl('stone', rad, rad, 0.5, 0, y, 0, 32);
+  for (let i = 0; i < 16; i++) { const a = i * TAU / 16; t.add('stone', new THREE.TorusGeometry(12.45, 0.18, 5, 20, Math.PI / 2).scale(1, 0.85, 1).rotateY(a).translate(0, 31, 0)); }
   t.cyl('stone', 16, 16, 4, 0, 25.2, 0, 8, Math.PI / 8); t.cyl('stone', 13, 13, 4, 0, 29, 0, 24);
   t.add('vermilion', new THREE.SphereGeometry(12.4, 28, 12, 0, TAU, 0, Math.PI / 2).scale(1, 0.85, 1).translate(0, 31, 0));
   t.cyl('lit', 2, 2, 1.6, 0, 42, 0, 12);
@@ -326,7 +355,7 @@ function marinHeadlands(scene, M, from, to) { // bare coastal hills either side 
   const r = localRand(101);
   for (const side of [-1, 1]) for (let s = from; s < to; s += 60) {
     const h = 14 + r() * 30, t = landmark(scene, M, s, side * (62 + r() * 25));
-    t.add('hill', new THREE.IcosahedronGeometry(1, 2).scale(44, h, 30 + r() * 12).translate(0, -2, -8));
+    crag(t, 44, h, 30 + r() * 12, 0, -2, -8, 100 + s + side, 70);
     for (let i = 0; i < 7; i++) t.add('leaf', new THREE.IcosahedronGeometry(1.4 + r() * 1.8, 0).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
     for (let i = 0; i < 3; i++) t.add('rock', new THREE.IcosahedronGeometry(1 + r() * 1.6, 0).translate(r() * 60 - 30, 0.4, 36 + r() * 10));
     t.done();

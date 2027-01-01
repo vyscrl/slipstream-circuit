@@ -151,7 +151,8 @@ function burjKhalifa(t) {
 function burjAlArab(t) { // the sail on its island
   const sail = new THREE.Shape(); sail.moveTo(-14, 0); sail.lineTo(-14, 118); sail.quadraticCurveTo(30, 86, 26, 0);
   t.add('sail', new THREE.ExtrudeGeometry(sail, { depth: 9, bevelEnabled: false, curveSegments: 20 }).translate(0, 4, -4.5));
-  t.cyl('white', 0.9, 1.6, 138, -15, 71, 0, 10); for (let y = 12; y < 100; y += 9) t.strut('coolLit', V3(-14, y, 5), V3(Math.min(24, 26 - y * y * 0.0022), y - 5, 5), 0.3);
+  t.cyl('white', 0.9, 1.6, 138, -15, 71, 0, 10);
+  for (let y = 7; y < 112; y += 3.5) { const right = y < 40 ? 25.8 : Math.max(-9, 26 - 40 * Math.pow((y - 40) / 78, 1.6)); for (const z of [-4.6, 4.6]) t.box('pane', right + 13, 1.5, 0.1, (right - 13) / 2, y + 4, z); } for (let y = 12; y < 100; y += 9) t.strut('coolLit', V3(-14, y, 5), V3(Math.min(24, 26 - y * y * 0.0022), y - 5, 5), 0.3);
   t.cyl('white', 7, 7, 1.4, 4, 108, 2, 20); t.cyl('rock', 34, 40, 4, 4, 1, 0, 24); t.box('red', 0.8, 0.8, 0.8, -15, 141);
 }
 function dubaiFrame(t) {
@@ -175,7 +176,7 @@ function ifc(t) {
   for (let i = 0; i < 14; i++) { const a = i * TAU / 14; t.strut('lit', V3(Math.sin(a) * 12, 188, Math.cos(a) * 12), V3(Math.sin(a) * 8, 208, Math.cos(a) * 8), 0.45); }
 }
 function victoriaPeak(t) {
-  t.add('hill', new THREE.IcosahedronGeometry(1, 3).scale(210, 105, 80).translate(0, -8, -30));
+  crag(t, 210, 105, 80, 0, -8, -30, 852, 1500);
   const r = localRand(852); for (let i = 0; i < 260; i++) { const x = r() * 340 - 170, y = r() * r() * 62; t.box(r() < 0.6 ? 'lit' : 'coolLit', 1.2, 1.6 + r() * 3, 1.2, x, y, 45 - y * 0.55); }
   t.box('white', 20, 7, 10, 0, 100, -30); t.box('amber', 21, 2, 11, 0, 100, -30);
 }
