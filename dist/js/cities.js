@@ -248,9 +248,9 @@ function streetSigns(scene, M) { // overhead guide sign where each neighbourhood
 function buildPlaces(scene) {
   const M = placeMaterials(), L = W.L, city = CITY();
   const std = o => new THREE.MeshStandardMaterial(o);
-  M.gold = std({ color: C(0xc89a4a), metalness: 0.6, roughness: 0.42, emissive: C(0x6a4410) });
-  M.sail = std({ color: C(0xe8eaec), roughness: 0.4, emissive: C(0x3a3c44), side: THREE.DoubleSide });
-  M.granite = std({ color: C(0x6a5c50), roughness: 0.92, emissive: C(0x1a0f0a) });
+  M.gold = weathered(std({ color: C(0xc89a4a), metalness: 0.7, roughness: 0.4, emissive: C(0x6a4410) }), 'metal', { scale: 2, strength: 0.5 });
+  M.sail = weathered(std({ color: C(0xe8eaec), roughness: 0.45, emissive: C(0x3a3c44), side: THREE.DoubleSide }), 'plaster', { scale: 5, strength: 0.6 });
+  M.granite = weathered(std({ color: C(0x6a5c50), roughness: 0.92, emissive: C(0x1a0f0a) }), 'stone', { scale: 9, strength: 0.8 });
   M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
   for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) { M[name] = facadeMaterial('deco'); M[name].color.copy(C(hex)).multiplyScalar(1.3); }

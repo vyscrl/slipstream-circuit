@@ -10,11 +10,12 @@ function placeMaterials() {
   const skin = (set, m, o) => weathered(m, set, o);
   return {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
-    stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.9, scale: 4.5 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
+    stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
     gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xe8e6df, 0.4)), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
     hill: skin('stone', flat(0x3c4a2c, { roughness: 1 }), { scale: 24, bump: 1.4 }), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
     ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('concrete', flat(0x5a5650, { roughness: 0.7 })),
+    pane: skyGlass(), slate: skin('stone', flat(0x3a414c, { roughness: 0.5, metalness: 0.4 }), { scale: 2.2, strength: 0.7 }),
     lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
   };
 }
@@ -47,6 +48,51 @@ function textPanel(w, h, bg, fg, lines, font = 'bold') {
     x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach(([text, size, y]) => { x.font = `${font} ${size}px sans-serif`; x.fillText(text, w / 2, y * h, w - 16); });
   }, { repeat: false });
+}
+
+// ----- masonry: arched openings cut through walls, and windows set into them -----
+// Traces an arched opening, half-width a, vertical to \u2018spring\u2019: k = 0 is a round arch, larger is more pointed.
+function archPath(path, cx, y0, a, spring, k) {
+  const r = a * (1 + k), th = Math.acos(k / (1 + k));
+  path.lineTo(cx + a, y0 + spring);
+  path.absarc(cx - a * k, y0 + spring, r, 0, th, false);
+  path.absarc(cx + a * k, y0 + spring, r, Math.PI - th, Math.PI, false);
+  path.lineTo(cx - a, y0);
+}
+const archTop = (a, spring, k) => spring + a * Math.sqrt(1 + 2 * k);
+const extrude = (shape, depth, bevel = 0) => new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, curveSegments: 14, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1 }).translate(0, 0, bevel - depth / 2);
+// a wall w x h with one archway from the ground: { a, spring, k }
+function archWall(t, mat, w, h, depth, o, x = 0, y = 0, z = 0) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0); s.lineTo(-w / 2, h); s.lineTo(w / 2, h); s.lineTo(w / 2, 0); s.lineTo(o.a, 0);
+  archPath(s, 0, 0, o.a, o.spring, o.k || 0); s.lineTo(-w / 2, 0);
+  t.add(mat, extrude(s, depth, 0.18).translate(x, y, z));
+}
+// the moulded band of stones round an archway, standing proud of the wall
+function archRing(t, mat, band, depth, o, x, y, z) {
+  const s = new THREE.Shape();
+  s.moveTo(o.a + band, 0); archPath(s, 0, 0, o.a + band, o.spring, o.k || 0); s.lineTo(-o.a, 0);
+  const back = []; const inner = new THREE.Path(); inner.moveTo(o.a, 0); archPath(inner, 0, 0, o.a, o.spring, o.k || 0);
+  for (const p of inner.getPoints(14).reverse()) back.push(p);
+  for (const p of back) s.lineTo(p.x, p.y);
+  t.add(mat, extrude(s, depth, 0.06).translate(x, y, z));
+}
+// an arched window on a wall facing ry: stone surround, glass, mullion and transom
+function archWindow(t, mat, x, y, z, ry, w, h, k = 0.8) {
+  const a = w / 2, spring = Math.max(0.4, h - a * Math.sqrt(1 + 2 * k)), place = g => g.rotateY(ry).translate(x, y, z);
+  const glass = new THREE.Shape(); glass.moveTo(-a, 0); glass.lineTo(a, 0); archPath(glass, 0, 0, a, spring, k);
+  t.add('pane', place(new THREE.ShapeGeometry(glass, 8).translate(0, 0, 0.04)));
+  const rim = new THREE.Shape(), b = a + Math.min(0.45, w * 0.2), hole = new THREE.Path();
+  rim.moveTo(-b, -0.15); rim.lineTo(b, -0.15); archPath(rim, 0, -0.15, b, spring + 0.15, k);
+  hole.moveTo(-a, 0); hole.lineTo(a, 0); archPath(hole, 0, 0, a, spring, k); rim.holes.push(hole);
+  t.add(mat, place(extrude(rim, 0.44, 0.07).translate(0, 0, 0.14)));
+  t.add(mat, place(new THREE.BoxGeometry(0.16, spring + a * 0.7, 0.18).translate(0, (spring + a * 0.7) / 2, 0.1)));
+  t.add(mat, place(new THREE.BoxGeometry(w, 0.16, 0.18).translate(0, spring * 0.62, 0.1)));
+  t.add(mat, place(new THREE.BoxGeometry(b * 2 + 0.3, 0.24, 0.62).translate(0, -0.22, 0.2))); // sill
+}
+// a string course or cornice: two stepped mouldings round a block
+function course(t, mat, w, d, x, y, z, out = 0.45) {
+  t.box(mat, w + out, 0.3, d + out, x, y, z); t.box(mat, w + out * 2, 0.35, d + out * 2, x, y + 0.32, z);
 }
 
 // ----- New York -----
