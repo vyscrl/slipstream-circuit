@@ -374,7 +374,7 @@ function glassSheen(x, w, h) {
 // The Concept has a native 4:1 emissive display behind its own instrument glass.
 function drawConceptCluster(I, s) {
   const cv = I.clusterCanvas;
-  if (cv.height !== 128) cv.height = 128;
+  if (cv.width !== 512 || cv.height !== 128) { I.clusterTex.dispose(); cv.width = 512; cv.height = 128; } // the stand-in dash may have resized it
   const x = cv.getContext('2d'), [k, unitLbl] = spdUnit();
   const spd = s.mph * k, ratio = clamp(s.rpm / s.redline, 0, 1), hot = ratio > 0.92;
   x.fillStyle = '#020408'; x.fillRect(0, 0, 512, 128);
