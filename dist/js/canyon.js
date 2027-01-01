@@ -150,7 +150,7 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
 Object.assign(FACADES, {
   tokyoWhite: Object.assign({}, FACADES.tile, { base: 0xf0eee8, frame: 0x2a3440, ww: 2.45, wh: 1.45, lit: 0.55 }),
   londonRed: Object.assign({}, FACADES.brownstone, { base: 0x9c4434, frame: 0xf2efe6, trim: 'trimLime', sill: 0xe8e2d0 }),
-  stucco: Object.assign({}, FACADES.limestone, { base: 0xf2efe4, frame: 0x17191c }),
+  stucco: Object.assign({}, FACADES.limestone, { wall: 'plaster', base: 0xece7d8, frame: 0x17191c, sill: 0xb8ac90 }),
   sand: Object.assign({}, FACADES.limestone, { base: 0xecd2a0, frame: 0x6a4a22, sill: 0xf4e2b8, ww: 1.3, wh: 2.6 }),
   hkMint: Object.assign({}, FACADES.tile, { base: 0x8fc2ae, lit: 0.5, extra: 'ac' }),
   hkRose: Object.assign({}, FACADES.tile, { base: 0xd99a90, lit: 0.5, extra: 'balcony' }),
@@ -301,11 +301,11 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
     for (let i = 0; i < 40; i++) mk.ball(0.09, -0.95 + (i % 10) * 0.21, 0.88 + (i / 10 | 0) * 0.02, -0.3 + (i / 10 | 0) * 0.2, ['#f08a18', '#d82818', '#e8c820', '#58a030'][(i / 10 | 0)]);
     for (const x of [-0.7, 0.7]) { mg.ball(0.11, x, 1.95, 0, '#ffb060', 1, 3.2); mk.cyl(0.16, 0.16, 0.08, x, 2.07, 0, '#b01a14', 10); }
   } else if (id === 'sf') {
-    const by = out.bay = make(); // three storeys of projecting bay window, painted trim
+    const by = out.bay = make(), bp = out.bayPane = make(); // three storeys of projecting bay window, painted trim
     for (let f = 0; f < 3; f++) {
       const y = 4.3 + f * 3.3;
       by.cyl(1.25, 1.25, 0.32, 0, y, 0.02, '#f4f0e6', 8); by.cyl(1.25, 1.25, 0.34, 0, y + 2.75, 0.02, '#f4f0e6', 8);
-      by.cyl(1.08, 1.08, 2.45, 0, y + 1.38, 0.02, '#1c2630', 8);
+      bp.cyl(1.08, 1.08, 2.45, 0, y + 1.38, 0.02, '#1c2630', 8);
       for (let k = -2; k <= 2; k++) { const a = k * Math.PI / 4; by.add(new THREE.BoxGeometry(0.13, 2.45, 0.13).translate(Math.sin(a) * 1.1, y + 1.38, Math.cos(a) * 1.1), '#f4f0e6'); }
       for (const dy of [0.62, 1.75]) by.cyl(1.12, 1.12, 0.07, 0, y + dy, 0.02, '#e8e2d4', 8);
     }
@@ -355,16 +355,16 @@ function tickerTex(id) { // a running LED band of invented headlines
 }
 function defStreetscape(b, plane) {
   const look = lookFor(), id = W.map.city || 'any';
-  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.15, envMapIntensity: 0.6 });
+  const solid = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, envMapIntensity: 0.6 }), 'concrete', { scale: 1.4, strength: 0.75 });
   // lifted above 1 so signs.js treats it like neon and dims it under a daytime sky
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.2, 1.2, 1.2) });
-  const names = Object.entries(cityProps(id));
+  const names = Object.entries(cityProps(id)), pane = skyGlass();
   const feet = new Map();
   for (const [name, list] of names) {
     const geo = list.geo(), p = geo.attributes.position, f = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 2.2) { f.x0 = Math.min(f.x0, p.getX(i)); f.x1 = Math.max(f.x1, p.getX(i)); f.z0 = Math.min(f.z0, p.getZ(i)); f.z1 = Math.max(f.z1, p.getZ(i)); }
     feet.set(name, f);
-    b.def('p_' + name, geo, name.endsWith('Glow') ? glow : solid, { fx: true });
+    b.def('p_' + name, geo, name.endsWith('Glow') ? glow : name.endsWith('Pane') ? pane : solid, { fx: true });
   }
   if (look.holo) b.def('holo', plane, new THREE.MeshBasicMaterial({ map: holoTex(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), { order: 6, fx: true });
   if (look.ticker) { CY.ticker = tickerTex(id); b.def('ticker', plane, new THREE.MeshBasicMaterial({ map: CY.ticker, color: new THREE.Color(1.9, 1.9, 1.9) }), { fx: true }); }
@@ -386,7 +386,7 @@ function dressFront(put, has, o) {
   // nothing is stood across the front door (the shed, arcade and verandah straddle it on posts)
   const inDoor = (name, u, out, sx, sz) => { const f = has.get(name); return door && !['shed', 'arcade', 'verandah'].includes(name) && u + f.x0 * sx < door[1] && u + f.x1 * sx > door[0] && out + f.z0 * sz < 1.2; };
   let covered = 0; // half-width of frontage where something hung here takes the awnings' place
-  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz) && !inDoor(name, u, out, sx, sz)) { if (name === 'shed') covered = Math.max(covered, 3.3); put('p_' + name, u, y, out, sx, sy, sz, null, turn); if (has.has(name + 'Glow')) put('p_' + name + 'Glow', u, y, out, sx, sy, sz, null, turn); } };
+  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz) && !inDoor(name, u, out, sx, sz)) { if (name === 'shed') covered = Math.max(covered, 3.3); put('p_' + name, u, y, out, sx, sy, sz, null, turn); for (const extra of [name + 'Glow', name + 'Pane']) if (has.has(extra)) put('p_' + extra, u, y, out, sx, sy, sz, null, turn); } };
   const kerb = 4.9 + set, along = () => R(-width / 2 + 1, width / 2 - 1);
   // repeat a cluster across the frontage without stretching it past its own length
   const run = (name, len, out, y = 0) => { const n = Math.floor(width / len); for (let i = 0; i < n; i++) prop(name, (i - (n - 1) / 2) * len, y, out); };
@@ -434,7 +434,6 @@ function buildCanyon(scene) {
   b.def('shopPane', plane, roomGlass(0.72, true));
   defBuildingKit(b, box, plane);
   defStreetDetail(b, plane);
-  const concrete = { map: photoTex('concrete', 'map'), normalMap: photoTex('concrete', 'nor') };
   // fire escape landing with posts, rails and ladder
   { const l = [], bx = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); l.push(g.translate(x, y, z)); };
     for (let k = -3; k <= 3; k++) { bx(0.03, 1.0, 0.03, k, 0.5, 1.1); bx(0.02, 0.04, 1.1, k * 0.93, 0.02, 0.55); }
@@ -449,11 +448,11 @@ function buildCanyon(scene) {
   b.def('bag', new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.75, 1), new THREE.MeshStandardMaterial({ color: C(0x0c0e10), roughness: 0.28, metalness: 0.2, flatShading: true }), { fx: true });
   b.def('vend', plane, basic({ map: canvasTex(128, 192, (x, w, h) => { x.fillStyle = '#d8f2f0'; x.fillRect(0, 0, w, h); const q = localRand(8); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${q() * 360 | 0},70%,${35 + q() * 25 | 0}%)`; x.fillRect(10 + i * 19, 14 + j * 30, 13, 23); } x.fillStyle = '#17303a'; x.fillRect(8, 166, w - 16, 18); }, { repeat: false }), color: new THREE.Color(1.5, 1.5, 1.5) }));
   b.def('core', box, std({ color: C(0x14171a), roughness: 0.85 }));
-  b.def('ledge', box, std({ map: concrete.map, normalMap: concrete.normalMap, roughness: 0.7 }), { recv: true });
-  b.def('dentil', box, std({ map: concrete.map, roughness: 0.8 }), { fx: true });
+  b.def('ledge', box, weathered(std({ color: C(0xb8b4aa), roughness: 0.78 }), 'concrete'), { recv: true });
+  b.def('dentil', box, weathered(std({ color: C(0xbab4a6), roughness: 0.82 }), 'stone', { strength: 0.5 }), { fx: true });
   b.def('metal', box, std({ color: C(0x2a2f33), roughness: 0.42, metalness: 0.75, envMapIntensity: 1.1 }));
-  b.def('joinery', box, std({ color: 0xffffff, roughness: 0.38, metalness: 0.3, envMapIntensity: 0.8 }), { recv: true });
-  b.def('ac', box, std({ color: C(0x8b8d86), roughness: 0.55, metalness: 0.45 }));
+  b.def('joinery', box, weathered(std({ color: 0xffffff, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.8 }), 'plaster', { scale: 1.1, bump: 0.35 }), { recv: true });
+  b.def('ac', box, weathered(std({ color: C(0x8b8d86), roughness: 0.55, metalness: 0.45 }), 'metal', { strength: 0.6, scale: 1.0 }));
   b.def('pipe', new THREE.CylinderGeometry(0.5, 0.5, 1, 7), std({ color: C(0x3a332c), roughness: 0.5, metalness: 0.7 }));
   for (let k = 0; k < 8; k++) b.def('sign' + k, plane, basic({ map: signTexture(k), color: new THREE.Color(2.1, 2.1, 2.1), side: THREE.DoubleSide }));
   for (let k = 0; k < 6; k++) b.def('board' + k, plane, basic({ map: boardTexture(k), color: new THREE.Color(1.5, 1.5, 1.5) }));

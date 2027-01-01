@@ -120,3 +120,8 @@ Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were gene
 - [Hotel Room](https://polyhaven.com/a/hotel_room) and [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night), photographed by Greg Zaal, with processing by Jarod Guest on Warm Restaurant Night. Poly Haven, CC0. Photographed panoramas reprojected and cropped for the window and storefront materials.
 - [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) by James Ray Cock, Poly Haven, CC0. Two wall and window assemblies were extracted from the glTF, with resized material atlases, for the Central Park South block.
 - [Wooden Lounge](https://polyhaven.com/a/wooden_lounge) by Greg Zaal and [Unfinished Office Night](https://polyhaven.com/a/unfinished_office_night) by Sergej Majboroda, Poly Haven, CC0. Four photographed views per window atlas are reprojected from these and the Hotel Room and Warm Restaurant Night panoramas.
+
+## Wall materials (dist/js/wall-maps.js)
+
+Scanned colour, normal and roughness maps from [Poly Haven](https://polyhaven.com/textures) (CC0), resized and
+embedded: Brick Wall 006, Painted Plaster Wall, Large Sandstone Blocks 01 and Concrete Wall 008.

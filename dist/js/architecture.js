@@ -35,6 +35,7 @@ const CITY_FACADES = {
 // one set of uniforms for every wall: clock, window glow for the time of day, and the nearest car lamps
 const CAR_LIGHTS = 10;
 const FAC_U = { uTime: { value: 0 }, uWin: { value: 1 },
+  uNight: { value: 0 }, uSkyHor: { value: new THREE.Color() }, uSkyMid: { value: new THREE.Color() },
   uCarP: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3(0, -999, 0)) }, uCarC: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3()) } };
 
 const FACADE_VS = `#include <project_vertex>
@@ -189,5 +190,121 @@ function facadeMaterial(key) {
   }`);
   };
   m.customProgramCacheKey = () => 'arch' + key;
+  return m;
+}
+const WALL_TEX = { brick: ['w_brick', 2.4, 0.9], plaster: ['w_plaster', 3.4, 1.0], stone: ['w_stone', 2.9, 0.6], concrete: ['w_concrete', 3.2, 0.9], metal: ['metal', 2.4, 0.35] };
+const scanMean = key => (PHOTO[key] && PHOTO[key].mean) || [0.25, 0.25, 0.25];
+applyTod = (base => function () {
+  base();
+  const t = W.tod;
+  FAC_U.uSkyHor.value.copy(t.fog); FAC_U.uSkyMid.value.copy(t.mid); FAC_U.uNight.value = t.night;
+})(applyTod);
+
+// World-space photo detail for the solid parts (trim, stonework, props, landmarks): box faces of any size keep the
+// same grain, with relief, roughness and street grime, and their painted-on floodlight only comes up after dark.
+function weathered(m, set, o = {}) {
+  const [key, metres, amount] = WALL_TEX[set], k = o.strength === undefined ? amount : o.strength, size = o.scale || metres, mean = scanMean(key);
+  const bump = o.bump === undefined ? 0.8 : o.bump;
+  m.map = m.normalMap = m.roughnessMap = null;
+  m.extensions = { derivatives: true };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { tGrain: { value: photoTex(key, 'map') }, tGrainN: { value: photoTex(key, 'nor') }, tGrainR: { value: photoTex(key, 'rough') }, uNight: FAC_U.uNight });
+    const vary = 'varying vec3 vGp; varying vec3 vGn;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+{
+  mat4 gm = modelMatrix;
+  #ifdef USE_INSTANCING
+    gm = modelMatrix * instanceMatrix;
+  #endif
+  vGp = (gm * vec4(transformed, 1.0)).xyz; vGn = normalize(mat3(gm) * objectNormal);
+}`);
+    sh.fragmentShader = vary + 'uniform sampler2D tGrain, tGrainN, tGrainR; uniform float uNight;\nvec2 gUv; vec3 gT, gB, gGrain;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 n = normalize(vGn);
+    if (abs(n.y) > 0.6) { gT = vec3(1.0, 0.0, 0.0); gB = vec3(0.0, 0.0, -1.0); gUv = vec2(vGp.x, -vGp.z); }
+    else { gT = normalize(vec3(n.z, 0.0, -n.x)); gB = vec3(0.0, 1.0, 0.0); gUv = vec2(dot(vGp, gT), vGp.y); }
+    gUv /= ${flo(size)};
+    gGrain = mix(vec3(1.0), pow(texture2D(tGrain, gUv).rgb, vec3(2.2)) / vec3(${mean.map(flo).join(', ')}), ${flo(k)});
+    float broad = dot(texture2D(tGrain, gUv * 0.173 + 0.37).rgb, vec3(0.333));
+    gGrain *= 0.82 + 0.36 * smoothstep(0.1, 0.8, broad);
+    gGrain *= 0.72 + 0.28 * smoothstep(0.0, 2.2, vGp.y);
+    diffuseColor.rgb *= gGrain;
+  }`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(0.55 + 0.6 * texture2D(tGrainR, gUv).g, 0.6, 1.15);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 nm = texture2D(tGrainN, gUv).xyz * 2.0 - 1.0;
+    normal = normalize(normal + (mat3(viewMatrix) * gT * nm.x + mat3(viewMatrix) * gB * nm.y) * ${flo(bump)});
+  }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= gGrain * mix(0.12, 1.0, uNight);`);
+  };
+  m.customProgramCacheKey = () => ['grain', set, k, size, bump].join();
+  return m;
+}
+
+// Distant forest: every pixel finds its nearest tree crown, so a smooth hillside reads as packed canopy.
+function forest() {
+  const m = new THREE.MeshStandardMaterial({ color: C(0x3f5a2c), roughness: 0.96, envMapIntensity: 0.25 });
+  m.extensions = { derivatives: true };
+  m.onBeforeCompile = sh => {
+    const vary = 'varying vec3 vGp;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = vary + `vec3 h3(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+vec3 gCrown;\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 warp = vec3(h3(floor(vGp / 1.7)) - 0.5) * 0.24;
+    vec3 p = vGp / 4.6 + 0.35 * sin(vGp.zxy * 0.31) + warp, cell = floor(p - 0.5);
+    float best = 9.0; vec3 id = vec3(0.0); gCrown = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      vec3 c = cell + vec3(mod(float(i), 2.0), mod(floor(float(i) / 2.0), 2.0), floor(float(i) / 4.0)), d = p - c - 0.2 - 0.6 * h3(c);
+      float q = dot(d, d);
+      if (q < best) { best = q; id = c; gCrown = d; }
+    }
+    float near = clamp(1.4 - length(fwidth(p)) * 1.6, 0.0, 1.0); // far off the crowns settle into their average
+    vec3 tone = h3(id + 7.0);
+    vec3 leaf = diffuseColor.rgb * mix(vec3(0.6, 0.75, 0.7), vec3(1.55, 1.45, 0.8), tone.x) * (1.15 - 0.55 * best) * (0.7 + 0.6 * h3(floor(vGp / 0.9)).y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, leaf, near);
+    gCrown = normalize(gCrown + 1e-4) * near;
+  }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  normal = normalize(normal + mat3(viewMatrix) * gCrown * 0.5);`);
+  };
+  m.customProgramCacheKey = () => 'forest';
+  return m;
+}
+
+// Glazing on modelled bays: mirrors the sky and the street opposite, with a blind or curtain showing in some lights.
+function skyGlass() {
+  const m = new THREE.MeshStandardMaterial({ color: C(0x18222c), roughness: 0.12, metalness: 0.4, envMapIntensity: 0.9 });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uSkyHor: FAC_U.uSkyHor, uSkyMid: FAC_U.uSkyMid, uNight: FAC_U.uNight });
+    const vary = 'varying vec3 vGp; varying vec3 vGn;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+{
+  mat4 gm = modelMatrix;
+  #ifdef USE_INSTANCING
+    gm = modelMatrix * instanceMatrix;
+  #endif
+  vGp = (gm * vec4(transformed, 1.0)).xyz; vGn = normalize(mat3(gm) * objectNormal);
+}`);
+    sh.fragmentShader = vary + 'uniform vec3 uSkyHor, uSkyMid; uniform float uNight;\n' + sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  {
+    vec3 n = normalize(vGn), view = normalize(vGp - cameraPosition);
+    float light = fract(sin(dot(floor(vec3(vGp.x * 0.16, vGp.y / 7.0, vGp.z * 0.16)), vec3(12.99, 78.23, 37.71))) * 43758.5); // one answer per window
+    vec3 r = reflect(view, n);
+    float az = atan(r.z, r.x), roofline = 0.2 + 0.09 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
+    vec3 sky = mix(uSkyHor * 1.15, uSkyMid, smoothstep(0.15, 0.85, r.y));
+    vec3 env = mix(uSkyHor * 0.16 + 0.012, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
+    float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.0);
+    totalEmissiveRadiance += env * vec3(0.85, 0.93, 1.0) * fres * (0.75 + 0.5 * light);
+    float fold = 0.8 + 0.2 * sin((vGp.x + vGp.z) * 11.0);
+    if (light > 0.6) totalEmissiveRadiance += (vec3(0.07, 0.06, 0.045) * (1.0 - uNight) + vec3(0.75, 0.52, 0.27) * uNight * (0.6 + 0.4 * fract(light * 7.0))) * fold;
+  }`);
+  };
+  m.customProgramCacheKey = () => 'skyglass';
   return m;
 }

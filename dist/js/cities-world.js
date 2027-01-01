@@ -9,12 +9,30 @@ function clockFace(t, x, y, z, ry, size) {
 
 // ----- London -----
 function bigBen(t) {
-  t.box('limestone', 62, 20, 16, 30, 10, -6); for (let x = 4; x <= 58; x += 6) { t.cyl('stone', 0.2, 0.9, 6, x + 3, 23, 1.6, 6); }
-  t.box('limestone', 14, 62, 14, -10, 31);
-  for (const x of [-17, -3]) for (const z of [-7, 7]) t.box('stone', 1.6, 62, 1.6, x, 31, z); // corner buttresses
-  t.box('dark', 16, 1.4, 16, -10, 62.6); t.box('stone', 15.4, 13, 15.4, -10, 70);
+  // the Palace: a long Gothic range with buttresses, pinnacles, two storeys of lancets and a slate roof
+  t.box('stone', 62, 20, 15, 30, 10, -6.6);
+  for (let x = -0.6; x <= 61; x += 5.15) { t.box('stone', 0.9, 21, 1.4, x, 10.5, 1.2); t.box('stone', 0.6, 2.6, 0.6, x, 22.2, 1.2); t.cyl('stone', 0.02, 0.5, 3, x, 25, 1.2, 4, Math.PI / 4); }
+  for (let x = 2; x < 58; x += 5.15) for (const dx of [-1.15, 1.15]) { archWindow(t, 'stone', x + dx, 2.4, 0.9, 0, 1.5, 6); archWindow(t, 'stone', x + dx, 11, 0.9, 0, 1.5, 6.2); }
+  for (const y of [1.4, 9.6, 18.8]) course(t, 'stone', 62, 15, 30, y, -6.6, 0.3);
+  for (let x = 0; x <= 61; x += 1.3) t.box('stone', 0.6, 0.8, 0.4, x, 20.6, 0.9); // crenellated parapet
+  const roof = new THREE.Shape(); roof.moveTo(-6.6, 0); roof.lineTo(6.6, 0); roof.lineTo(0, 6); t.add('slate', extrude(roof, 60).rotateY(Math.PI / 2).translate(30, 20.2, -6.6));
+  // Elizabeth Tower: ribbed shaft, clock stage, open belfry and a two-tier iron roof
+  t.box('stone', 13, 62, 13, -10, 31);
+  for (const x of [-17, -3]) for (const z of [-7, 7]) { t.box('stone', 1.7, 63, 1.7, x, 31.5, z); t.cyl('stone', 0.05, 1.1, 5, x, 81, z, 4, Math.PI / 4); t.box('stone', 1.3, 15, 1.3, x, 70, z); }
+  for (const ry of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+    const at = (u, out) => [-10 + u * Math.cos(ry) + out * Math.sin(ry), -u * Math.sin(ry) + out * Math.cos(ry)];
+    for (let u = -4.8; u <= 4.9; u += 1.6) { const [x, z] = at(u, 6.65); t.box('stone', 0.28, 60, 0.28, x, 31, z, ry); }
+    for (let y = 5; y < 56; y += 10.4) for (const u of [-4, -0.8, 0.8, 4]) { const [x, z] = at(u, 6.52); archWindow(t, 'stone', x, y, z, ry, 0.75, 4.6); }
+    for (const u of [-4.4, -1.5, 1.5, 4.4]) { const [x, z] = at(u, 5.6); archWindow(t, 'stone', x, 77.9, z, ry, 1.6, 4.4); }
+    for (const [u, y, w, h] of [[0, 64.2, 12.4, 0.5], [0, 75.8, 12.4, 0.5], [-5.9, 70, 0.5, 12], [5.9, 70, 0.5, 12]]) { const [x, z] = at(u, 7.9); t.box('gold', w, h, 0.35, x, y, z, ry); }
+  }
+  for (const y of [12, 22.5, 33, 43.5, 54, 62]) course(t, 'stone', 13.2, 13.2, -10, y, 0, 0.5);
+  t.box('stone', 15.4, 13, 15.4, -10, 70);
   clockFace(t, -10, 70, 7.85, 0, 10.5); clockFace(t, -2.2, 70, 0, Math.PI / 2, 10.5); clockFace(t, -17.8, 70, 0, -Math.PI / 2, 10.5);
-  t.box('dark', 16.4, 1.4, 16.4, -10, 77.2); t.box('lit', 11, 4, 11, -10, 80); t.cyl('dark', 0.4, 9.6, 16, -10, 90, 0, 4, Math.PI / 4); t.cyl('lit', 0.3, 0.3, 7, -10, 101.5, 0, 6);
+  course(t, 'stone', 15.4, 15.4, -10, 76.8, 0, 0.6); t.box('stone', 10.8, 5, 10.8, -10, 80);
+  course(t, 'stone', 13, 13, -10, 82.4, 0, 0.4);
+  t.cyl('slate', 4.6, 9.4, 7, -10, 86.4, 0, 4, Math.PI / 4); t.box('gold', 6.8, 0.5, 6.8, -10, 90.1); t.box('slate', 5.4, 3.4, 5.4, -10, 92);
+  t.cyl('slate', 0.25, 4.4, 11, -10, 99.2, 0, 4, Math.PI / 4); t.cyl('gold', 0.14, 0.14, 5, -10, 106.5, 0, 6);
 }
 function londonEye(t) {
   const y = 66, R = 56;
@@ -36,14 +54,31 @@ function stPauls(t) {
   for (const x of [-23, 23]) { t.box('stone', 9, 36, 9, x, 18, 2); t.cyl('copper', 0.4, 4.6, 9, x, 40.5, 2, 12); }
 }
 function towerBridge(scene, M, centre) { // two gothic stone towers, high walkways, suspension chains in pale blue
+  const gate = { a: 10.4, spring: 11, k: 0.55 }, turret = (t, x, z) => {
+    t.cyl('stone', 1.55, 1.75, 45, x, 22.5, z, 8, Math.PI / 8);
+    for (const y of [6, 24, 30.5, 37, 45]) t.cyl('stone', 2, 2, 0.5, x, y, z, 8, Math.PI / 8);
+    t.cyl('stone', 1.35, 1.35, 3.2, x, 46.8, z, 8, Math.PI / 8); t.cyl('stone', 1.9, 1.9, 0.5, x, 48.5, z, 8, Math.PI / 8);
+    t.cyl('slate', 0.06, 1.75, 6, x, 51.6, z, 8, Math.PI / 8); t.cyl('gold', 0.08, 0.08, 2, x, 55.4, z, 5);
+  };
   for (const offset of [-55, 55]) {
     const t = landmark(scene, M, centre + offset, 0);
-    for (const x of [-13.5, 13.5]) {
-      t.box('stone', 6, 40, 8, x, 20); for (let y = 8; y < 36; y += 7) t.box('lit', 1.6, 3.4, 8.2, x, y);
-      for (const u of [-2.6, 2.6]) for (const z of [-3.6, 3.6]) t.cyl('stone', 0.2, 0.9, 9, x + u, 44.5, z, 6);
-      t.cyl('copper', 0.3, 3.4, 9, x, 45, 0, 4, Math.PI / 4);
+    // lower stage with the road arch, then the storeys above it
+    archWall(t, 'stone', 30, 24, 8, gate);
+    for (const z of [-4, 4]) { archRing(t, 'stone', 1.1, 0.7, gate, 0, 0, z); archRing(t, 'stone', 0.5, 1.2, gate, 0, 0, z); }
+    t.box('stone', 30, 16, 8, 0, 32);
+    for (const x of [-12.8, 12.8]) course(t, 'stone', 4.6, 8, x, 1.6, 0, 0.4); // the plinth stops short of the road
+    for (const y of [23.6, 30, 39.4]) course(t, 'stone', 30, 8, 0, y, 0, 0.4);
+    for (const x of [-15.4, 15.4]) for (const z of [-3.9, 3.9]) turret(t, x, z);
+    for (const [ry, z] of [[0, 4], [Math.PI, -4]]) {
+      for (let x = -10.5; x <= 10.6; x += 3.5) { archWindow(t, 'stone', x, 25.2, z, ry, 1.5, 4); archWindow(t, 'stone', x, 31.8, z, ry, 1.5, 5.2); }
+      for (const x of [-12.7, 12.7]) for (const y of [4.5, 13]) archWindow(t, 'stone', x, y, z, ry, 1.5, 5);
+      for (let x = -13; x <= 13.1; x += 1.3) t.box('stone', 0.65, 0.9, 0.5, x, 40.7, z * 0.96);
+      // a gabled dormer breaks the parapet
+      const g = new THREE.Shape(); g.moveTo(-4, 0); g.lineTo(4, 0); g.lineTo(0, 7); t.add('stone', extrude(g, 1.2, 0.15).translate(0, 40, z * 0.88));
+      archWindow(t, 'stone', 0, 41, z * 0.88 + Math.sign(z) * 0.62, ry, 1.8, 3.6);
     }
-    t.box('stone', 22, 8, 7, 0, 30); t.box('lit', 20, 0.3, 7.2, 0, 25.8); t.box('sky', 22, 1.6, 3, 0, 37);
+    t.cyl('slate', 3.2, 17, 9, 0, 44.6, 0, 4, Math.PI / 4).translate(0, -44.6, 0).scale(1, 1, 0.3).translate(0, 44.6, 0);
+    t.box('slate', 4.5, 3, 2.6, 0, 50.2); t.cyl('slate', 0.1, 1.6, 7, 0, 55, 0, 4, Math.PI / 4); t.cyl('gold', 0.1, 0.1, 3, 0, 59.5, 0, 5);
     t.done();
   }
   const height = u => { const a = Math.abs(u); return a < 55 ? 36 : Math.max(3, 36 - 33 * Math.sin(Math.min(1, (a - 55) / 130) * Math.PI / 2)); };
@@ -53,7 +88,12 @@ function towerBridge(scene, M, centre) { // two gothic stone towers, high walkwa
     const at = (u, lat, y) => { const q = posAt(centre + u, lat); return V3(q.x, y, q.z); };
     for (const lat of [-12.8, 12.8]) for (let u = from; u < from + 70; u += 7) {
       if (Math.abs(u + 3.5) > 55) { t.strut('sky', at(u, lat, height(u)), at(u + 7, lat, height(u + 7)), 0.36); t.strut('sky', at(u, lat, 1.2), at(u, lat, height(u)), 0.08); }
-      t.strut('sky', at(u, lat * 0.875, 1.2), at(u + 7, lat * 0.875, 1.2), 0.11); t.strut('white', at(u, lat * 0.875, 0), at(u, lat * 0.875, 1.2), 0.11);
+      t.strut('sky', at(u, lat * 0.875, 1.2), at(u + 7, lat * 0.875, 1.2), 0.11);
+      if (u >= -51 && u + 7 <= 53) { // the two high-level walkways between the towers, latticed girders
+        const w = lat * 0.8;
+        for (const y of [31, 34.4]) t.strut('sky', at(u, w, y), at(u + 7, w, y), 0.3);
+        t.strut('white', at(u, w, 31), at(u + 3.5, w, 34.4), 0.11); t.strut('white', at(u + 3.5, w, 34.4), at(u + 7, w, 31), 0.11); t.strut('sky', at(u, w, 31), at(u, w, 34.4), 0.14);
+      } t.strut('white', at(u, lat * 0.875, 0), at(u, lat * 0.875, 1.2), 0.11);
     }
     t.done();
   }
@@ -73,9 +113,28 @@ function eiffel(t) { // four curved legs meeting in a lattice needle, floodlit g
   t.cyl('gold', 0.3, 1.6, 26, 0, 193, 0, 8); t.add('lit', new THREE.SphereGeometry(2, 8, 6).translate(0, 180, 0));
 }
 function arcDeTriomphe(t) { // wide enough to drive through: the piers stand on the pavements
-  for (const x of [-17, 17]) { t.box('stone', 8, 24, 11, x, 12); t.box('stone', 8.8, 1.4, 11.8, x, 18); for (const f of [-1, 1]) t.box('lit', 3.6, 6, 0.2, x, 9, f * 5.65); colliderAdd({ kind: 'circle', x: t.q.x + t.q.tz * x, z: t.q.z - t.q.tx * x, r: 3 }); }
-  t.add('stone', new THREE.TorusGeometry(14, 1.5, 8, 32, Math.PI).scale(1, 0.55, 1).translate(0, 18.6, 5)); t.add('stone', new THREE.TorusGeometry(14, 1.5, 8, 32, Math.PI).scale(1, 0.55, 1).translate(0, 18.6, -5));
-  t.box('stone', 42, 9, 11, 0, 31); t.box('stone', 45, 1.6, 13, 0, 36.2); t.box('stone', 42.6, 0.8, 11.6, 0, 27); t.box('lit', 26, 0.2, 9, 0, 26.4);
+  const gate = { a: 12.4, spring: 13, k: 0 };
+  archWall(t, 'stone', 43, 33, 12, gate);
+  for (const x of [-17, 17]) colliderAdd({ kind: 'circle', x: t.q.x + t.q.tz * x, z: t.q.z - t.q.tx * x, r: 3 });
+  for (const z of [-6, 6]) {
+    const f = Math.sign(z), ry = f > 0 ? 0 : Math.PI;
+    archRing(t, 'stone', 1.5, 0.6, gate, 0, 0, z); archRing(t, 'stone', 0.7, 1.1, gate, 0, 0, z);
+    t.box('stone', 1.4, 2.6, 1.2, 0, 26.2, z); // keystone
+    for (const x of [-17.5, 17.5]) {
+      // carved groups on a plinth in front of each pier, and a relief panel above
+      t.box('stone', 7.4, 2.4, 1.6, x, 3.6, z + f * 0.5);
+      const r = localRand(x > 0 ? 31 : 77);
+      for (let i = 0; i < 46; i++) { const h = r(); t.add('stone', new THREE.IcosahedronGeometry(0.3 + r() * 0.45, 1).scale(0.8, 1.7, 0.6).rotateZ((r() - 0.5) * 1.1).translate(x + (r() - 0.5) * 5.4 * (1 - h * 0.55), 5.4 + h * 8, z + f * (0.15 + r() * 0.35))); }
+      for (const [dx, dy, w, h] of [[0, 23.2, 7.4, 0.35], [0, 18.4, 7.4, 0.35], [-3.55, 20.8, 0.35, 5.1], [3.55, 20.8, 0.35, 5.1]]) t.box('stone', w, h, 0.5, x + dx, dy, z + f * 0.2);
+      for (let i = 0; i < 26; i++) t.add('stone', new THREE.IcosahedronGeometry(0.32 + r() * 0.3, 1).scale(0.75, 1.9, 0.45).translate(x - 3 + i % 13 * 0.5, 20 + r() * 1.6, z));
+    }
+    for (let x = -20.5; x <= 20.6; x += 2.05) { t.box('stone', 0.35, 2.4, 0.4, x, 28.6, z + f * 0.15); } // frieze
+    for (let x = -18.5; x <= 18.6; x += 4.1) { for (const [dy, h] of [[31.2, 0.3], [34.8, 0.3]]) t.box('stone', 3, h, 0.35, x, dy + 4, z); for (const dx of [-1.4, 1.4]) t.box('stone', 0.3, 3.9, 0.35, x + dx, 37, z); }
+  }
+  for (const y of [15.4, 24.6]) { for (const x of [-17, 17]) course(t, 'stone', 9.2, 12, x, y, 0, 0.35); }
+  course(t, 'stone', 43, 12, 0, 27, 0, 0.5); course(t, 'stone', 43, 12, 0, 30.4, 0, 1.1);
+  t.box('stone', 42, 7, 11.4, 0, 36.5); course(t, 'stone', 42, 11.4, 0, 40.2, 0, 0.8);
+  for (let x = -20; x <= 20.1; x += 1.6) for (const z of [-6.4, 6.4]) t.box('stone', 0.7, 0.9, 0.4, x, 41.4, z);
 }
 function louvre(t) {
   const pane = (s, x, z) => { t.cyl('glass', 0.1, s, s * 0.95, x, s * 0.475, z, 4, Math.PI / 4); const k = s * Math.SQRT1_2; for (const [u, v] of [[-k, -k], [-k, k], [k, k], [k, -k]]) t.strut('lit', V3(x + u, 0.2, z + v), V3(x, s * 0.96, z), 0.16); };
@@ -92,7 +151,8 @@ function burjKhalifa(t) {
 function burjAlArab(t) { // the sail on its island
   const sail = new THREE.Shape(); sail.moveTo(-14, 0); sail.lineTo(-14, 118); sail.quadraticCurveTo(30, 86, 26, 0);
   t.add('sail', new THREE.ExtrudeGeometry(sail, { depth: 9, bevelEnabled: false, curveSegments: 20 }).translate(0, 4, -4.5));
-  t.cyl('white', 0.9, 1.6, 138, -15, 71, 0, 10); for (let y = 12; y < 100; y += 9) t.strut('coolLit', V3(-14, y, 5), V3(Math.min(24, 26 - y * y * 0.0022), y - 5, 5), 0.3);
+  t.cyl('white', 0.9, 1.6, 138, -15, 71, 0, 10);
+  for (let y = 7; y < 112; y += 3.5) { const right = y < 40 ? 25.8 : Math.max(-9, 26 - 40 * Math.pow((y - 40) / 78, 1.6)); for (const z of [-4.6, 4.6]) t.box('pane', right + 13, 1.5, 0.1, (right - 13) / 2, y + 4, z); } for (let y = 12; y < 100; y += 9) t.strut('coolLit', V3(-14, y, 5), V3(Math.min(24, 26 - y * y * 0.0022), y - 5, 5), 0.3);
   t.cyl('white', 7, 7, 1.4, 4, 108, 2, 20); t.cyl('rock', 34, 40, 4, 4, 1, 0, 24); t.box('red', 0.8, 0.8, 0.8, -15, 141);
 }
 function dubaiFrame(t) {
@@ -116,7 +176,7 @@ function ifc(t) {
   for (let i = 0; i < 14; i++) { const a = i * TAU / 14; t.strut('lit', V3(Math.sin(a) * 12, 188, Math.cos(a) * 12), V3(Math.sin(a) * 8, 208, Math.cos(a) * 8), 0.45); }
 }
 function victoriaPeak(t) {
-  t.add('hill', new THREE.IcosahedronGeometry(1, 3).scale(210, 105, 80).translate(0, -8, -30));
+  crag(t, 210, 105, 80, 0, -8, -30, 852);
   const r = localRand(852); for (let i = 0; i < 260; i++) { const x = r() * 340 - 170, y = r() * r() * 62; t.box(r() < 0.6 ? 'lit' : 'coolLit', 1.2, 1.6 + r() * 3, 1.2, x, y, 45 - y * 0.55); }
   t.box('white', 20, 7, 10, 0, 100, -30); t.box('amber', 21, 2, 11, 0, 100, -30);
 }
@@ -127,13 +187,41 @@ function harbourBoats(t) { // red-sailed junk and a green-hulled ferry
 }
 
 // ----- Sydney -----
-function operaHouse(t) {
-  t.box('paving', 92, 5, 46, 0, 2.5); t.box('stone', 80, 3, 38, 0, 6.5); t.box('lit', 80.4, 0.5, 38.4, 0, 5.3);
-  const shell = (x, z, s, face) => {
-    const g = new THREE.SphereGeometry(s, 20, 14, 0, Math.PI * 0.62, 0, Math.PI * 0.5).scale(0.62, 1.45, 1).rotateY(face > 0 ? Math.PI * 0.69 : -Math.PI * 0.31);
-    t.add('sail', g.translate(x, 8, z));
+// one vaulted sail: a ridge sweeping up to a point, ribbed flanks down to the podium, glass in its mouth
+function sailShell(t, x, y, z, size, dir) {
+  const N = 20, M = 12, len = size * 1.05, high = size * 1.12, half = size * 0.5;
+  const at = (u, v, side) => {
+    const ridge = V3(len * u, high * Math.pow(Math.sin(u * 1.45) / Math.sin(1.45), 1.25), 0);
+    const foot = V3(len * 0.62 * u, 0, side * half * Math.sin(u * Math.PI / 2));
+    const p = ridge.lerp(foot, v); p.z += side * Math.sin(v * Math.PI) * half * 0.3 * Math.sin(u * Math.PI / 2);
+    return V3(x + dir * p.x, y + p.y, z + p.z);
   };
-  for (const [z, x0, k] of [[-9, -22, 1], [10, 6, 0.82]]) { shell(x0, z, 20 * k, 1); shell(x0 + 13 * k, z, 16 * k, 1); shell(x0 + 24 * k, z, 12 * k, 1); shell(x0 - 9 * k, z, 10 * k, -1); }
+  const sheet = (pos, index) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); return g; };
+  for (const side of [-1, 1]) {
+    const pos = [], index = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) pos.push(...at(i / N, j / M, side).toArray());
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; if (side * dir > 0) index.push(a, a + 1, b, a + 1, b + 1, b); else index.push(a, b, a + 1, a + 1, b, b + 1); }
+    t.add('sail', sheet(pos, index));
+    for (let v = 0.25; v < 1; v += 0.25) for (let i = 0; i < N; i++) t.strut('stone', at(i / N, v, side), at((i + 1) / N, v, side), 0.09); // tile lids
+    for (let i = 0; i < N; i++) t.strut('white', at(i / N, 0, side), at((i + 1) / N, 0, side), 0.22);
+    for (let j = 0; j < M; j++) t.strut('white', at(1, j / M, side), at(1, (j + 1) / M, side), 0.26);
+  }
+  const mouth = [], index = [];
+  for (let j = 0; j <= M; j++) for (const side of [-1, 1]) { const p = at(1, j / M, side); mouth.push(p.x - dir * size * 0.06, p.y, p.z); }
+  for (let j = 0; j < M; j++) { const a = j * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  t.add('pane', sheet(mouth, index));
+  const lip = (j, side) => { const p = at(1, j / M, side); p.x -= dir * size * 0.06; return p; }; // bronze glazing bars
+  for (let j = 2; j < M; j += 2) t.strut('dark', lip(j, -1), lip(j, 1), 0.1);
+  for (const k of [-0.6, 0, 0.6]) { const foot = lip(M, k < 0 ? -1 : 1); foot.z = z + (foot.z - z) * Math.abs(k); t.strut('dark', foot, lip(0, 1), 0.1); }
+}
+function operaHouse(t) {
+  t.box('granite', 92, 5, 46, 0, 2.5); t.box('stone', 80, 3, 38, 0, 6.5); t.box('lit', 80.4, 0.2, 38.4, 0, 5.15);
+  course(t, 'stone', 80, 38, 0, 7.6, 0, 0.4);
+  for (let k = 0; k < 10; k++) t.box('stone', 30, 0.5, 1, 8, 7.75 - k * 0.5, 19.4 + k * 0.8); // the great stair
+  for (let u = -44; u <= 44; u += 4) t.box('pane', 2.4, 2.6, 0.2, u, 2.6, 23.05);
+  for (const [z, x0, k] of [[-9, -24, 1], [10, 2, 0.82]]) {
+    sailShell(t, x0 + 13 * k, 8, z, 22 * k, -1); sailShell(t, x0 + 12 * k, 8, z, 18 * k, 1); sailShell(t, x0 + 23 * k, 8, z, 14 * k, 1); sailShell(t, x0 + 33 * k, 8, z, 10 * k, 1);
+  }
 }
 function harbourBridge(scene, M, centre) { // the Coathanger: twin steel arches, hangers down to the deck, stone pylons
   const top = u => 78 - 62 * (u / 130) ** 2, low = u => 56 - 54 * (u / 130) ** 2;
@@ -152,7 +240,7 @@ function harbourBridge(scene, M, centre) { // the Coathanger: twin steel arches,
     }
     t.done();
   }
-  for (const offset of [-142, 142]) { const t = landmark(scene, M, centre + offset, 0); for (const x of [-17, 17]) { t.box('stone', 8, 38, 13, x, 19); t.box('stone', 9, 2, 14, x, 39); t.box('lit', 2, 8, 13.2, x, 30); } t.done(); }
+  for (const offset of [-142, 142]) { const t = landmark(scene, M, centre + offset, 0); for (const x of [-17, 17]) { t.box('stone', 8, 38, 13, x, 19); course(t, 'stone', 8, 13, x, 39, 0, 0.6); for (const y of [4, 24]) course(t, 'stone', 8, 13, x, y, 0, 0.35); for (const [ry, z] of [[0, 6.5], [Math.PI, -6.5]]) archWindow(t, 'stone', x, 27, z, ry, 2.6, 8, 0); t.box('lit', 2, 8, 13.2, x, 30); } t.done(); }
   for (let u = -210; u < 210; u += 7) for (const lat of [-12, 12]) { const t = landmark(scene, M, centre + u + 3.5, 0); t.box('steel', 0.12, 1.2, 7.1, lat, 0.6); t.done(); }
   railColliders(centre);
 }

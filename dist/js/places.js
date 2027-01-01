@@ -7,13 +7,15 @@ function placeMaterials() {
   const std = o => new THREE.MeshStandardMaterial(o), glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
   const flat = (hex, o = {}) => std(Object.assign({ color: C(hex), roughness: 0.65 }, o));
   const floodlit = (hex, k, o = {}) => flat(hex, Object.assign({ emissive: C(hex).multiplyScalar(k) }, o));
+  const skin = (set, m, o) => weathered(m, set, o);
   return {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
-    stone: floodlit(0xb3a58a, 0.24), dark: flat(0x2b2f34, { metalness: 0.5 }), steel: floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.24, envMapIntensity: 1.6 }),
-    gate: floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), vermilion: floodlit(0xc8321e, 0.55), white: floodlit(0xe8e6df, 0.4), copper: floodlit(0x5f8a78, 0.3),
+    stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
+    gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
-    hill: flat(0x3c4a2c, { roughness: 1, flatShading: true }), rock: flat(0x5a5248, { roughness: 1, flatShading: true }),
-    pink: floodlit(0xd8a2a0, 0.2), mint: floodlit(0x9cc4ae, 0.2), butter: floodlit(0xe0cb8e, 0.2), sky: floodlit(0x94b6cc, 0.2), lilac: floodlit(0xb6a2c4, 0.2), paving: flat(0x4a4742, { roughness: 0.55 }),
+    hill: forest(), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
+    ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('stone', flat(0x5c584f, { roughness: 0.75 }), { scale: 4.2, strength: 0.8, bump: 1.3 }),
+    pane: skyGlass(), slate: skin('stone', flat(0x3a414c, { roughness: 0.5, metalness: 0.4 }), { scale: 2.2, strength: 0.7 }),
     lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
   };
 }
@@ -46,6 +48,61 @@ function textPanel(w, h, bg, fg, lines, font = 'bold') {
     x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach(([text, size, y]) => { x.font = `${font} ${size}px sans-serif`; x.fillText(text, w / 2, y * h, w - 16); });
   }, { repeat: false });
+}
+
+// ----- masonry: arched openings cut through walls, and windows set into them -----
+// Traces an arched opening, half-width a, vertical to \u2018spring\u2019: k = 0 is a round arch, larger is more pointed.
+function archPath(path, cx, y0, a, spring, k) {
+  const r = a * (1 + k), th = Math.acos(k / (1 + k));
+  path.lineTo(cx + a, y0 + spring);
+  path.absarc(cx - a * k, y0 + spring, r, 0, th, false);
+  path.absarc(cx + a * k, y0 + spring, r, Math.PI - th, Math.PI, false);
+  path.lineTo(cx - a, y0);
+}
+const archTop = (a, spring, k) => spring + a * Math.sqrt(1 + 2 * k);
+const extrude = (shape, depth, bevel = 0) => new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, curveSegments: 14, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1 }).translate(0, 0, bevel - depth / 2);
+// a wall w x h with one archway from the ground: { a, spring, k }
+function archWall(t, mat, w, h, depth, o, x = 0, y = 0, z = 0) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0); s.lineTo(-w / 2, h); s.lineTo(w / 2, h); s.lineTo(w / 2, 0); s.lineTo(o.a, 0);
+  archPath(s, 0, 0, o.a, o.spring, o.k || 0); s.lineTo(-w / 2, 0);
+  t.add(mat, extrude(s, depth, 0.18).translate(x, y, z));
+}
+// the moulded band of stones round an archway, standing proud of the wall
+function archRing(t, mat, band, depth, o, x, y, z) {
+  const s = new THREE.Shape();
+  s.moveTo(o.a + band, 0); archPath(s, 0, 0, o.a + band, o.spring, o.k || 0); s.lineTo(-o.a, 0);
+  const back = []; const inner = new THREE.Path(); inner.moveTo(o.a, 0); archPath(inner, 0, 0, o.a, o.spring, o.k || 0);
+  for (const p of inner.getPoints(14).reverse()) back.push(p);
+  for (const p of back) s.lineTo(p.x, p.y);
+  t.add(mat, extrude(s, depth, 0.06).translate(x, y, z));
+}
+// an arched window on a wall facing ry: stone surround, glass, mullion and transom
+function archWindow(t, mat, x, y, z, ry, w, h, k = 0.8) {
+  const a = w / 2, spring = Math.max(0.4, h - a * Math.sqrt(1 + 2 * k)), place = g => g.rotateY(ry).translate(x, y, z);
+  const glass = new THREE.Shape(); glass.moveTo(-a, 0); glass.lineTo(a, 0); archPath(glass, 0, 0, a, spring, k);
+  t.add('pane', place(new THREE.ShapeGeometry(glass, 8).translate(0, 0, 0.04)));
+  const rim = new THREE.Shape(), b = a + Math.min(0.45, w * 0.2), hole = new THREE.Path();
+  rim.moveTo(-b, -0.15); rim.lineTo(b, -0.15); archPath(rim, 0, -0.15, b, spring + 0.15, k);
+  hole.moveTo(-a, 0); hole.lineTo(a, 0); archPath(hole, 0, 0, a, spring, k); rim.holes.push(hole);
+  t.add(mat, place(extrude(rim, 0.44, 0.07).translate(0, 0, 0.14)));
+  t.add(mat, place(new THREE.BoxGeometry(0.16, spring + a * 0.7, 0.18).translate(0, (spring + a * 0.7) / 2, 0.1)));
+  t.add(mat, place(new THREE.BoxGeometry(w, 0.16, 0.18).translate(0, spring * 0.62, 0.1)));
+  t.add(mat, place(new THREE.BoxGeometry(b * 2 + 0.3, 0.24, 0.62).translate(0, -0.22, 0.2))); // sill
+}
+// a string course or cornice: two stepped mouldings round a block
+function course(t, mat, w, d, x, y, z, out = 0.45) {
+  t.box(mat, w + out, 0.3, d + out, x, y, z); t.box(mat, w + out * 2, 0.35, d + out * 2, x, y + 0.32, z);
+}
+
+// a forested hillside with gullies and spurs (the canopy is drawn by its shader)
+function crag(t, rx, ry, rz, x, y, z, seed) {
+  const r = localRand(seed), ph = [r() * TAU, r() * TAU, r() * TAU];
+  const lump = (u, v, w) => 1 + 0.17 * Math.sin(u * 3.1 + ph[0] + v * 2.3) * Math.sin(w * 2.7 + ph[1]) + 0.09 * Math.sin(u * 7.3 + w * 5.1 + ph[2]) + 0.05 * Math.sin(v * 13 + u * 11) * Math.sin(w * 12 + ph[0]) + 0.025 * Math.sin(u * 29 + v * 23 + w * 31);
+  const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P.getZ(i), k = lump(u, v, w); P.setXYZ(i, u * k * rx, v * k * ry, w * k * rz); }
+  g.computeVertexNormals();
+  t.add('hill', g.translate(x, y, z));
 }
 
 // ----- New York -----
@@ -88,11 +145,16 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in screens, 
 function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above
   t.box('stone', 74, 26, 22, 0, 13, -4); t.box('stone', 77, 2.4, 24, 0, 27.2, -4);
   for (const x of [-21, 0, 21]) {
-    t.box('lit', 12, 13, 0.3, x, 9.5, 7.2); t.add('lit', new THREE.CircleGeometry(6, 24, 0, Math.PI).translate(x, 16, 7.36));
-    t.add('stone', new THREE.TorusGeometry(6.4, 0.7, 6, 24, Math.PI).translate(x, 16, 7.4));
-    for (const m of [-4, 0, 4]) t.box('dark', 0.35, 18.5, 0.3, x + m, 12, 7.55);
+    const arch = { a: 6.4, spring: 13, k: 0 };
+    archWindow(t, 'stone', x, 2.6, 7, 0, 11.6, 19, 0);
+    archRing(t, 'stone', 0.9, 0.8, arch, x, 2.6, 7.3);
+    for (const m of [-2.9, 2.9]) t.box('dark', 0.22, 15, 0.22, x + m, 10, 7.12);
+    for (const y of [6.4, 12.4]) t.box('dark', 11.6, 0.22, 0.22, x, y, 7.12);
   }
-  for (const x of [-34, -31, -12, -9, 9, 12, 31, 34]) t.cyl('stone', 0.85, 1.0, 23, x, 13.5, 8.2, 10);
+  for (const x of [-34, -31, -12, -9, 9, 12, 31, 34]) { t.cyl('stone', 0.8, 1.0, 21, x, 13, 8.2, 16); t.box('stone', 2.4, 2.4, 2.4, x, 1.4, 8.2); t.box('stone', 2.3, 0.7, 2.3, x, 24, 8.2); t.cyl('stone', 1.15, 0.8, 1.1, x, 23.2, 8.2, 16); }
+  course(t, 'stone', 74, 22, 0, 24.6, -4, 0.5); course(t, 'stone', 77, 24, 0, 28.4, -4, 0.4); course(t, 'stone', 74, 22, 0, 0.6, -4, 0.3);
+  const r = localRand(1913);
+  for (let i = 0; i < 60; i++) t.add('stone', new THREE.IcosahedronGeometry(0.5 + r() * 0.7, 1).scale(0.8, 1.5, 0.6).rotateZ((r() - 0.5) * 1.2).translate((r() - 0.5) * 15 * (1 - (i % 3) * 0.25), 29.6 + (i % 3) * 1.5, 6.4));
   const clock = canvasTex(128, 128, c => { c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false });
   t.cyl('stone', 5.2, 5.2, 1.4, 0, 33, 6).rotateX(0);
   t.panel(clock, 7, 7, 0, 33, 7.9).material.transparent = true;
@@ -183,27 +245,75 @@ function transamerica(t) { // quartz-clad four-sided pyramid with its two side w
   t.box('red', 0.8, 0.8, 0.8, 0, 181);
 }
 function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
-  t.box('stone', 100, 14, 16, 0, 7, -3); t.box('dark', 102, 1.4, 18, 0, 14.7, -3); t.box('stone', 40, 5, 12, 0, 17.5, -3);
-  for (let x = -46; x <= 46; x += 7.66) { t.box('lit', 4.2, 6, 0.3, x, 4, 5.2); t.add('lit', new THREE.CircleGeometry(2.1, 16, 0, Math.PI).translate(x, 7, 5.36)); t.add('dark', new THREE.TorusGeometry(2.3, 0.3, 5, 16, Math.PI).translate(x, 7, 5.3)); }
+  t.box('stone', 100, 14, 16, 0, 7, -3); t.box('slate', 102, 1.4, 18, 0, 14.7, -3); t.box('stone', 40, 5, 12, 0, 17.5, -3);
+  for (let x = -46; x <= 46; x += 7.66) { archWindow(t, 'stone', x, 1, 5, 0, 4.4, 8.4, 0); archRing(t, 'stone', 0.7, 0.8, { a: 2.5, spring: 6.2 }, x, 1, 5.2); }
+  for (let x = -49.8; x <= 50; x += 7.66) { t.box('stone', 1.1, 13, 0.7, x, 7.2, 5.2); t.box('stone', 1.7, 0.6, 1.1, x, 13.5, 5.2); }
+  course(t, 'stone', 100, 16, 0, 10.9, -3, 0.35); course(t, 'stone', 100, 16, 0, 13.7, -3, 0.8);
+  for (const y of [30, 40, 49.6, 60]) course(t, 'stone', y > 50 ? 8 : 11, y > 50 ? 8 : 11, 0, y, -3, 0.35);
+  for (const ry of [0, Math.PI / 2, -Math.PI / 2]) for (const u of [-3, 0, 3]) archWindow(t, 'stone', u * Math.cos(ry) + 5.55 * Math.sin(ry), 31, -3 - u * Math.sin(ry) + 5.55 * Math.cos(ry), ry, 1.6, 7, 0);
   t.box('stone', 11, 30, 11, 0, 35, -3); t.box('stone', 12.4, 1.6, 12.4, 0, 50.5, -3); t.box('stone', 8, 10, 8, 0, 56, -3); t.box('stone', 6, 6, 6, 0, 64, -3);
   t.cyl('copper', 0.4, 4.4, 8, 0, 71, -3, 8); t.cyl('steel', 0.15, 0.3, 8, 0, 79, -3, 6);
   const face = canvasTex(128, 128, c => { c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false });
   for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
-  t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 3, 0, 12.6, 5.4);
+  t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 2.2, 0, 12.6, 6.1);
 }
-function paintedLadies(t) { // Victorian row: bay windows, steep gables, one colour per house
+// a sash window on a wall facing ry: dark glass, painted surround, hood and sill
+function sashWindow(t, x, y, z, ry, w, h, trim = 'white') {
+  const put = (mat, bw, bh, bd, u, v, out) => t.add(mat, new THREE.BoxGeometry(bw, bh, bd).translate(u, v, out).rotateY(ry).translate(x, y, z));
+  t.add('pane', new THREE.PlaneGeometry(w, h).translate(0, 0, 0.03).rotateY(ry).translate(x, y, z));
+  for (const s of [-1, 1]) put(trim, 0.16, h + 0.2, 0.18, s * (w / 2 + 0.06), 0, 0.06);
+  put(trim, w + 0.5, 0.2, 0.34, 0, h / 2 + 0.16, 0.14); put(trim, w + 0.66, 0.1, 0.44, 0, h / 2 + 0.3, 0.18);
+  put(trim, w + 0.4, 0.14, 0.34, 0, -h / 2 - 0.08, 0.14); put(trim, w, 0.08, 0.1, 0, 0.05, 0.06); put(trim, 0.06, h, 0.08, 0, 0, 0.05);
+}
+function paintedLadies(t) { // Victorian row: clapboard, angled bay windows, porches, gabled roofs, one colour per house
   ['pink', 'mint', 'butter', 'sky', 'lilac', 'pink', 'butter'].forEach((c, i) => {
-    const x = (i - 3) * 10.4, h = 12 + (i % 3) * 0.8;
+    const x = (i - 3) * 10.4, h = 12 + (i % 3) * 0.8, front = 3, bx = x - 2, door = x + 2.5;
     t.box(c, 9.6, h, 10, x, h / 2, -2);
-    t.add(c, new THREE.CylinderGeometry(5.6, 5.6, 10, 3).rotateX(-Math.PI / 2).scale(1, 0.95, 1).translate(x, h + 2.6, -2));
-    for (const f of [-1, 1]) t.box('dark', 0.5, 7.4, 10.8, x + f * 2.55, h + 2.7, -2).translate(-(x + f * 2.55), -(h + 2.7), 2).rotateZ(f * 0.84).translate(x + f * 2.55, h + 2.7, -2);
-    t.cyl(c, 2.5, 2.5, 8.6, x - 2, 6.4, 3, 6);
-    for (const y of [4.4, 8.4]) { t.box('lit', 1.5, 2.2, 0.2, x - 2, y, 5.3); t.box('lit', 1.5, 2.2, 0.2, x + 2.5, y, 3.12); t.box('white', 9.8, 0.35, 0.4, x, y + 1.9, 3.1); }
-    t.box('lit', 1.4, 1.6, 0.2, x, h + 1.6, 3.12); t.box('white', 1.8, 3.4, 0.3, x + 2.5, 1.7, 3.1); t.box('stone', 3.2, 1.2, 3, x + 2.5, 0.6, 4.4);
+    for (let y = 0.5; y < h - 0.3; y += 0.36) t.box(c, 9.68, 0.09, 10.08, x, y, -2); // lapped boards
+    for (const s of [-1, 1]) t.box('white', 0.28, h, 0.28, x + s * 4.75, h / 2, front);
+    for (const y of [3.5, 7.9]) { t.box('white', 9.8, 0.22, 0.3, x, y, front + 0.06); t.box('white', 10, 0.12, 0.46, x, y + 0.17, front + 0.12); }
+    t.box('stone', 9.7, 1.1, 0.4, x, 0.55, front + 0.05);
+    // two storeys of three-sided bay
+    for (const [y0, hh] of [[3.7, 4.1], [8.1, h - 8.3]]) {
+      t.add(c, new THREE.CylinderGeometry(2.4, 2.4, hh, 6, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 0.62).translate(bx, y0 + hh / 2, front));
+      for (const [dy, r] of [[0.14, 2.6], [hh, 2.68]]) t.add('white', new THREE.CylinderGeometry(r, r, 0.24, 6, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 0.64).translate(bx, y0 + dy, front));
+      // CylinderGeometry facets start at -90 degrees: their centres sit at -60, 0 and 60
+      for (const a of [-Math.PI / 3, 0, Math.PI / 3]) {
+        const q = new THREE.Vector2(Math.sin(a) * 2.08, Math.cos(a) * 2.08 * 0.62), turn = Math.atan2(Math.sin(a) * 0.62, Math.cos(a));
+        sashWindow(t, bx + q.x, y0 + hh * 0.52, front + q.y, turn, a ? 1.15 : 1.5, Math.min(2.5, hh * 0.62));
+      }
+    }
+    sashWindow(t, door, 5.6, front, 0, 1.5, 2.4); sashWindow(t, door, 9.9, front, 0, 1.5, 2.1);
+    // panelled garage door under the bay, and a stoop up to the porch
+    t.box('white', 3.6, 2.8, 0.14, bx, 1.4, front + 0.06); for (let k = 0; k < 5; k++) t.box('dark', 3.4, 0.05, 0.05, bx, 0.45 + k * 0.52, front + 0.15);
+    for (let k = 0; k < 6; k++) t.box('stone', 2.2, 0.2, 0.34, door, 0.1 + k * 0.2, front + 2.2 - k * 0.32);
+    t.box('stone', 2.4, 0.2, 1.1, door, 1.25, front + 0.5); t.box('dark', 1.3, 2.3, 0.12, door, 2.5, front + 0.07); t.box('white', 1.6, 0.18, 0.2, door, 3.75, front + 0.1);
+    for (const s of [-1, 1]) { t.cyl('white', 0.1, 0.13, 2.6, door + s * 1.05, 2.65, front + 0.9, 10); t.box('white', 0.06, 0.06, 2, door + s * 1.1, 2.0, front + 1.3); }
+    const hood = new THREE.Shape(); hood.moveTo(-1.5, 0); hood.lineTo(1.5, 0); hood.lineTo(0, 0.9); t.add('white', extrude(hood, 1.4).translate(door, 3.95, front + 0.6));
+    // cornice on brackets, gable, roof
+    t.box('white', 10, 0.35, 10.4, x, h + 0.1, -2); t.box('white', 10.3, 0.15, 10.7, x, h + 0.34, -2);
+    for (let u = -4.5; u <= 4.6; u += 0.75) t.box('white', 0.18, 0.45, 0.3, x + u, h - 0.25, front + 0.14);
+    const gable = new THREE.Shape(); gable.moveTo(-4.8, 0); gable.lineTo(4.8, 0); gable.lineTo(0, 5.4); t.add(c, extrude(gable, 10).translate(x, h + 0.4, -2));
+    const len = Math.hypot(4.8, 5.4), tilt = Math.atan2(5.4, 4.8);
+    for (const s of [-1, 1]) {
+      t.add('slate', new THREE.BoxGeometry(len + 0.5, 0.18, 10.5).rotateZ(-s * tilt).translate(x + s * 2.48, h + 3.22, -2));
+      t.add('white', new THREE.BoxGeometry(len + 0.5, 0.34, 0.24).rotateZ(-s * tilt).translate(x + s * 2.4, h + 3.1, front + 0.28));
+    }
+    sashWindow(t, x, h + 2.2, front, 0, 1.4, 1.7); t.cyl('white', 0.05, 0.12, 1.6, x, h + 6.6, front, 8);
   });
 }
 function palaceOfFineArts(t) { // terracotta dome on an open colonnade
-  for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; t.cyl('stone', 1.1, 1.3, 22, Math.cos(a) * 14, 11, Math.sin(a) * 14, 12); t.box('stone', 3.4, 1.4, 3.4, Math.cos(a) * 14, 22.6, Math.sin(a) * 14); }
+  const arch = { a: 4.2, spring: 14.5, k: 0 };
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8 + TAU / 16, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
+    for (const u of [-1.2, 1.2]) { const px = x - Math.sin(a) * u, pz = z + Math.cos(a) * u; t.cyl('stone', 0.72, 0.86, 19, px, 11.6, pz, 16); t.cyl('stone', 1.15, 0.72, 1.3, px, 21.7, pz, 16); t.cyl('stone', 1.0, 1.05, 0.5, px, 2.3, pz, 16); }
+    t.box('stone', 4.4, 2, 4.4, x, 1, z, -a); t.box('stone', 4.6, 1, 4.6, x, 22.8, z, -a);
+    const mid = i * TAU / 8 + TAU / 8, r = 14 * Math.cos(TAU / 16);
+    archWall({ add: (m, g) => t.add(m, g.rotateY(Math.PI / 2 - mid).translate(Math.cos(mid) * r, 0, Math.sin(mid) * r)) }, 'stone', 10.8, 8, 1.4, { a: 4.4, spring: 0.01, k: 0 }, 0, 15.6, 0);
+    t.add('stone', new THREE.BoxGeometry(0.55, 11, 0.9).rotateZ(0).translate(0, 0, 0).rotateY(-a).translate(Math.cos(a) * 12.6, 31, Math.sin(a) * 12.6));
+  }
+  for (const [y, rad] of [[23.6, 16.4], [27.4, 16.7], [31, 13.4]]) t.cyl('stone', rad, rad, 0.5, 0, y, 0, 32);
+  for (let i = 0; i < 16; i++) { const a = i * TAU / 16; t.add('stone', new THREE.TorusGeometry(12.45, 0.18, 5, 20, Math.PI / 2).scale(1, 0.85, 1).rotateY(a).translate(0, 31, 0)); }
   t.cyl('stone', 16, 16, 4, 0, 25.2, 0, 8, Math.PI / 8); t.cyl('stone', 13, 13, 4, 0, 29, 0, 24);
   t.add('vermilion', new THREE.SphereGeometry(12.4, 28, 12, 0, TAU, 0, Math.PI / 2).scale(1, 0.85, 1).translate(0, 31, 0));
   t.cyl('lit', 2, 2, 1.6, 0, 42, 0, 12);
@@ -240,7 +350,7 @@ function marinHeadlands(scene, M, from, to) { // bare coastal hills either side 
   const r = localRand(101);
   for (const side of [-1, 1]) for (let s = from; s < to; s += 60) {
     const h = 14 + r() * 30, t = landmark(scene, M, s, side * (62 + r() * 25));
-    t.add('hill', new THREE.IcosahedronGeometry(1, 2).scale(44, h, 30 + r() * 12).translate(0, -2, -8));
+    crag(t, 44, h, 30 + r() * 12, 0, -2, -8, 100 + s + side);
     for (let i = 0; i < 7; i++) t.add('leaf', new THREE.IcosahedronGeometry(1.4 + r() * 1.8, 0).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
     for (let i = 0; i < 3; i++) t.add('rock', new THREE.IcosahedronGeometry(1 + r() * 1.6, 0).translate(r() * 60 - 30, 0.4, 36 + r() * 10));
     t.done();
