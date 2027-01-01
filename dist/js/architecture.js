@@ -79,6 +79,7 @@ applyTod = (base => function () {
 function weathered(m, set, o = {}) {
   const [key, metres, amount] = WALL_TEX[set], k = o.strength === undefined ? amount : o.strength, size = o.scale || metres, mean = scanMean(key);
   const bump = o.bump === undefined ? 0.8 : o.bump;
+  const coastalPlaster = set === 'plaster' && W.map.city === 'miami';
   m.map = m.normalMap = m.roughnessMap = null;
   m.extensions = { derivatives: true };
   m.onBeforeCompile = sh => {
@@ -103,6 +104,8 @@ function weathered(m, set, o = {}) {
     float broad = dot(texture2D(tGrain, gUv * 0.173 + 0.37).rgb, vec3(0.333));
     gGrain *= 0.82 + 0.36 * smoothstep(0.1, 0.8, broad);
     gGrain *= 0.72 + 0.28 * smoothstep(0.0, 2.2, vGp.y);
+    ${coastalPlaster ? `float runoff = texture2D(tGrain, gUv * vec2(1.85, 0.24)).r;
+    gGrain *= 1.0 - (0.12 * smoothstep(0.49, 0.79, runoff) + 0.10 * (1.0 - smoothstep(0.4, 1.8, vGp.y))) * (1.0 - abs(n.y));` : ''}
     diffuseColor.rgb *= gGrain * nightFall(vGp);
   }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(0.55 + 0.6 * texture2D(tGrainR, gUv).g, 0.6, 1.15);`)

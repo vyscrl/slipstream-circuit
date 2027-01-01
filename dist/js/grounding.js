@@ -251,11 +251,23 @@ function bladeClump() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 }
-const CELL = 16, REACH = 36, CLUMPS = 6000;
+const CELL = 16, REACH = 34, CLUMPS = 6000;
 function sowLawns(scene) {
   const lawn = typeof LIFE !== 'undefined' && LIFE.lots && LIFE.lots.lawn;
-  // the park lawns and the flat green slabs both take the photograph
-  if (lawn) { lawn.map = lawn.emissiveMap = grassTexture(PHOTO_GRASS.map, 2, true); lawn.needsUpdate = true; }
+  if (lawn) {
+    lawn.map = lawn.emissiveMap = grassTexture(PHOTO_GRASS.map, 1.55, true);
+    lawn.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec2 vTurf; attribute float turfEdge, turfWidth; varying float vTurfEdge, vTurfWidth;\n' + sh.vertexShader
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvTurf = position.xz; vTurfEdge = turfEdge; vTurfWidth = turfWidth;');
+      sh.fragmentShader = 'varying vec2 vTurf; varying float vTurfEdge, vTurfWidth;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float growth = 0.5 + 0.3 * sin(vTurf.x * 0.54 + sin(vTurf.y * 0.36)) + 0.2 * sin(dot(vTurf, vec2(0.92, -0.37)));
+          vec3 turf = diffuseColor.rgb * mix(vec3(0.77, 0.85, 0.67), vec3(1.16, 1.07, 0.94), growth);
+          diffuseColor.rgb = mix(turf * vec3(1.04, 0.84, 0.61), turf, smoothstep(0.0, 0.72, min(vTurfEdge, vTurfWidth - vTurfEdge)));`);
+    };
+    lawn.customProgramCacheKey = () => 'lawnEdge';
+    lawn.needsUpdate = true;
+  }
   const turf = [];
   scene.traverse(o => {
     const m = o.isMesh && o.material;
@@ -266,12 +278,25 @@ function sowLawns(scene) {
   const r = localRand(4242), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   for (const mesh of turf) {
     const p = mesh.geometry.attributes.position, idx = mesh.geometry.index;
+    const across = mesh.geometry.attributes.aSL;
+    const left = across.getY(0), right = across.getY(1);
+    const edge = new Float32Array(p.count);
+    // The ribbon has two vertices per cross-section. Carry distance from both edges in metres.
+    // Fragment distance is reconstructed from the across-road coordinate to keep the fade narrow.
+    for (let i = 0; i < edge.length; i++) edge[i] = across.getY(i) - left;
+    mesh.geometry.setAttribute('turfEdge', new THREE.BufferAttribute(edge, 1));
+    mesh.geometry.setAttribute('turfWidth', new THREE.BufferAttribute(new Float32Array(p.count).fill(right - left), 1));
     for (let i = 0; i < idx.count; i += 3) {
       a.fromBufferAttribute(p, idx.getX(i)); b.fromBufferAttribute(p, idx.getX(i + 1)); c.fromBufferAttribute(p, idx.getX(i + 2));
       let n = e1.subVectors(b, a).cross(e2.subVectors(c, a)).length() * 0.5 * 2.6;
       for (n = (n | 0) + (r() < n % 1 ? 1 : 0); n > 0; n--) {
         let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
         const x = a.x + (b.x - a.x) * u + (c.x - a.x) * v, z = a.z + (b.z - a.z) * u + (c.z - a.z) * v, key = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+        const acrossAt = across.getY(idx.getX(i)) * (1 - u - v) + across.getY(idx.getX(i + 1)) * u + across.getY(idx.getX(i + 2)) * v;
+        const room = Math.min(acrossAt - left, right - acrossAt);
+        if (room < 0.47) continue;
+        const growth = 0.6 + 0.4 * Math.sin(x * 0.55 + Math.sin(z * 0.33)) * Math.cos(z * 0.41);
+        if (r() > 0.52 + 0.48 * growth) continue;
         let list = GROUND.cells.get(key); if (!list) GROUND.cells.set(key, list = []);
         list.push(x, a.y, z, r());
       }
@@ -305,7 +330,7 @@ function tendGrass(view) {
     for (let i = 0; i < list.length && n < CLUMPS; i += 4) {
       const d = Math.hypot(list[i] - p.x, list[i + 2] - p.z); if (d > REACH) continue;
       const k = list[i + 3], fade = Math.min(1, (REACH - d) / 10);
-      _gd.position.set(list[i], list[i + 1], list[i + 2]); _gd.rotation.set(0, k * TAU, 0); _gd.scale.set(1, (0.7 + k * 0.7) * fade, 1); _gd.updateMatrix();
+      _gd.position.set(list[i], list[i + 1], list[i + 2]); _gd.rotation.set(0, k * TAU, 0); _gd.scale.set(0.82 + k * 0.18, (0.62 + k * 0.66) * fade, 0.82 + k * 0.18); _gd.updateMatrix();
       g.setMatrixAt(n, _gd.matrix); g.setColorAt(n, _gc.setRGB(0.8 + k * 0.45, 0.85 + ((k * 7) % 1) * 0.3, 0.75 + ((k * 13) % 1) * 0.3)); n++;
     }
   }

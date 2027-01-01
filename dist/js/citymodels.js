@@ -111,6 +111,10 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
   vec2 wall2 = vec2(vS, vWp.y);
   float weather = mix(0.86, 1.08, cn(wall2 * vec2(0.35, 0.16) + vTag.w * 9.0)) * mix(0.72, 1.0, smoothstep(-0.2, 2.6, vWp.y)); // soot and damp, heaviest at the pavement
   weather *= mix(0.55, 1.0, smoothstep(0.7, 1.9, vWp.y)); // splash and grime: pale granite plinths and steps glared at lamp height
+  ${W.map.city === 'miami' ? `float stucco = cn(wall2 * vec2(0.7, 1.7) + vTag.w * 17.0);
+  float runoff = cn(wall2 * vec2(2.6, 0.48) + vTag.w * 7.0);
+  weather *= mix(0.84, 1.07, smoothstep(0.18, 0.83, stucco)) * (1.0 - 0.13 * smoothstep(0.54, 0.85, runoff));
+  ` : ''}
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
   diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight)); // unlit rooms go dark behind the glass`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.16, cmGlass);')

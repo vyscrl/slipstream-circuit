@@ -449,3 +449,41 @@ cityMaterial = (base => function () {
   m.customProgramCacheKey = () => 'citymodels-varied';
   return m;
 })(cityMaterial);
+
+// A damp strip adds a gradual colour change where the existing sand meets the sea.
+beach = (base => function (scene, M, from, to, side) {
+  base(scene, M, from, to, side);
+  (W.beachSpans || (W.beachSpans = [])).push([from, to, side]);
+  const start = WALK + 42, end = WALK + 46.2;
+  const a = side > 0 ? start : -end, b = side > 0 ? end : -start;
+  const g = ribbon(a, b, 0.026, 0.026,
+    0, 0.5, 8, false, Math.floor(from / W.ds), Math.ceil(to / W.ds));
+  const p = g.attributes.position, rgb = new Float32Array(p.count * 3);
+  const dry = C(0xa69478), damp = C(0x766650);
+  for (let i = 0; i < p.count; i++) ((i % 2 === 1) === (side > 0) ? damp : dry).toArray(rgb, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    map: W.tex.sand, vertexColors: true, roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -1,
+  }));
+  m.receiveShadow = true;
+  scene.add(m);
+})(beach);
+
+// A short stretch of the Sumida embankment follows the end of Tokyo's existing open park frontage.
+CITIES.tokyo.water.push([0.702, 0.72, -1]);
+
+// Reuse the lawn generator's waterfront exclusion for the separately built beaches.
+greenLots = (base => function (scene) {
+  if (!W.beachSpans?.length) return base(scene);
+  const city = CITY(), water = city.water;
+  city.water = water.concat(W.beachSpans.map(([a, b, side]) => [a / W.L, b / W.L, side]));
+  try { base(scene); }
+  finally { city.water = water; }
+})(greenLots);
+
+londonEye = (base => function (t) {
+  t.box('granite', 57, 2.1, 38, 0, -0.92, -12);
+  t.box('paving', 57.4, 0.22, 38.4, 0, 0.25, -12);
+  for (const x of [-22, 22]) t.box('stone', 5.4, 1.1, 7, x, 0.42, -20);
+  base(t);
+})(londonEye);

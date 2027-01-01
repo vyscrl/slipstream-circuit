@@ -386,15 +386,34 @@ function marinHeadlands(scene, M, from, to) { // bare coastal hills either side 
   }
 }
 
+// Continuous coping follows the same spline samples as the water. Keep the quay out of bridge spans.
+function shoreCoping(scene, M, from, to, side, edge) {
+  const first = Math.floor(from / W.ds), last = Math.ceil(to / W.ds);
+  const strip = (a, b, ya, yb, mat) => {
+    const g = side > 0 ? ribbon(a, b, ya, yb, 0, 1, 4, false, first, last)
+      : ribbon(-b, -a, yb, ya, 0, 1, 4, false, first, last);
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  };
+  strip(edge - 0.75, edge + 0.11, 0.16, 0.16, M.stone);
+  strip(edge + 0.11, edge + 0.18, 0.16, 0.025, M.granite);
+  strip(edge + 0.18, edge + 0.26, 0.025, -0.42, M.dark);
+}
+
 // low wall along every cleared stretch so a gap in the buildings is never a way off the road
 function placeWalls(scene, M) {
+  const sea = CITY().water;
+  for (const [a, b, side] of sea) shoreCoping(scene, M, a * W.L, b * W.L, side, WALK + 0.6);
   for (const side of [-1, 1]) for (let s = 0; s < W.L; s += 6) {
     if (!placeClear(s + 3, side) || goldenGate(s + 3)) continue;
     const q = posAt(s + 3, side * (WALK + 0.3));
     colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.25, hd: 3.1, c: q.tz, s: q.tx });
     const t = landmark(scene, M, s + 3, side * (WALK + 0.3));
     t.box('rock', 6.1, 0.85, 0.45); t.box('stone', 6.2, 0.14, 0.6, 0, 0.92);
-    if (!placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
+    const waterfront = sea.some(([a, b, k]) => k === side && inSpan(lapF(s + 3), a, b));
+    const beachfront = W.beachSpans?.some(([a, b, k]) => k === side && s + 3 > a && s + 3 < b);
+    if (!waterfront && !beachfront && !placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
     t.done();
   }
 }

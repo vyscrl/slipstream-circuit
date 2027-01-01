@@ -190,10 +190,14 @@ void main(){
     }
   } else c=min(c,vec3(uGain*7.0+0.02)); // the sun itself is the directional light
   float up=max(h,0.0);
-  c=mix(c,uHor,exp(-up*26.0)*0.75); // settles into the haze the far city fades to
+  // Long paths through humid air lose cloud contrast. The warm forward lobe stays close to the sun.
+  float horizon = exp(-up * mix(15.0, 23.0, uNight));
+  float forward = pow(max(sd, 0.0), 5.0) * (1.0 - uNight);
+  vec3 haze = uHor + uSun * (0.014 * forward);
+  c = mix(c, haze, horizon * mix(0.78, 0.54, uNight));
   c+=uGlow*(exp(-up*9.0)*0.6+exp(-up*2.6)*0.4)*(0.55+0.45*min(cloud,2.0)); // the city lights the air and the undersides
   c+=vec3(0.5,0.55,0.75)*uFlash*(0.25+0.5*cloud);
-  if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,-0.3,h));
+  if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,0.3,-h));
   c+=c*(h21(gl_FragCoord.xy)-0.5)*0.02;
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
@@ -247,7 +251,10 @@ applyTod = (base => function () {
   if (t.sky) needSky(t.sky);
   // by day the sun does more of the work and the sky fill less, so a lit face and a shaded one read apart
   const day = 1 - sstep(0.1, 0.6, t.night);
-  W.sun.intensity = t.sunI * LIGHT.sun * (1 + 0.22 * day); W.hemi.intensity = W.hemiBase = t.hemiI * k * (1 - 0.2 * day); W.renderer.toneMappingExposure = t.exp * LIGHT.exposure;
+  const clear = sstep(0.25, 1.15, t.sunI);
+  const direct = (0.06 + 0.16 * clear) * day;
+  const fill = 1 + (0.04 - 0.20 * clear) * day;
+  W.sun.intensity = t.sunI * LIGHT.sun * (1 + direct); W.hemi.intensity = W.hemiBase = t.hemiI * k * fill; W.renderer.toneMappingExposure = t.exp * LIGHT.exposure;
   if (W.sunFar) { // light off the street (grounding.js): shops and lamps after dark, the sunlit ground by day
     const lamp = t.lamp * (t.lamps === undefined ? 1 : t.lamps) * LIGHT.lamps, spill = C('#ffa866');
     if (t.glow) { const p = Math.max(t.glow.r, t.glow.g, t.glow.b); if (p > 1e-4) spill.lerp(t.glow.clone().multiplyScalar(1 / p), 0.45); }
