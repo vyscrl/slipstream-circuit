@@ -194,7 +194,7 @@
 
   // ---------- London: brick-pier railway bridges with riveted plate girders, their shadows crossing the road ----------
   defineDistrict('london', api => {
-    const brick = C(0x8f4a36), stone = C(0xbfb29a), steel = C(0x24453a), dark = C(0x16241f), lamp = col(2.2, 1.7, 1.0);
+    const brick = C(0x9a5440), stone = C(0xcdc0a6), steel = C(0x3e6e5e), edge = C(0xd6ccb0), dark = C(0x203a32), lamp = col(2.2, 1.7, 1.0);
     const bridge = (() => {
       const piers = Kit(0.0, 0.9, 0, 'brick'), dressed = Kit(0.02, 0.8, 0, 'stone'), iron = Kit(0.55, 0.48, 0.05, 'metal');
       for (const side of [-1, 1]) {
@@ -209,7 +209,11 @@
       for (const z of [-2.5, 2.5]) {
         const out = Math.sign(z);
         iron.box('solid', steel, 24.4, 1.7, 0.16, 0, 8.4, z);
-        for (const y of [7.52, 9.28]) iron.box('solid', steel, 24.4, 0.14, 0.62, 0, y, z);
+        for (const y of [7.52, 9.28]) iron.box('solid', edge, 24.4, 0.14, 0.62, 0, y, z);
+        // cast parapet: posts and a handrail above the girder, and a black and yellow clearance board below it
+        iron.box('solid', edge, 24.4, 0.09, 0.12, 0, 10.15, z);
+        for (let x = -12; x <= 12; x += 0.75) iron.box('solid', dark, 0.07, 0.8, 0.07, x, 9.75, z);
+        for (let x = -5.6, i = 0; x <= 5.6; x += 0.7, i++) iron.box('solid', i % 2 ? C(0x141414) : C(0xe0b020), 0.7, 0.3, 0.05, x, 7.7, z + out * 0.34);
         for (let x = -12; x <= 12; x += 1.5) {
           iron.box('solid', steel, 0.12, 1.66, 0.12, x, 8.4, z + out * 0.13);
           for (const y of [7.75, 8.05, 8.75, 9.05]) iron.add('solid', new THREE.OctahedronGeometry(0.045).translate(x + 0.17, y, z + out * 0.09), dark);
