@@ -158,57 +158,6 @@ function rearMirror(group, eye, mat) {
   group.add(new THREE.Mesh(tube([[at.x, at.y + 0.035, at.z + 0.01], [at.x - 0.005, at.y + 0.085, at.z + 0.035], [at.x - 0.01, eye.y + 0.268, eye.z + 0.52]], 0.007, 8), shell));
   return mir;
 }
-// Each strip's rays all lie in one plane through the eye, so only triangles that cross that plane can be hit.
-// Raycasting the whole cabin 46 times froze the game for 0.4 s.
-function trianglesOnPlane(donor, plane, from, far) {
-  const out = [];
-  donor.traverse(o => {
-    if (!o.isMesh || o.material.transparent) return;
-    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
-    const flip = o.matrixWorld.determinant() < 0, side = o.material.side, world = [], d = new Float32Array(pos.count);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); world.push(v.x, v.y, v.z); d[i] = plane.distanceToPoint(v); }
-    for (let i = 0; i < n; i += 3) {
-      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
-      if ((d[a] > 0 && d[b] > 0 && d[c] > 0) || (d[a] < 0 && d[b] < 0 && d[c] < 0)) continue;
-      const t = [a, b, c].map(k => new THREE.Vector3(world[k * 3], world[k * 3 + 1], world[k * 3 + 2]));
-      if (t.every(p => p.distanceTo(from) > far + 0.6)) continue;
-      if ((side === THREE.BackSide) !== flip) t.reverse();
-      t.cull = side !== THREE.DoubleSide;
-      out.push(t);
-    }
-  });
-  return out;
-}
-function firstHit(tris, from, dir, far) {
-  const ray = new THREE.Ray(from, dir), v = new THREE.Vector3();
-  let best = null, dist = far;
-  for (const t of tris) if (ray.intersectTriangle(t[0], t[1], t[2], t.cull, v)) { const d = v.distanceTo(from); if (d < dist) { dist = d; best = v.clone(); } }
-  return best;
-}
-// subtle accent light strips laid onto the dash by casting from the driver's eye
-function ambientStrips(group, donor, eye, accent) {
-  group.updateMatrixWorld(true);
-  const from = group.localToWorld(eye.clone()), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(1.15) });
-  for (const [x0, x1, dy, dz] of [[0.42, -0.98, -0.215, 0.5], [0.4, -0.95, -0.34, 0.44]]) {
-    const runs = [[]], at = x => group.localToWorld(V3(eye.x + x, eye.y + dy, eye.z + dz));
-    const near = trianglesOnPlane(donor, new THREE.Plane().setFromCoplanarPoints(from, at(x0), at(x1)), from, 1.6);
-    for (let k = 0; k <= 22; k++) {
-      const dir = at(x0 + (x1 - x0) * k / 22).sub(from).normalize();
-      const point = firstHit(near, from, dir, 1.6), run = runs[runs.length - 1];
-      if (!point) { if (run.length) runs.push([]); continue; }
-      const p = group.worldToLocal(point.addScaledVector(dir, -0.008));
-      if (run.length && p.distanceTo(run[run.length - 1]) > 0.11) runs.push([p]); else run.push(p); // never bridge a gap in mid air
-    }
-    for (const pts of runs) {
-      if (pts.length < 4) continue;
-      const smooth = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; return V3((a.x + p.x * 2 + b.x) / 4, (a.y + p.y * 2 + b.y) / 4, (a.z + p.z * 2 + b.z) / 4); });
-      const curve = new THREE.CatmullRomCurve3(smooth);
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 4, 0.0012, 5), mat));
-    }
-  }
-  return mat;
-}
 function shiftLights(group, p) { // sleek recessed shift-light pod flush along the top of the instrument housing
   const bar = new THREE.Mesh(new THREE.ExtrudeGeometry(pill(0.186, 0.013, 0.006), { depth: 0.012, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2 }),
     new THREE.MeshStandardMaterial({ color: C(0x090a0d), roughness: 0.3, metalness: 0.6 }));
@@ -356,7 +305,7 @@ function attachCockpit(car, S) {
     facing(dt, 0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), group, -0.22);
     I.dashCanvas = dc; I.dashTex = dt; car.accent = '#' + accent.toString(16).padStart(6, '0');
     I.mirrorMat.side = THREE.DoubleSide; I.mirrorMat.toneMapped = false; I.mirror = rearMirror(group, eye, I.mirrorMat);
-    I.ambientMat = ambientStrips(group, holder, eye, accent); I.ambientBase = new THREE.Color(accent); I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
+    I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
     S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     // how strongly each surface mirrors the street; contact shading reads the solid parts
     const gloss = n => /chrome/i.test(n) ? 2.4 : /Carbon|plastic_gray|Interior_dark/.test(n) ? 1.3 : /metal/i.test(n) ? 1.5 : /Body/.test(n) ? 2.4 : /Leather/.test(n) ? 0.7 : 0.6;
@@ -501,16 +450,9 @@ function drawCentreTach(x, s, acc, yellow) {
   glassSheen(x, 512, 200);
 }
 
-const _ambRed = new THREE.Color(0xff2a48), _ambBoost = new THREE.Color(0x66f0ff);
 function drawCluster(car, s) {
   const I = car.interior, [k, unitLbl] = spdUnit(), spd = s.mph * k;
   const rpmFrac = clamp(s.rpm / s.redline, 0, 1);
-  if (I.ambientMat && I.ambientBase) {
-    I.ambientMat.color.copy(I.ambientBase);
-    if (s.boost > 0.5) I.ambientMat.color.lerp(_ambBoost, 0.72);
-    else if (rpmFrac > 0.82) I.ambientMat.color.lerp(_ambRed, clamp((rpmFrac - 0.82) / 0.14, 0, 1));
-    I.ambientMat.color.multiplyScalar(1.55 + (s.boost > 0.5 ? 0.55 : rpmFrac * 0.25));
-  }
   if (I.nativeCabin) return drawConceptCluster(I, s);
   const classic = /^(m3e30|m3e36|p930|kenmeri|miata|rx7|r34)$/.test(car.spec.id);
   const x = I.clusterCanvas.getContext('2d'), w = 512, h = 200, acc = classic ? '#ffad56' : car.accent || '#4fe6ff';
