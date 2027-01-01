@@ -154,7 +154,7 @@ class RoadFleet {
     this.wheels = [true, false].map(near => batch(trafficWheel(near), rim, capacity * 8, near));
     this.road = {};
     for (const [name, data] of Object.entries(TRAFFIC_BODIES)) {
-      const set = this.road[name] = this.addSet(batch, capacity, name, data, new THREE.TextureLoader().load(data.tex), true);
+      const set = this.road[name] = this.addSet(batch, capacity, name, data, new THREE.TextureLoader().load(data.tex), true, this.wheels[1]);
       set.wheels = [set.wheels[0], this.wheels[1]];
     }
     this.axles = TRAFFIC_TYPES.map(serviceAxles);
@@ -180,7 +180,7 @@ class RoadFleet {
     }, 0);
   }
   // One textured vehicle: near and far bodies and, where the model has its own, rolling wheels.
-  addSet(batch, capacity, name, data, map, art) {
+  addSet(batch, capacity, name, data, map, art, sharedFarWheel) {
     map.flipY = false;
     map.encoding = THREE.sRGBEncoding;
     map.anisotropy = 8;
@@ -188,7 +188,7 @@ class RoadFleet {
     paint.map = map;
     paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
     const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.42, metalness: 0.45, side: THREE.DoubleSide });
-    const set = { axles: data.axles, length: data.length };
+    const set = { axles: data.axles, length: data.length, art: !!art };
     set.bodies = [data.near, data.far].map((level, i) => {
       const mesh = batch(heavyGeometry(level, capacity, 1000), paint, capacity, i === 0);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
@@ -196,7 +196,7 @@ class RoadFleet {
     });
     const maxWheels = Math.max(4, data.axles.length * 2);
     set.wheels = [data.wheel, data.wheelFar].map((level, i) =>
-      level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0) : null);
+      i === 1 && sharedFarWheel ? sharedFarWheel : level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0) : null);
     return set;
   }
   addHeavy(batch, capacity) {
@@ -231,7 +231,7 @@ class RoadFleet {
       body.setColorAt(i, c.color);
       // Lamps with lens detail in their texture take more drive than the small flat lenses of the
       // older vehicles, which stay near the bloom threshold.
-      const art = choices || body.material.customProgramCacheKey() === 'road-art';
+      const art = set.art;
       body.geometry.attributes.lampPower.setXY(i, parked ? 0 : !art ? (braking ? 1.7 : 0.14 + night * 0.4)
         : braking ? 3.6 : 0.14 + night * 1.1,
         parked ? 0 : !art ? (c.flash > 0 ? 2.2 : 0.15 + night * 0.85) : c.flash > 0 ? 4.5 : 0.12 + night * 1.5);
@@ -248,7 +248,7 @@ class RoadFleet {
         wheels.setMatrixAt(wheels.count++, this.world.multiplyMatrices(matrix, local.matrix));
       }
     }
-    if (d2 < 115 * 115) {
+    if (d2 < 85 * 85) {
       this.world.makeScale(type.wid * (type.name === 'bike' ? 0.95 : 1.36), 1, type.len * 1.17);
       this.world.elements[13] = 0.016;
       this.shadows.setMatrixAt(this.shadows.count++, this.world.premultiply(matrix));
