@@ -102,6 +102,10 @@ function crag(t, rx, ry, rz, x, y, z, seed) {
   const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position;
   for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P.getZ(i), k = lump(u, v, w); P.setXYZ(i, u * k * rx, v * k * ry, w * k * rz); }
   g.computeVertexNormals();
+  // the icosahedron is not indexed: average the normals of coincident corners, or every face shows as a flat facet
+  const N = g.attributes.normal, sum = new Map(), key = i => `${P.getX(i).toFixed(2)},${P.getY(i).toFixed(2)},${P.getZ(i).toFixed(2)}`;
+  for (let i = 0; i < P.count; i++) { const k = key(i), a = sum.get(k) || sum.set(k, new THREE.Vector3()).get(k); a.x += N.getX(i); a.y += N.getY(i); a.z += N.getZ(i); }
+  for (let i = 0; i < P.count; i++) { const a = sum.get(key(i)), l = a.length() || 1; N.setXYZ(i, a.x / l, a.y / l, a.z / l); }
   t.add('hill', g.translate(x, y, z));
 }
 

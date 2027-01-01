@@ -313,9 +313,9 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
     for (let row = 0; row < 3; row++) { fl.box(2.4, 0.06, 0.34, 0, 0.3 + row * 0.3, 0.3 - row * 0.3, '#2a4434'); for (let i = 0; i < 8; i++) { const x = -1.05 + i * 0.3; fl.cyl(0.1, 0.08, 0.2, x, 0.42 + row * 0.3, 0.3 - row * 0.3, '#6a6e72', 8); fl.ball(0.14, x, 0.6 + row * 0.3, 0.3 - row * 0.3, ['#e83a5a', '#f4d040', '#c060d0', '#f4f0f0', '#f07830', '#3f7a30'][(i + row * 2) % 6]); } }
   } else if (id === 'dubai') {
     const ar = out.arcade = make(), ag = out.arcadeGlow = make(); // sandstone colonnade
-    for (const x of [-1.6, 1.6]) { ar.cyl(0.19, 0.22, 3.0, x, 1.5, 0, '#e2c48c', 12); ar.box(0.55, 0.22, 0.55, x, 3.08, 0, '#f0d8a4'); ar.box(0.55, 0.3, 0.55, x, 0.15, 0, '#c8a870'); }
-    ar.add(new THREE.TorusGeometry(1.42, 0.16, 6, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0), '#eed49c'); ar.box(3.6, 0.3, 0.6, 0, 4.5, 0, '#e2c48c');
-    ag.add(new THREE.TorusGeometry(1.22, 0.025, 5, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0.05), '#ffc860', 3.2);
+    for (const x of [-1.6, 1.6]) { ar.cyl(0.19, 0.22, 3.0, x, 1.5, 0, '#c2ae8a', 12); ar.box(0.55, 0.22, 0.55, x, 3.08, 0, '#cdbc98'); ar.box(0.55, 0.3, 0.55, x, 0.15, 0, '#9a8868'); }
+    ar.add(new THREE.TorusGeometry(1.42, 0.16, 6, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0), '#c9b692'); ar.box(3.6, 0.3, 0.6, 0, 4.5, 0, '#c2ae8a');
+    ag.add(new THREE.TorusGeometry(1.22, 0.025, 5, 28, Math.PI).scale(1, 0.82, 1).translate(0, 3.1, 0.05), '#ffd9a0', 1.1);
     const pl = out.planter = make(); pl.box(2.4, 0.6, 0.7, 0, 0.3, 0, '#d8b880'); pl.box(2.52, 0.08, 0.82, 0, 0.64, 0, '#b08c54'); for (let i = 0; i < 22; i++) pl.ball(0.16 + r() * 0.14, -1.0 + r() * 2, 0.76 + r() * 0.2, (r() - 0.5) * 0.35, ['#3c6a34', '#4c7c3a', '#2e5a30', '#d84878'][i % 7 === 0 ? 3 : i % 3]);
     const bo = out.bollard = make(), bg = out.bollardGlow = make(); bo.cyl(0.1, 0.16, 0.85, 0, 0.43, 0, '#8a6a34', 10); bo.cyl(0.14, 0.14, 0.08, 0, 1.1, 0, '#8a6a34', 10); bg.cyl(0.11, 0.11, 0.2, 0, 0.96, 0, '#ffd080', 10, 2.8);
   } else if (id === 'hongkong') {

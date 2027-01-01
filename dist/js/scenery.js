@@ -34,6 +34,35 @@ function leafClusterGeometry() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   return g;
 }
+// a street vendor's cart in painted timber and steel: panelled counter, spoked wheels, trays of goods, a striped
+// scalloped awning on four poles and a chalk price board. Local +z faces the road.
+function stallGeometry() {
+  const body = [], cols = [], cloth = [], clothCols = [];
+  const add = (g, hex, list = body, c = cols) => { list.push(g); c.push(C(hex)); };
+  const box = (hex, w, h, d, x, y, z) => add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+  box('#5a3a26', 2.3, 0.72, 0.62, 0, 0.66, 0.45);                                       // carcass
+  for (let i = -3; i <= 3; i++) box(i & 1 ? '#7a5236' : '#6a452e', 0.3, 0.6, 0.03, i * 0.33, 0.66, 0.775); // tongue and groove
+  for (const y of [0.34, 0.98]) box('#2c2018', 2.36, 0.07, 0.05, 0, y, 0.79);
+  box('#a9adb0', 2.55, 0.06, 0.8, 0, 1.05, 0.48);                                       // steel top
+  for (const u of [-0.85, 0.85]) {                                                       // wheels
+    add(new THREE.TorusGeometry(0.27, 0.035, 5, 16).translate(u, 0.31, 0.82), '#17181a');
+    for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.5, 0.025, 0.02).rotateZ(k * Math.PI / 4).translate(u, 0.31, 0.82), '#8a8c8e');
+  }
+  for (const u of [-1.14, 1.14]) for (const z of [0.16, 0.74]) box('#33373a', 0.045, 1.35, 0.045, u, 1.75, z);
+  const goods = ['#c8822c', '#b0341c', '#d8b040', '#5a8a34'];
+  for (let t = 0; t < 4; t++) {                                                          // trays
+    const x = -0.9 + t * 0.6; box('#3a3c3e', 0.5, 0.07, 0.42, x, 1.11, 0.5);
+    for (let i = 0; i < 6; i++) add(new THREE.OctahedronGeometry(0.075).rotateY(i).translate(x - 0.15 + (i % 3) * 0.15, 1.18, 0.41 + (i / 3 | 0) * 0.17), goods[t]);
+  }
+  add(new THREE.CylinderGeometry(0.15, 0.15, 0.34, 10).translate(0.98, 1.25, 0.22), '#c4c8cc'); // urn
+  for (let i = 0; i < 9; i++) {                                                          // awning stripes, white takes the tint
+    const x = -1.2 + i * 0.3, hex = i & 1 ? '#f2ead8' : '#ffffff', list = i & 1 ? body : cloth, c = i & 1 ? cols : clothCols;
+    add(new THREE.BoxGeometry(0.3, 0.035, 1.12).rotateX(0.27).translate(x, 2.5, 0.5), hex, list, c);
+    add(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 8, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(x, 2.34, 1.04), hex, list, c);
+  }
+  return { body: mergeGeos(body, cols), cloth: mergeGeos(cloth, clothCols) };
+}
+
 const leafClusterTexture = () => canvasTex(128, 128, (x, w, h) => {
   const q = localRand(816);
   x.clearRect(0, 0, w, h);
@@ -50,31 +79,8 @@ function buildScenery(scene) {
   const box = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1);
   const dark = std({ color: C(0x1b1f24), roughness: 0.42, metalness: 0.8, normalMap: photoTex('metal', 'nor', 2), normalScale: new THREE.Vector2(0.25, 0.25) });
   b.def('post', box, dark, { fx: true });
-  b.def('wood', box, std({ color: C(0x6b4b32), roughness: 0.82, normalMap: photoTex('concrete', 'nor', 2), normalScale: new THREE.Vector2(0.3, 0.3) }), { fx: true });
-  b.def('glowStrip', box, lit(2.6, 1.65, 0.78), { fx: true });
-  const canopyTex = canvasTex(128, 128, (x, w, h) => {
-    x.fillStyle = '#e8e4dc'; x.fillRect(0, 0, w, h);
-    for (let u = 0; u < w; u += 16) { x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect(u, 0, 8, h); }
-    for (let v = 0; v < h; v += 4) { x.fillStyle = 'rgba(0,0,0,0.04)'; x.fillRect(0, v, w, 1); }
-    x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(0, h - 14, w, 14);
-  }, { repeat: false });
-  b.def('canopy', new THREE.CylinderGeometry(0.62, 0.72, 0.28, 4, 1).rotateY(Math.PI / 4).scale(1.3, 1, 1), std({ map: canopyTex, color: 0xffffff, roughness: 0.86 }), { fx: true });
-  const menu = canvasTex(512, 160, (x, w, h) => {
-    const q = localRand(44);
-    x.fillStyle = '#181412'; x.fillRect(0, 0, w, h);
-    x.strokeStyle = '#d4b483'; x.lineWidth = 4; x.strokeRect(8, 8, w - 16, h - 16);
-    x.fillStyle = '#f2dec0'; x.font = '700 26px Georgia, serif'; x.fillText('STREET KITCHEN', 28, 42);
-    x.fillStyle = '#d4a35a'; x.fillRect(28, 52, w - 56, 2);
-    const items = [['RAMEN BOWL', '14'], ['YAKITORI', '11'], ['GYOZA', '9'], ['MATCHA LATTE', '6']];
-    x.font = '600 18px ui-sans-serif, system-ui, sans-serif';
-    items.forEach(([nm, pr], j) => {
-      const col = j % 2, row = j >> 1, lx = 28 + col * 232, ly = 86 + row * 38;
-      x.fillStyle = '#e8dfd0'; x.fillText(nm, lx, ly);
-      x.fillStyle = '#e8b464'; x.fillText('$' + pr, lx + 178, ly);
-      void q;
-    });
-  }, { repeat: false, aniso: 4 });
-  b.def('menu', plane, basic({ map: menu, color: new THREE.Color(1.45, 1.4, 1.3), side: THREE.DoubleSide }), { fx: true });
+  b.def('wood', box, weathered(std({ color: C(0x6a4a32), roughness: 0.75 }), 'plaster', { scale: 0.8, strength: 1.2 }), { fx: true });
+  b.def('glowStrip', box, lit(3.2, 1.9, 0.8), { fx: true });
   const ad = canvasTex(256, 384, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0f1624'); g.addColorStop(0.55, '#1d2d44'); g.addColorStop(1, '#0c1018');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -121,6 +127,16 @@ function buildScenery(scene) {
   b.def('rail', box, std({ color: C(0x3a4048), roughness: 0.4, metalness: 0.8 }));
   b.def('railLight', box, lit(0.3, 2.4, 3.4));
 
+  const stall = stallGeometry();
+  b.def('stall', stall.body, weathered(std({ vertexColors: true, roughness: 0.62, metalness: 0.2 }), 'metal', { scale: 0.9, strength: 0.9, bump: 0.5 }), { fx: true, recv: true });
+  b.def('stallCloth', stall.cloth, weathered(std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 'plaster', { scale: 0.7, strength: 0.6 }), { fx: true });
+  const board = canvasTex(256, 128, (x, w, h) => {
+    x.fillStyle = '#181c1a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#6a4a2c'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
+    x.fillStyle = '#f2e8d4'; x.textBaseline = 'middle'; x.font = 'bold 22px sans-serif';
+    [['COFFEE', '3.00'], ['PRETZEL', '4.50'], ['HOT DOG', '6.00'], ['LEMONADE', '3.50']].forEach(([n, p], j) => { x.textAlign = 'left'; x.fillText(n, 20, 26 + j * 26); x.textAlign = 'right'; x.fillText(p, w - 20, 26 + j * 26); });
+  }, { repeat: false, aniso: 8 });
+  b.def('board', plane, std({ map: board, roughness: 0.8, emissive: 0xffffff, emissiveMap: board, emissiveIntensity: 0.35 }), { fx: true });
+
   const colors = ['#b4322a', '#1f6e68', '#c98a20', '#3a4a8c', '#7a2a6a', '#d8d2c2'].map(c => new THREE.Color(c).convertSRGBToLinear());
   const greens = ['#2e5a30', '#3f7436', '#274a34', '#7a4a6a'].map(c => new THREE.Color(c).convertSRGBToLinear());
   const clear = (x, z, d) => CY.parked.every(p => (p.x - x) ** 2 + (p.z - z) ** 2 > d * d);
@@ -138,11 +154,9 @@ function buildScenery(scene) {
       const kind = r(), p = posAt(s, side * 12);
       if (!clear(p.x, p.z, 4.2)) continue;
       if (kind < 0.36) local(s, side, 12.1, put => { // food stall
-        put('wood', 0, 0.55, 0.45, 2.4, 0.9, 0.5); put('wood', 0, 1.03, 0.5, 2.6, 0.07, 0.75);
-        for (const u of [-1.2, 1.2]) put('post', u, 1.35, 0.6, 0.07, 2.4, 0.07);
-        put('canopy', 0, 2.62, 0.25, 2.0, 1, 1.5, pick(colors)); put('glowStrip', 0, 2.44, 0.95, 2.4, 0.06, 0.06); put('glowStrip', 0, 0.98, 0.9, 2.5, 0.04, 0.04); put('menu', 0, 1.85, -0.25, 2.1, 0.8, 1); put('menu', 0, 0.6, 0.71, 2.0, 0.5, 1);
-        for (const u of [-1.0, 1.0]) put('lampRed', u, 2.2, 0.85, 0.34, 0.34, 0.34);
-        for (const u of [-0.7, 0.6]) put('pot', u, 0.3, 1.15, 0.42, 0.6, 0.42);
+        put('stall', 0, 0.15, 0, 1, 1, 1); put('stallCloth', 0, 0.15, 0, 1, 1, 1, pick(colors));
+        put('board', 1.72, 1.0, 0.75, 0.8, 0.72, 1, null, -0.25); put('post', 1.72, 0.4, 0.73, 0.06, 0.55, 0.06);
+        put('glowStrip', 0, 2.5, 0.45, 2.0, 0.035, 0.05); put('lampGold', 0, 2.2, 0.5, 0.2, 0.2, 0.2);
       });
       else if (kind < 0.45) local(s, side, 12, put => { // bus shelter
         for (const u of [-1.6, 1.6]) put('post', u, 1.3, -0.3, 0.09, 2.6, 0.09);
@@ -165,12 +179,13 @@ function buildScenery(scene) {
     b.put(s, 'string', p.x, y, p.z, p.a, 1, 1, 1);
     for (let u = -10.5; u <= 10.6; u += 2.1) { const t = 1 - (u / 13.4) ** 2; b.put(s, key, p.x + p.tz * u, y - 1.1 * t - 0.36, p.z - p.tx * u, p.a, 0.48, 0.48, 0.48); }
   }
-  // monorail over the left-hand facades
-  for (let s = 0; s < W.L - 4; s += 9) {
-    if (goldenGate(s, 5) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue;
-    const p = at(s + 4.5, 10.4); b.put(s, 'rail', p.x, 21.6, p.z, p.a, 1.0, 0.7, 9.4); b.put(s, 'railLight', p.x, 21.2, p.z, p.a, 0.12, 0.09, 6);
+  // monorail over the left-hand facades: Tokyo only (elsewhere it was a bright dashed bar across the sky)
+  const monorail = W.map.theme === 'tokyo';
+  for (let s = 0; monorail && s < W.L - 4; s += 9) {
+    if (goldenGate(s, 5)) continue;
+    const p = at(s + 4.5, 10.4); b.put(s, 'rail', p.x, 21.6, p.z, p.a, 1.0, 0.7, 9.4); b.put(s, 'railLight', p.x, 21.2, p.z, p.a, 0.07, 0.05, 2.4);
   }
-  for (let s = 20; s < W.L; s += 45) { if (goldenGate(s) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue; const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
+  for (let s = 20; monorail && s < W.L; s += 45) { if (goldenGate(s)) continue; const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
   b.finish();
   CY.neon.b.push(b.mat('railLight'));
 
@@ -187,7 +202,7 @@ function buildScenery(scene) {
     rbox(1.38, 0.24, 2.6, 0, 1.08, -2.1),  // AC unit 1
     rbox(1.38, 0.24, 2.6, 0, 1.08, 2.1),   // AC unit 2
   ]);
-  for (let t = 0; t < 4; t++) {
+  for (let t = 0; monorail && t < 4; t++) {
     const cars = [0, 1, 2, 3].map(ci => {
       const g = new THREE.Group();
       g.add(new THREE.Mesh(carGeo, shell));
@@ -267,7 +282,7 @@ function updateScenery(dt, view, ps) {
   updatePedestrians(dt, view, ps);
   for (const tr of SC.trains) {
     tr.s = (tr.s + tr.v * dt) % W.L;
-    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700) && (!W.map.landmarks || placeZone(tr.s).city === 'tokyo') && !goldenGate((tr.s - k * 11 + W.L) % W.L); });
+    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700) && !goldenGate((tr.s - k * 11 + W.L) % W.L); });
   }
   for (const b of SC.blimps) { b.s = (b.s + 5 * dt) % W.L; const q = posAt(b.s, Math.sin(b.s * 0.008) * 14); b.g.position.set(q.x, b.y + Math.sin(t * 0.4 + b.y) * 1.2, q.z); b.g.rotation.y = Math.atan2(q.tx, q.tz); }
   for (const l of SC.lights) { l.m.visible = (l.m.position.x - view.position.x) ** 2 + (l.m.position.z - view.position.z) ** 2 < 600 * 600; l.m.rotation.set(Math.sin(t * 0.37 + l.ph) * 0.55, 0, Math.cos(t * 0.29 + l.ph) * 0.55); }

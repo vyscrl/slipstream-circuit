@@ -616,7 +616,7 @@ function masonryTier(B, T) {
 
 // Miami and Rio: shaded eyebrows, a fluted centre pylon through the parapet, and painted bands
 function decoTier(B, T) {
-  const { put, f, q, stone } = B, { n, k, w, bays, y, h, inset } = T, z = -inset, top = y + h, white = mixC(stone, C(0xf0ebe0), 0.6), accent = mixC(B.paint, C([0x6fa39c, 0xc98a7c, 0xc4a468, 0x7f9cae][(B.seed * 4) | 0]), 0.55);
+  const { put, f, q, stone } = B, { n, k, w, bays, y, h, inset } = T, z = -inset, top = y + h, white = mixC(stone, C(0xbdb4a2), 0.4), accent = mixC(B.paint, C([0x6fa39c, 0xc98a7c, 0xc4a468, 0x7f9cae][(B.seed * 4) | 0]), 0.55);
   const every = B.comp === 'plain' ? 1 : 2, gap = w > 11 && !k ? f.bw * 0.5 : 0;
   // on South Beach some fronts carry tubing under their eyebrows and up the pylon, and it colours the plaster round it
   const gas = B.city === 'miami' && !k && q() < 0.5 ? [[1, 0.16, 0.5], [0.1, 0.85, 0.82], [1, 0.46, 0.12], [0.45, 0.28, 1]][(q() * 4) | 0] : null, tube = gas && new THREE.Color(...gas).multiplyScalar(0.6), wash = gas && new THREE.Color(...gas).multiplyScalar(0.55);

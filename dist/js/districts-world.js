@@ -6,17 +6,19 @@
   const col = (r, g, b) => new THREE.Color(r, g, b);
   const sharedMats = {};
   // painted or metal parts glow a little with their own colour, so they read at dusk without any lamp
-  function solidMat(metalness, roughness, self) {
-    const key = [metalness, roughness, self].join();
+  function solidMat(metalness, roughness, self, set) {
+    const key = [metalness, roughness, self, set].join();
     if (sharedMats[key]) return sharedMats[key];
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness, envMapIntensity: 1.4, side: THREE.DoubleSide });
+    // set: brick, plaster, concrete, stone or metal from wall-maps.js, laid on in world space
+    if (set) return (sharedMats[key] = weathered(m, set, { scale: set === 'metal' ? 1.8 : undefined }));
     m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor.rgb * ${self.toFixed(3)};`); };
     m.customProgramCacheKey = () => 'district' + self;
     return (sharedMats[key] = m);
   }
 
   // collects geometry into a solid, a glowing and a see-through bucket: at most three draw calls
-  function Kit(metalness, roughness, self) {
+  function Kit(metalness, roughness, self, set) {
     const buckets = { solid: [[], []], glow: [[], []], holo: [[], []] };
     const add = (name, geo, color) => { buckets[name][0].push(geo); buckets[name][1].push(color); return geo; };
     const kit = {
@@ -49,7 +51,7 @@
       },
       build() {
         const group = new THREE.Group(), mats = {
-          solid: solidMat(metalness, roughness, self),
+          solid: solidMat(metalness, roughness, self, set),
           glow: sharedMats.glow || (sharedMats.glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })),
           holo: sharedMats.holo || (sharedMats.holo = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
         };
@@ -57,7 +59,9 @@
           const [list, colors] = buckets[name];
           if (!list.length) continue;
           const geo = mergeGeos(list, colors); geo.computeBoundingSphere();
-          group.add(new THREE.Mesh(geo, mats[name]));
+          const mesh = new THREE.Mesh(geo, mats[name]);
+          if (name === 'solid') mesh.castShadow = mesh.receiveShadow = true;
+          group.add(mesh);
         }
         return group;
       },
@@ -82,11 +86,11 @@
   }
 
   // copies of a ready-made gate, turned to face along the road; local x is the lateral offset
-  function place(api, proto, s, feet, z = [0]) {
+  function place(api, proto, s, feet, z = [0], r = 0.45) {
     const q = posAt(s, 0), g = proto.clone();
     g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(q.tx, q.tz);
     api.add(g, s);
-    for (const x of feet) for (const dz of z) { const p = posAt(s + dz, x); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.45 }); }
+    for (const x of feet) for (const dz of z) { const p = posAt(s + dz, x); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r }); }
     return g;
   }
 
@@ -97,44 +101,29 @@
   // slow breathing of all neon
   const breathe = api => api.tick((dt, time) => { if (sharedMats.glow) sharedMats.glow.color.setScalar(0.9 + 0.1 * Math.sin(time * 1.7)); });
 
-  // ---------- San Francisco: orange pylons carrying suspension cables of light down the whole street ----------
+  // ---------- San Francisco: trolley-bus poles, span wires and the twin contact wires that follow the street ----------
   defineDistrict('sf', api => {
-    const orange = C(0xd0431f), deep = C(0x8c2a14), ice = col(1.1, 1.9, 2.3), warm = col(2.2, 1.15, 0.45), TOP = 27;
-    const pylon = tall => {
-      const k = Kit(0.45, 0.42, 0.34), top = tall ? TOP + 6 : TOP;
-      for (const x of [-12.7, 12.7]) {
-        let y = 0;
-        for (const [w, d, f] of [[2.0, 3.2, 0.3], [1.65, 2.6, 0.3], [1.35, 2.1, 0.22], [1.05, 1.6, 0.18]]) {
-          const h = top * f; k.box('solid', orange, w, h, d, x, y + h / 2, 0);
-          for (const u of [-1, 1]) k.box('solid', deep, 0.14, h, d + 0.24, x + u * w * 0.28, y + h / 2, 0);
-          y += h; k.box('solid', deep, w + 0.5, 0.45, d + 0.5, x, y, 0);
-        }
-        for (const z of [-1, 1]) k.box('glow', warm, 0.22, top * 0.62, 0.12, x - Math.sign(x) * 0.3, top * 0.34, z * 1.64);
-        k.box('glow', col(2.6, 0.25, 0.12), 0.5, 0.5, 0.5, x, top + 0.6, 0);
-      }
-      for (const [y, h] of tall ? [[13, 1.7], [22, 1.4], [top - 1, 2.2]] : [[14, 2.0], [top - 1, 2.3]]) {
-        k.box('solid', orange, 25, h, 1.1, 0, y, 0);
-        k.box('glow', ice, 24, 0.12, 1.18, 0, y - h / 2 - 0.08, 0);
-        for (let x = -10.5; x <= 10.5; x += 3) k.box('solid', deep, 0.22, h + 0.3, 1.2, x, y, 0);
-      }
-      return k.build();
-    };
-    const gates = [pylon(false), pylon(true)];
-    for (const { s, i, step } of stations(78, 96)) {
-      if (!blocked(s, 3)) place(api, gates[i % 3 === 2 ? 1 : 0], s, [-12.7, 12.7]);
-      if (blocked(s + step / 2, step / 2 - 14)) continue;
-      const k = Kit(0.45, 0.42, 0.34), hi = i % 3 === 2 ? TOP + 6 : TOP, hi2 = (i + 1) % 3 === 2 ? TOP + 6 : TOP;
-      const sag = t => lerp(hi, hi2, t) - 4 * 17 * t * (1 - t);
+    const paint = C(0x3d5248), collar = C(0x26302c), wire = C(0x1a1c1e);
+    const pole = (() => {
+      const k = Kit(0.6, 0.55, 0.06, 'metal');
       for (const side of [-1, 1]) {
-        k.tube('glow', ice, along(s, s + step, () => side * 12.7, sag, 20), 0.3, 40);
-        k.tube('solid', orange, along(s, s + step, () => side * 12.7, t => sag(t) - 0.6, 20), 0.34, 40);
-        for (let j = 1; j < 14; j++) { const t = j / 14; k.beam('glow', col(0.5, 0.85, 1.05), at(s + step * t, side * 12.7, 1), at(s + step * t, side * 12.7, sag(t) - 0.4), 0.07); }
-        // a second, shallow cable crosses high over the lanes to the far pylon
-        k.tube('glow', col(0.75, 1.3, 1.6), swag(at(s, side * 12.4, hi - 1), at(s + step, -side * 12.4, hi2 - 1), 8, 18), 0.13, 30);
+        const x = side * 12.6;
+        k.add('solid', new THREE.CylinderGeometry(0.09, 0.15, 8.6, 10).translate(x, 4.3, 0), paint);
+        k.add('solid', new THREE.CylinderGeometry(0.24, 0.3, 0.9, 10).translate(x, 0.45, 0), collar);
+        for (const y of [0.95, 6.9, 8.6]) k.add('solid', new THREE.CylinderGeometry(0.17, 0.17, 0.14, 10).translate(x, y, 0), collar);
+        k.ball('solid', collar, 0.16, V3(x, 8.8, 0));
+        k.beam('solid', wire, V3(x, 8.5, 0), V3(side * 8, 7.05, 0), 0.015, 3);
       }
+      k.beam('solid', wire, V3(-12.6, 7.1, 0), V3(12.6, 7.1, 0), 0.025, 3);
+      return k.build();
+    })();
+    for (const { s, step } of stations(78, 40)) {
+      if (!blocked(s, 1)) place(api, pole, s, [-12.6, 12.6], [0], 0.24);
+      if (blocked(s + step / 2, step / 2)) continue;
+      const k = Kit(0.6, 0.55, 0.06, 'metal');
+      for (const lat of [-5.6, -5.0, 5.0, 5.6]) k.tube('solid', wire, along(s, s + step, () => lat, () => 7.05, 4), 0.014, 4, 3);
       api.add(k.build(), s + step / 2);
     }
-    breathe(api);
   });
 
   // ---------- Rio: refined brass-and-silk Carnival arches, short woven bunting swags and pennant lines ----------
@@ -152,7 +141,7 @@
     const ribbonMat = (baseHex, trimHex, tintHex) => {
       const m = new THREE.MeshStandardMaterial({
         map: makeWeaveFallback(baseHex, trimHex), color: C(tintHex),
-        roughness: 0.68, metalness: 0.18, envMapIntensity: 0.65, side: THREE.DoubleSide,
+        roughness: 0.88, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide,
       });
       m.onBeforeCompile = sh => {
         sh.uniforms.uSway = swayUniform;
@@ -211,14 +200,14 @@
       const feather = (a, from, len, wide, color, z) => {
         const u = V3(Math.cos(a), Math.sin(a), 0), v = V3(-u.y, u.x, 0), L = [], M = [], Rr = [];
         for (let i = 0; i <= 8; i++) {
-          const t = i / 8, p = u.clone().multiplyScalar(from + len * t).add(V3(0, 0, z)), w = wide * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.85 + 0.08)), 0.8);
+          const t = i / 8, p = u.clone().multiplyScalar(from + len * t).add(V3(0, 0, z)), w = wide * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.62 + 0.32)), 0.8);
           L.push(p.clone().addScaledVector(v, w)); Rr.push(p.clone().addScaledVector(v, -w)); M.push(p.clone().setZ(z + 0.22));
         }
         k.sheet('solid', color.clone().multiplyScalar(0.5), L, M, 0.35);
         k.sheet('solid', color.clone().multiplyScalar(0.72), M, Rr, 0.35);
         k.tube('solid', C(0xc99c38), M, 0.045, 8, 3);
       };
-      for (let j = 0; j <= 10; j++) feather(Math.PI * (0.2 + 0.6 * j / 10), R + 0.45, 3.6 + 2.4 * Math.sin(Math.PI * j / 10), 0.72, hues[j % hues.length], -0.25);
+      for (let j = 0; j <= 12; j++) feather(Math.PI * (0.2 + 0.6 * j / 12), R - 0.35, 3.8 + 2.4 * Math.sin(Math.PI * j / 12), 1.15, hues[j % hues.length], -0.25 - (j % 2) * 0.03);
       for (const x of [-12.6, 12.6]) {
         k.box('solid', darkSteel, 0.9, 1.8, 0.9, x, 0.9, 0);
         k.add('solid', new THREE.TorusGeometry(0.62, 0.08, 4, 16).rotateX(Math.PI / 2).translate(x, 2.2, 0), bronze);
@@ -226,9 +215,10 @@
       return k.build();
     };
     const gates = [gate([emerald, brass, teal, brass]), gate([crimson, amber, brass, teal])];
-    for (const { s, i, step } of stations(82, 130)) {
-      if (!blocked(s, 3)) place(api, gates[i % 2], s, [-12.6, 12.6]);
+    for (const { s, i, step } of stations(82, 104)) {
+      if (i % 4 === 0 && !blocked(s, 3)) place(api, gates[i / 4 & 1], s, [-12.6, 12.6]);
       if (blocked(s + step / 2, step / 2 - 14)) continue;
+      if (s > W.L * 0.15) continue; // the Carnival stretch: open sky over the rest of the lap
       const k = Kit(0.55, 0.42, 0.08);
       const swags = new THREE.Group();
       // Short, realistic woven Carnival silk banner swags (ONLY 22m wide across the street — open sky between stations!)
@@ -252,11 +242,12 @@
           k.beam('solid', bronze, at(sc, x, 0), at(sc, x, 11.8), 0.09, 6);
           k.ball('solid', C(0xd0a238), 0.16, at(sc, x, 11.95));
         }
-        // Small matte cloth pennants hanging delicately along a single secondary cable
+        // small matte pennants on one cable a station
+        if (flip < 0) continue;
         const line = swag(at(sc + 0.6, -12.4, 9.8), at(sc + 0.6, 12.4, 9.8), 1.25, 20);
         k.tube('solid', darkSteel, line, 0.02, 20, 3);
         for (let j = 1; j < 20; j++) {
-          const a = line[j], b = line[j].clone().lerp(line[j + 1], 0.78), tip = a.clone().lerp(b, 0.5).add(V3(0, -0.68, 0));
+          const a = line[j], b = line[j].clone().lerp(line[j + 1], 0.78), tip = a.clone().lerp(b, 0.5).add(V3(0, -0.45, 0));
           k.sheet('solid', flagHues[(j + i) % 5].clone().multiplyScalar(0.65), [a, tip], [b, tip], 0.5);
         }
       }
@@ -267,91 +258,70 @@
     breathe(api);
   });
 
-  // ---------- Miami: stepped pastel deco portals with neon outlines and a striped sunset crown ----------
+  // ---------- Miami: slender deco lamp pylons, fluted stucco with a neon reed up each face ----------
   defineDistrict('miami', api => {
-    const pink = col(2.2, 0.22, 0.95), teal = col(0.1, 1.9, 1.65), lilac = col(1.05, 0.5, 2.1), peach = col(2.0, 0.85, 0.3);
-    const gate = (body, trim, a, b) => {
-      const k = Kit(0.15, 0.45, 0.22);
+    const pink = col(2.2, 0.22, 0.95), teal = col(0.1, 1.9, 1.65), cream = C(0xe8dccb), trim = C(0xb9aa9a);
+    const pylon = (tone, hue) => {
+      const k = Kit(0.05, 0.7, 0.04, 'plaster');
       for (const side of [-1, 1]) {
-        k.box('solid', body, 1.8, 10, 1.6, side * 12.5, 5, 0); k.box('solid', trim, 3.2, 3.4, 1.4, side * 10.9, 11.2, 0); k.box('solid', body, 3.6, 2.8, 1.2, side * 8.1, 14.1, 0);
-        for (const [x, w, y] of [[12.5, 2.3, 10], [10.9, 3.6, 12.9], [8.1, 4, 15.5]]) k.box('solid', C(0xf2e6d8), w, 0.3, 1.9, side * x, y, 0);
-        for (let j = -1; j <= 1; j++) k.box('glow', j ? a : b, 0.13, 8.6, 0.1, side * 12.5 + j * 0.45, 4.7, -0.86);
-        for (let j = -1; j <= 1; j++) k.box('glow', j ? a : b, 0.13, 8.6, 0.1, side * 12.5 + j * 0.45, 4.7, 0.86);
-      }
-      k.box('solid', trim, 13, 1.8, 1.0, 0, 15.6, 0);
-      // nested stepped neon outlines
-      [[a, 0, 0], [b, 0.62, 0.05], [lilac, 1.24, 0.1]].forEach(([c, d]) => {
-        const half = [[13.6 - d, 0.3], [13.6 - d, 10.2 - d * 0.4], [12.4 - d, 10.2 - d * 0.4], [12.4 - d, 13.1 - d * 0.6], [10 - d, 13.1 - d * 0.6], [10 - d, 16.8 - d], [0, 16.8 - d]];
-        const pts = half.map(([x, y]) => [-x, y]).concat(half.slice(0, -1).reverse());
-        for (const z of [-0.95, 0.95]) for (let j = 0; j + 1 < pts.length; j++) k.beam('glow', c, V3(pts[j][0], pts[j][1], z), V3(pts[j + 1][0], pts[j + 1][1], z), 0.14, 5);
-      });
-      // sunset sliced into bars
-      for (let j = 0; j < 9; j++) {
-        const y = 0.35 + j * 0.62, w = 2 * Math.sqrt(36 - y * y), t = j / 8;
-        k.box('glow', col(2.0 - t * 0.2, 0.3 + (1 - t) * 0.8, 0.85 - (1 - t) * 0.65), w, 0.46 - t * 0.14, 0.2, 0, 16.9 + y, 0);
-      }
-      k.add('glow', new THREE.TorusGeometry(6.7, 0.13, 4, 40, Math.PI).translate(0, 16.9, 0), teal);
-      return k.build();
-    };
-    const fin = c => {
-      const k = Kit(0.15, 0.45, 0.22);
-      for (const x of [-12.7, 12.7]) {
-        for (let j = 0; j < 3; j++) { const h = 11 - j * 2.3, z = (j - 1) * 0.8; k.box('solid', j % 2 ? C(0x8fe0d2) : C(0xf4a9c4), 0.5, h, 0.55, x, h / 2, z); k.add('glow', new THREE.CylinderGeometry(0.28, 0.28, 0.16, 8).rotateZ(Math.PI / 2).translate(x, h, z), c); k.box('glow', c, 0.54, h - 1, 0.1, x, h / 2, z + 0.3); }
+        const x = side * 12.65;
+        k.box('solid', trim, 1.0, 0.5, 1.0, x, 0.25, 0); k.box('solid', cream, 0.72, 0.6, 0.72, x, 0.8, 0);
+        // three setbacks, each with raised flutes
+        let y = 1.1;
+        for (const [w, h] of [[0.5, 3.6], [0.38, 2.0], [0.26, 1.3]]) {
+          k.box('solid', tone, w, h, w, x, y + h / 2, 0);
+          for (const u of [-1, 1]) for (const v of [-1, 1]) k.box('solid', cream, 0.07, h + 0.18, 0.07, x + u * w / 2, y + h / 2, v * w / 2);
+          for (const v of [-1, 1]) k.box('glow', hue, 0.04, h - 0.5, 0.03, x, y + h / 2, v * (w / 2 + 0.03));
+          y += h; k.box('solid', cream, w + 0.22, 0.1, w + 0.22, x, y + 0.05, 0); y += 0.1;
+        }
+        k.add('solid', new THREE.CylinderGeometry(0.05, 0.07, 0.6, 8).translate(x, y + 0.3, 0), trim);
+        k.add('glow', new THREE.SphereGeometry(0.22, 12, 8).translate(x, y + 0.75, 0), col(1.9, 1.4, 1.1));
+        k.add('solid', new THREE.TorusGeometry(0.36, 0.025, 5, 20).rotateX(Math.PI / 2).translate(x, y + 0.75, 0), trim);
       }
       return k.build();
     };
-    const gates = [gate(C(0xf29bbd), C(0x86dccf), pink, teal), gate(C(0x8ed6e6), C(0xc7a6e8), teal, peach), gate(C(0xf6c59a), C(0xf29bbd), peach, pink)];
-    const fins = [fin(pink), fin(teal)];
-    for (const { s, i, step } of stations(80, 108)) {
-      if (!blocked(s, 3)) place(api, gates[i % 3], s, [-12.5, 12.5]);
-      for (const [f, j] of [[0.34, 0], [0.66, 1]]) if (!blocked(s + step * f, 2)) place(api, fins[j], s + step * f, [-12.7, 12.7]);
-    }
+    const pylons = [pylon(C(0xd9a0ac), pink), pylon(C(0x8fc4ba), teal)];
+    for (const { s, i } of stations(80, 54)) if (!blocked(s, 2)) place(api, pylons[i % 2], s, [-12.65, 12.65], [0], 0.55);
     breathe(api);
   });
 
-  // ---------- London: red-and-white light bridges, and giant holographic clock rings that keep time ----------
+  // ---------- London: brick-pier railway bridges with riveted plate girders, their shadows crossing the road ----------
   defineDistrict('london', api => {
-    const red = C(0xc8101c), dark = C(0x1d2230), hotRed = col(2.3, 0.08, 0.1), white = col(1.55, 1.65, 1.8), blue = col(0.25, 0.7, 2.1);
-    const CY_Y = 19.4, R = 7.8;
-    const bridge = clock => {
-      const k = Kit(0.4, 0.38, 0.3);
+    const brick = C(0x9a5440), stone = C(0xcdc0a6), steel = C(0x3e6e5e), edge = C(0xd6ccb0), dark = C(0x203a32), lamp = col(2.2, 1.7, 1.0);
+    const bridge = (() => {
+      const piers = Kit(0.0, 0.9, 0, 'brick'), dressed = Kit(0.02, 0.8, 0, 'stone'), iron = Kit(0.55, 0.48, 0.05, 'metal');
       for (const side of [-1, 1]) {
-        k.box('solid', red, 1.3, 12.6, 2.6, side * 12.7, 6.3, 0); k.box('solid', dark, 1.6, 0.8, 2.9, side * 12.7, 0.4, 0);
-        for (let y = 2; y < 8; y += 1.3) for (const z of [-1.36, 1.36]) k.box('glow', white, 1.0, 0.4, 0.08, side * 12.7, y, z);
-        k.add('glow', new THREE.SphereGeometry(0.55, 12, 8).translate(side * 12.7, 13.4, 0), white);
+        const x = side * 12.9;
+        piers.box('solid', brick, 1.9, 7.0, 5.6, x, 3.5, 0);
+        dressed.box('solid', stone, 2.2, 0.7, 5.9, x, 0.35, 0); dressed.box('solid', stone, 2.25, 0.45, 5.95, x, 7.2, 0);
+        for (let y = 1.1; y < 6.6; y += 0.62) for (const z of [-2.75, 2.75]) dressed.box('solid', stone, (y / 0.62 | 0) % 2 ? 0.5 : 0.34, 0.3, 0.18, x - side * 0.8, y, z);
+        for (const z of [-2.5, 2.5]) piers.box('solid', brick, 1.5, 2.6, 0.9, x, 9.9, z);
+        for (const z of [-2.5, 2.5]) dressed.box('solid', stone, 1.75, 0.3, 1.1, x, 11.35, z);
       }
-      for (const y of [8.7, 11.7]) for (const z of [-1.15, 1.15]) k.box('solid', red, 25.4, 0.42, 0.34, 0, y, z);
-      for (const z of [-1.34, 1.34]) { k.box('glow', hotRed, 25.4, 0.34, 0.06, 0, 8.7, z); k.box('glow', white, 25.4, 0.34, 0.06, 0, 11.7, z); }
-      k.box('solid', red, 25.4, 0.9, 0.3, 0, 12.4, 0);
-      for (let x = -12; x <= 12; x += 1.5) k.box('glow', white, 0.55, 0.55, 0.36, x, 12.4, 0);
-      for (let x = -12; x <= 12; x += 2) for (const z of [-1.15, 1.15]) {
-        k.beam('solid', red, V3(x, 8.7, z), V3(x, 11.7, z), 0.13);
-        if (x < 12) { k.beam('glow', (x / 2) & 1 ? white : hotRed, V3(x, 8.8, z), V3(x + 1, 11.6, z), 0.17); k.beam('glow', (x / 2) & 1 ? white : hotRed, V3(x + 1, 11.6, z), V3(x + 2, 8.8, z), 0.17); }
-      }
-      k.box('solid', dark, 25.4, 0.2, 2.3, 0, 8.55, 0);
-      if (clock) {
-        for (const [r, t, c] of [[R, 0.34, hotRed], [R - 0.75, 0.09, white], [R + 0.7, 0.09, blue], [2.2, 0.07, blue]]) k.add('glow', new THREE.TorusGeometry(r, t, 6, 72).translate(0, CY_Y, 0), c);
-        k.add('holo', new THREE.CircleGeometry(R - 0.8, 48).translate(0, CY_Y, 0), col(0.012, 0.045, 0.11));
-        for (let h = 0; h < 60; h++) {
-          const a = h * TAU / 60, big = h % 5 === 0, r = R - (big ? 1.9 : 1.35);
-          k.box('glow', big ? white : blue, big ? 0.3 : 0.08, big ? 1.5 : 0.45, 0.1, Math.sin(a) * r, CY_Y + Math.cos(a) * r, 0, -a);
+      // two deep girders: web, flanges, stiffeners and rows of rivet heads
+      for (const z of [-2.5, 2.5]) {
+        const out = Math.sign(z);
+        iron.box('solid', steel, 24.4, 1.7, 0.16, 0, 8.4, z);
+        for (const y of [7.52, 9.28]) iron.box('solid', edge, 24.4, 0.14, 0.62, 0, y, z);
+        // cast parapet: posts and a handrail above the girder, and a black and yellow clearance board below it
+        iron.box('solid', edge, 24.4, 0.09, 0.12, 0, 10.15, z);
+        for (let x = -12; x <= 12; x += 0.75) iron.box('solid', dark, 0.07, 0.8, 0.07, x, 9.75, z);
+        for (let x = -5.6, i = 0; x <= 5.6; x += 0.7, i++) iron.box('solid', i % 2 ? C(0x141414) : C(0xe0b020), 0.7, 0.3, 0.05, x, 7.7, z + out * 0.34);
+        for (let x = -12; x <= 12; x += 1.5) {
+          iron.box('solid', steel, 0.12, 1.66, 0.12, x, 8.4, z + out * 0.13);
+          for (const y of [7.75, 8.05, 8.75, 9.05]) iron.add('solid', new THREE.OctahedronGeometry(0.045).translate(x + 0.17, y, z + out * 0.09), dark);
         }
-        for (const x of [-1, 1]) k.beam('solid', red, V3(x * 8, 12.4, 0), V3(x * 5.4, CY_Y - 5.4, 0), 0.24, 6);
+        for (let x = -11.9; x < 12; x += 0.4) for (const y of [7.62, 9.18]) iron.add('solid', new THREE.OctahedronGeometry(0.04).translate(x, y, z + out * 0.09), dark);
       }
-      return k.build();
-    };
-    const hand = (len, wide, color) => { const k = Kit(0.4, 0.38, 0.3); k.box('glow', color, wide, len, 0.14, 0, len / 2 - 0.6, 0); k.ball('glow', color, wide * 1.3, V3(0, 0, 0)); return k.build(); };
-    const plain = bridge(false), clocked = bridge(true), hour = hand(4.4, 0.5, white), minute = hand(6.4, 0.3, hotRed), clocks = [];
-    for (const { s, i } of stations(96, 104)) {
-      if (blocked(s, 4)) continue;
-      const g = place(api, i % 2 ? plain : clocked, s, [-12.7, 12.7]);
-      if (i % 2) continue;
-      const hands = [hour.clone(), minute.clone()];
-      hands.forEach((h, j) => { h.position.set(0, CY_Y, -0.2 - j * 0.1); g.add(h); });
-      clocks.push({ g, hands, a: i * 1.3 });
-    }
-    api.tick((dt, time) => { for (const c of clocks) if (c.g.visible) { c.hands[1].rotation.z = -(c.a + time * 0.5); c.hands[0].rotation.z = -(c.a * 0.6 + time / 24); } });
-    breathe(api);
+      // the deck underneath: cross girders and rail bearers
+      for (let x = -11.25; x <= 11.3; x += 2.5) iron.box('solid', dark, 0.3, 0.42, 4.9, x, 7.86, 0);
+      for (const z of [-0.9, 0.9]) iron.box('solid', dark, 24.4, 0.2, 0.26, 0, 8.15, z);
+      iron.box('solid', dark, 24.4, 0.08, 4.9, 0, 8.31, 0);
+      for (const x of [-7.5, 0, 7.5]) iron.box('glow', lamp, 0.7, 0.06, 0.3, x, 7.6, 0);
+      for (const side of [-1, 1]) for (const z of [-2.65, 2.65]) iron.box('glow', col(2.0, 0.1, 0.1), 0.14, 0.14, 0.06, side * 10.6, 7.52, z);
+      const g = piers.build(); g.add(dressed.build(), iron.build()); return g;
+    })();
+    for (const { s, i } of stations(96, 104)) if (i % 4 === 0 && !blocked(s, 6)) place(api, bridge, s, [-12.9, 12.9], [-2, 0, 2], 0.9);
   });
 
   // ---------- Paris: tall pointed iron arches traced in warm light, with garlands strung between them ----------
@@ -366,7 +336,7 @@
         k.tube('solid', iron, o, 0.42, 80, 6); k.tube('solid', iron, n, 0.34, 80, 6);
         for (let i = 0; i < 40; i++) { k.beam('solid', iron, o[i], n[i], 0.15); k.beam('solid', iron, n[i], o[i + 1], 0.12); }
         k.tube('glow', champagne, n.map(p => p.clone().setZ(z * 1.6)), 0.17, 80, 4);
-        for (let i = 1; i < 40; i++) k.ball('glow', bulb, 0.34, o[i].clone().setZ(z * 1.75));
+        for (let i = 1; i < 40; i++) k.ball('glow', bulb, 0.13, o[i].clone().setZ(z * 1.75));
       }
       for (let i = 2; i < 40; i += 3) k.beam('solid', iron, outer[i].clone().setZ(-0.6), outer[i].clone().setZ(0.6), 0.09);
       // lantern hanging from the crown
@@ -379,12 +349,12 @@
     };
     const gates = [arch(false), arch(true)];
     for (const { s, i, step } of stations(70, 88)) {
-      if (!blocked(s, 3)) place(api, gates[i % 4 === 1 ? 1 : 0], s, [-12.5, 12.5]);
+      if (i % 4 === 1 && !blocked(s, 3)) place(api, gates[i % 8 === 1 ? 1 : 0], s, [-12.5, 12.5]);
       if (blocked(s + step / 2, step / 2 - 10)) continue;
       const k = Kit(0.85, 0.34, 0.14);
       const string = (a, b, sag, n) => {
         const pts = swag(a, b, sag, n); k.tube('solid', C(0x141414), pts, 0.03, n, 3);
-        for (let j = 1; j < n; j++) k.ball('glow', bulb, 0.22, pts[j].clone().add(V3(0, -0.14, 0)));
+        for (let j = 1; j < n; j++) k.ball('glow', bulb, 0.09, pts[j].clone().add(V3(0, -0.07, 0)));
       };
       for (const side of [-1, 1]) for (let j = 0; j < 3; j++) string(at(s + step * j / 3, side * 12.4, 11.5), at(s + step * (j + 1) / 3, side * 12.4, 11.5), 2.2, 12);
       string(at(s + 1, -10.6, 13.5), at(s + step - 1, 10.6, 13.5), 4, 34); string(at(s + 1, 10.6, 13.5), at(s + step - 1, -10.6, 13.5), 4, 34);
@@ -393,73 +363,40 @@
     breathe(api);
   });
 
-  // ---------- Dubai: clusters of great gold rings, and twisting sail spires between them ----------
+  // ---------- Dubai: enclosed, air-conditioned footbridges like the ones over Sheikh Zayed Road ----------
   defineDistrict('dubai', api => {
-    const gold = C(0xe0a838), pale = C(0xf2e4c4), amber = col(2.2, 1.2, 0.25), turq = col(0.1, 1.6, 1.7);
-    const rings = () => {
-      const k = Kit(0.95, 0.22, 0.16), Y = 6;
-      [[0, 13.5], [-9, 12.9], [9, 12.9]].forEach(([z, R], n) => {
-        const a0 = Math.asin(Y / R);
-        const arc = (r, dz) => Array.from({ length: 49 }, (_, i) => { const a = -a0 + (Math.PI + 2 * a0) * i / 48; return V3(Math.cos(a) * r, Math.max(0, Y + Math.sin(a) * r), z + dz); });
-        k.tube('solid', gold, arc(R, 0), n ? 0.42 : 0.66, 96, 8);
-        k.tube('glow', n ? turq : amber, arc(R - (n ? 0.55 : 0.85), 0), 0.11, 80);
-        if (!n) { k.tube('solid', gold, arc(R + 1.5, 0), 0.18, 80, 6); for (let j = 2; j < 47; j += 2) k.beam('glow', amber, arc(R + 0.5, 0)[j], arc(R + 1.4, 0)[j], 0.07); }
-      });
-      for (const x of [-12.1, 12.1]) k.box('solid', gold, 1.2, 0.8, 20, x, 0.4, 0);
-      return k.build();
-    };
-    const spires = (h, turn) => {
-      const k = Kit(0.7, 0.26, 0.2);
+    const stone = C(0xd8c7a4), bronze = C(0x8a6a3c), glass = C(0x1b3038), warm = col(1.5, 1.1, 0.62), dim = col(0.55, 0.4, 0.24);
+    const bridge = (() => {
+      const piers = Kit(0.02, 0.75, 0.04, 'stone'), frame = Kit(0.8, 0.32, 0.08, 'metal'), panes = Kit(0.9, 0.08, 0.02);
       for (const side of [-1, 1]) {
-        const row = (f, back) => Array.from({ length: 41 }, (_, i) => {
-          const t = i / 40, a = side * t * turn + back, w = 0.2 + 1.45 * Math.sin(Math.PI * (0.18 + 0.82 * t)) * (1 - t * 0.35);
-          return V3(side * 12.6 + Math.cos(a) * w * f, t * h, Math.sin(a) * w * f);
-        });
-        for (const [back, c] of [[0, pale], [Math.PI / 2, gold]]) {
-          k.sheet('solid', c, row(1, back), row(-1, back));
-          for (const f of [-1, 1]) k.tube('glow', back ? amber : turq, row(f, back), 0.08, 60, 4);
-        }
-        k.beam('solid', gold, V3(side * 12.6, h - 1, 0), V3(side * 12.6, h + 7, 0), 0.14, 6); k.ball('glow', amber, 0.5, V3(side * 12.6, h + 7.2, 0));
+        const x = side * 13.1;
+        piers.box('solid', stone, 2.4, 11.4, 3.6, x, 5.7, 0); piers.box('solid', stone, 2.8, 0.6, 4.0, x, 0.3, 0);
+        piers.box('solid', stone, 2.7, 0.35, 3.9, x, 11.55, 0);
+        for (const y of [1.6, 3.2, 4.8]) piers.box('solid', stone, 2.5, 0.14, 3.7, x, y, 0);
+        for (const z of [-1.82, 1.82]) frame.box('glow', warm, 0.12, 5.4, 0.04, x, 4.2, z);
       }
-      return k.build();
-    };
-    const ring = rings(), tall = spires(27, 4.2), low = spires(19, 3.2);
-    for (const { s, step } of stations(80, 124)) {
-      if (!blocked(s, 11)) place(api, ring, s, [-12.1, 12.1], [-9, -4.5, 0, 4.5, 9]);
-      for (const [f, p] of [[0.4, low], [0.56, tall], [0.72, low]]) if (!blocked(s + step * f, 2)) place(api, p, s + step * f, [-12.6, 12.6]);
-    }
+      frame.box('solid', bronze, 24, 0.55, 3.5, 0, 7.75, 0);                       // floor edge
+      frame.box('solid', bronze, 24, 0.22, 3.6, 0, 10.75, 0);
+      frame.add('solid', new THREE.CylinderGeometry(1.9, 1.9, 24, 20, 1, true, -0.9, 1.8).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1).translate(0, 10.2, 0), C(0xc9b48a)); // curved roof
+      for (const z of [-1.62, 1.62]) {
+        for (let x = -11.25, i = 0; x <= 11.3; x += 1.5, i++) {
+          frame.box('solid', bronze, 0.09, 2.75, 0.09, x - 0.75, 9.35, z * 1.03);
+          panes.box('solid', glass, 1.42, 1.9, 0.04, x, 9.4, z);
+          if (i % 3) panes.box('glow', i % 5 ? dim : warm, 1.3, 0.22, 0.05, x, 10.35, z * 1.01); // ceiling lamps seen through the glass
+        }
+        frame.box('solid', bronze, 24, 0.07, 0.1, 0, 9.0, z * 1.04);               // handrail
+        frame.box('glow', warm, 24, 0.07, 0.04, 0, 7.5, z * 1.09);
+      }
+      for (let x = -10; x <= 10.1; x += 4) frame.box('solid', C(0x4a4034), 0.28, 0.3, 3.3, x, 7.35, 0);
+      const g = piers.build(); g.add(frame.build(), panes.build()); return g;
+    })();
+    for (const { s, i } of stations(80, 124)) if (i % 3 === 0 && !blocked(s, 6)) place(api, bridge, s, [-13.1, 13.1], [-1.2, 1.2], 1.25);
     breathe(api);
   });
 
-  // ---------- Sydney: white sail canopies sweeping out over the road, edged in harbour light ----------
-  defineDistrict('sydney', api => {
-    const sail = C(0xf1eee6), shade = C(0xbfc8d4), mast = C(0x9aa4b0), cyan = col(0.1, 1.5, 2.0), coral = col(2.2, 0.55, 0.35);
-    const bez = (a, b, c, t) => a.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
-    const canopy = (hue, mirror) => {
-      const k = Kit(0.05, 0.42, 0.14);
-      // two groups of three nested shells, one from each pavement
-      for (const side of [-1, 1]) [[1, 0], [0.82, 4.4], [0.64, 8]].forEach(([size, dz], n) => {
-        const z = (side * mirror > 0 ? 6 : -6) + dz, foot = V3(side * 13, 0.4, z);
-        const tip = V3(side * (13 - 15.5 * size), 7 + 13.5 * size, z + 3.5);
-        const lead = [V3(side * 13, 6 + 17 * size, z + 3), tip], back = [V3(side * 13.6, 4 + 8 * size, z - 7 * size), tip];
-        const rows = Array.from({ length: 9 }, (_, j) => Array.from({ length: 25 }, (_, i) => {
-          const t = i / 24, v = j / 8, p = bez(foot, lead[0], lead[1], t).lerp(bez(foot, back[0], back[1], t), v);
-          p.y += Math.sin(Math.PI * v) * Math.sin(Math.PI * t) * 2.2 * size; return p;
-        }));
-        for (let j = 0; j < 8; j++) k.sheet('solid', j % 2 ? sail : shade.clone().lerp(sail, 0.6), rows[j], rows[j + 1]);
-        k.tube('glow', n % 2 ? coral : hue, rows[0], 0.14, 48, 5); k.tube('glow', n % 2 ? hue : coral, rows[8], 0.09, 48, 4);
-        for (const j of [2, 4, 6]) k.tube('solid', mast, rows[j], 0.07, 24, 4);
-        k.beam('solid', mast, V3(side * 13, 0, z), tip.clone().lerp(foot, 0.02), 0.06, 5);
-        k.box('solid', mast, 0.9, 1.1, 0.9, side * 13, 0.55, z);
-        k.ball('glow', hue, 0.36, tip);
-      });
-      return k.build();
-    };
-    const gates = [canopy(cyan, 1), canopy(col(0.5, 0.75, 2.3), -1)];
-    for (const { s, i } of stations(84, 96)) if (!blocked(s, 9)) {
-      const g = place(api, gates[i % 2], s, []);
-      for (const side of [-1, 1]) { const dz = side * (i % 2 ? -1 : 1) > 0 ? 6 : -6; for (const off of [0, 4.4, 8]) { const p = posAt(s + dz + off, side * 13); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.55 }); } }
-    }
-    breathe(api);
-  });
+  // Sydney keeps its verandahs, jacarandas and the harbour arch: the sail canopies over the road are gone.
 })();
+
+// New York: no gold-lit maglev. Its deck and dashed underside filled the sky between the towers; the builder lives in
+// districts-neon.js, so it is switched off from here.
+NEON.maglev = (base => (api, o) => { if (api.id !== 'nyc') base(api, o); })(NEON.maglev);

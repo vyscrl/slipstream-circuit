@@ -93,7 +93,7 @@ uniform float uWin, uNight, uStLamp, uStNight; uniform vec3 uCarP[${CAR_LIGHTS}]
 float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }
 ${ROOM_GLSL}
-float cmGlass, cmLevel, cmNear; vec3 cmTx;
+float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `
   vec4 tx = texture(tCity, vec3(vCuv, vTag.x), -0.6);
@@ -101,8 +101,16 @@ float cmGlass, cmLevel, cmNear; vec3 cmTx;
   cmGlass = 1.0 - smoothstep(0.80, 0.94, tx.a); cmLevel = clamp((tx.a * 255.0 - 90.0) / 130.0, 0.0, 1.0);
   cmNear = 1.0 - smoothstep(25.0, 70.0, length(vViewPosition));
   cmTx = tx.rgb;
+  if (cmGlass > 0.0 && cmNear > 0.0) { // the pane sits back in its opening: wall a hand's width above, or beside, shades it
+    float a = dFdx(vWp.y), b = dFdy(vWp.y), len = a * a + b * b + 1e-8;
+    vec2 up = (dFdx(vCuv) * a + dFdy(vCuv) * b) / len; // picture coordinates per metre of height
+    float head = smoothstep(0.86, 0.96, texture(tCity, vec3(vCuv + up * 0.17, vTag.x)).a), jamb = smoothstep(0.86, 0.96, texture(tCity, vec3(vCuv + vec2(up.y, -up.x) * 0.09, vTag.x)).a);
+    cmReveal = 1.0 - cmNear * cmGlass * max(0.65 * head, 0.4 * jamb);
+    diffuseColor.rgb *= cmReveal;
+  }
   vec2 wall2 = vec2(vS, vWp.y);
   float weather = mix(0.86, 1.08, cn(wall2 * vec2(0.35, 0.16) + vTag.w * 9.0)) * mix(0.72, 1.0, smoothstep(-0.2, 2.6, vWp.y)); // soot and damp, heaviest at the pavement
+  weather *= mix(0.55, 1.0, smoothstep(0.7, 1.9, vWp.y)); // splash and grime: pale granite plinths and steps glared at lamp height
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
   diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight)); // unlit rooms go dark behind the glass`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.16, cmGlass);')
@@ -140,7 +148,7 @@ float cmGlass, cmLevel, cmNear; vec3 cmTx;
       float az = atan(r.z, r.x), block = floor(az * 9.0), roof = 0.08 + 0.3 * ch(vec2(block, 3.0));
       vec3 sky = mix(uSkyHor * 1.5, uSkyMid * 1.25, smoothstep(0.15, 0.85, r.y)), across = (uSkyHor * 0.16 + 0.01) * (0.45 + 1.1 * ch(vec2(block, 7.0)));
       float fres = 0.22 + 0.78 * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.5);
-      totalEmissiveRadiance += mix(across, sky, smoothstep(roof - 0.02, roof + 0.02, r.y)) * fres * cmGlass * (0.55 + 0.9 * sqrt(dot(cmTx, vec3(0.333))));
+      totalEmissiveRadiance += mix(across, sky, smoothstep(roof - 0.02, roof + 0.02, r.y)) * fres * cmGlass * cmReveal * (0.55 + 0.9 * sqrt(dot(cmTx, vec3(0.333))));
       // a room behind the pane: the wall, floor and ceiling shift as you drive past
       vec3 ray = vec3(dot(view, tg), view.y, max(-dot(view, vWn), 0.15)), size = vec3(1.9, vFh.x * 0.5, 4.2);
       vec3 q = vec3((fract(vS / 3.8) - 0.5) * 3.8, (fract((vWp.y - vFh.y) / vFh.x) - 0.5) * vFh.x, 0.0);
@@ -163,7 +171,7 @@ float cmGlass, cmLevel, cmNear; vec3 cmTx;
       vec3 room = lamp * mix(photo * min(lit, 1.15), vec3(0.2, 0.16, 0.12), far);
       room *= mix(0.46, 0.86, ch(vec2(pane, storey + 3.0))); // distinct levels even along a row of identical panes
       room *= 0.35 + 0.9 * sqrt(dot(cmTx, vec3(0.333))); // retain blinds, bars and frames in the original texture
-      totalEmissiveRadiance += room * mix(0.035, 1.0, on) * uWin * cmGlass;
+      totalEmissiveRadiance += room * mix(0.035, 1.0, on) * uWin * cmGlass * mix(1.0, cmReveal, 0.8);
     }
   }`);
   };
