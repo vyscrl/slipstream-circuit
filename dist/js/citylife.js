@@ -78,34 +78,35 @@ function buildBirds(scene) {
 function seaMaterial() {
   const sky = W.sky.mat.uniforms;
   const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
-  Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uNoise: { value: cloudNoise() } });
+  Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') } });
+  Object.assign(uniforms, PHOTO_SKY);
   return new THREE.ShaderMaterial({ fog: true, uniforms,
     vertexShader: `varying vec3 vW;
     #include <fog_pars_vertex>
     void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
     }`,
-    fragmentShader: `uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uNoise; varying vec3 vW;
+    fragmentShader: `${PHOTO_SKY_GLSL}
+    uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uWave; varying vec3 vW;
     #include <fog_pars_fragment>
-    float wave(vec2 p){ return texture2D(uNoise,p*0.031+vec2(uTime*0.011,uTime*0.007)).r*0.65+texture2D(uNoise,p*0.093-vec2(uTime*0.017,uTime*0.021)).r*0.35; }
     void main(){
-      vec3 V=cameraPosition-vW; float dist=length(V); V/=dist;
-      float e=0.6, h=wave(vW.xz);
-      vec2 slope=vec2(wave(vW.xz+vec2(e,0.0))-h, wave(vW.xz+vec2(0.0,e))-h)*(3.2/(1.0+dist*0.012));
+      vec3 V=cameraPosition-vW; float dist=max(length(V),0.001); V/=dist;
+      vec2 broad=texture2D(uWave,vW.xz*0.066+vec2(0.009,0.004)*uTime).rg*2.0-1.0;
+      vec2 fine=texture2D(uWave,vW.zx*0.19-vec2(0.012,0.017)*uTime).gr*2.0-1.0;
+      vec2 slope=(broad*0.17+fine*0.065)/(1.0+dist*0.003);
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
       vec3 R=reflect(-V,n); R.y=abs(R.y);
       vec3 sky=mix(uHor,uMid,smoothstep(0.0,0.26,R.y)); sky=mix(sky,uTop,smoothstep(0.18,0.8,R.y));
+      if(uPic>0.0){
+        vec3 reflected=mix(skyPhoto(uPicA,uOffA,R),skyPhoto(uPicB,uOffB,R),uFade);
+        float light=dot(reflected,vec3(0.2126,0.7152,0.0722));
+        sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.77);
+      }
       float f=0.04+0.96*pow(1.0-max(dot(n,V),0.0),5.0);
       vec3 deep=mix(vec3(0.012,0.055,0.075),vec3(0.004,0.012,0.028),uNight)+uTop*0.06;
       vec3 c=mix(deep,sky*0.85,clamp(f,0.0,0.9));
       float sd=max(dot(R,uSunDir),0.0);
       c+=uSun*(pow(sd,380.0)*3.2+pow(sd,40.0)*0.16)*(1.0-uNight*0.65);
-      // broken columns of light thrown by the far shore
-      vec2 away=vW.xz-cameraPosition.xz; float bearing=atan(away.y,away.x);
-      float col=texture2D(uNoise,vec2(bearing*5.3,0.37)).g, chop=texture2D(uNoise,vec2(bearing*2.0,dist*0.021-uTime*0.09)+slope*0.6).r;
-      float lamps=smoothstep(0.56,0.72,col)*smoothstep(0.42,0.7,chop)*smoothstep(18.0,90.0,dist);
-      vec3 tint=mix(vec3(1.0,0.62,0.26),vec3(0.45,0.72,1.0),step(0.66,texture2D(uNoise,vec2(bearing*1.7,0.81)).r));
-      c+=tint*lamps*uNight*0.75;
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>

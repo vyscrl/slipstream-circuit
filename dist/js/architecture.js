@@ -1,7 +1,7 @@
 'use strict';
-// ---------- architecture: every building wall is drawn with real window openings ----------
+// ---------- architecture: street walls, recessed window frames and photographed interiors ----------
 // One shader for street frontages and landmarks: recessed openings with reveals, frames and mullions,
-// sills and lintels over a scanned wall surface, reflective glass, and a furnished room behind each pane.
+// sills and lintels over a scanned wall surface, reflective glass, and photographed rooms behind the panes.
 // bw/fh: bay and floor size; ww/wh/cy: window size and height in the bay; d: recess depth (all metres).
 const FACADES = {
   brick:     { bw: 2.6, fh: 3.3, ww: 1.25, wh: 1.95, cy: 0.05, d: 0.26, mx: 2, wall: 'brick', base: 0xc08a74, frame: 0xd8d2c4, trim: 'trimLime', sill: 0xbdb2a0, lit: 0.34, extra: 'escape' },
@@ -112,57 +112,17 @@ function facadeFragment(f) {
     float mw = 2.0 * HW / ${flo(f.mx)};
     frame = max(frame, ${f.mx > 1 ? 'cover(FR * 0.6 - abs(mod(g.x + HW + mw * 0.5, mw) - mw * 0.5), aax)' : '0.0'});
     ${f.wall ? 'frame = max(frame, cover(FR * 0.55 - abs(g.y - HH * 0.36), aay));' : ''}
-    // the room behind
-    float id = hs(cell + seed * 91.0), id2 = hs(cell.yx + seed * 17.0);
-    float kind = hs(cell + seed * 31.0 + 2.0), tv = step(0.91, kind);
-    // some buildings are busier than others, and ${f.wall && f.extra !== 'fins' ? 'the stairwell stays lit' : 'whole office floors work late'}
-    float share = ${flo(f.lit)} * (0.55 + 0.95 * fract(seed * 7.31));
-    ${f.wall && f.extra !== 'fins' ? `float stair = step(abs(cell.x - floor(fract(seed * 3.17) * bays)), 0.1) * step(0.45, fract(seed * 11.7));` : `float stair = 0.0, row = step(0.84, hs(vec2(cell.y, seed * 57.0)));
-    share = mix(share, 0.94, row);`}
-    float on = max(max(step(id, share), stair), tv * step(id, share + 0.12));
-    vec3 size = vec3(BW * 0.5, FH * 0.46, 3.6), q = vec3(g, 0.0);
-    vec3 tt = (vec3(sign(ray.x), sign(ray.y), 1.0) * size - q) / (ray + vec3(1e-4));
-    float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
-    vec3 h = q + ray * t;
-    float ceilHit = step(size.y - 0.02, h.y), back = step(size.z - 0.02, h.z);
-    float shade = ceilHit > 0.5 ? 0.85 + 1.5 * ${f.wall ? 'step(length(vec2(h.x, (h.z - 1.6) * 0.6)), 0.32)' : 'step(abs(fract(h.z * 0.85) - 0.5), 0.12) * step(abs(h.x), size.x * 0.75)'} : h.y < 0.02 - size.y ? 0.22 : abs(h.x) > size.x - 0.02 ? 0.42 : 0.66;
-    shade *= 1.0 - 0.4 * clamp(t / 7.0, 0.0, 1.0);
-    vec3 lamp = kind < 0.5 ? vec3(1.0, 0.6, 0.28) : kind < 0.72 ? vec3(1.0, 0.86, 0.66) : kind < 0.91 ? vec3(0.74, 0.9, 1.0) : vec3(0.3, 0.45, 1.0);
-    lamp = mix(lamp, vec3(0.62, 0.85, 0.78), stair);
-    lamp = mix(lamp, ${f.wall && f.extra !== 'fins' ? 'vec3(1.0, 0.42, 0.5)' : 'vec3(0.85, 0.94, 1.0)'}, ${f.wall && f.extra !== 'fins' ? 'step(0.965, hs(cell + 77.0))' : 'row'});
-    float power = (0.55 + 0.75 * hs(cell + 9.0)) * mix(1.0, 0.25 + 0.5 * hs(vec2(floor(uTime * 6.0 + id * 50.0), id2 * 91.0)), tv);
-    vec3 paintc = mix(vec3(0.75, 0.66, 0.55), vec3(0.45, 0.55, 0.6), hs(cell + 5.0));
-    // back wall: a picture, or shelves of books
-    float pick = hs(cell + 41.0), ax = (hs(cell + 43.0) - 0.5) * BW * 0.45;
-    float art = back * step(pick, 0.45) * step(abs(h.x - ax), 0.36) * step(abs(h.y - 0.2), 0.27);
-    paintc = mix(paintc, 0.5 + 0.4 * cos(6.283 * (pick * 9.0 + vec3(0.0, 0.33, 0.67)) + floor(h.x * 7.0)), art);
-    float shelf = back * step(0.72, pick) * step(abs(h.x - ax), 0.55) * step(h.y, 0.7);
-    paintc = mix(paintc, vec3(0.22, 0.14, 0.1) + 0.5 * hs(vec2(floor(h.x * 14.0), floor(h.y * 3.0))), shelf * step(0.12, fract(h.y * 3.0)));
-    vec3 room = paintc * lamp * shade * mix(0.008, power, on);
-    // middle of the room: sofa or desk, a floor lamp, sometimes someone standing there
-    float tm = 1.8 / ray.z;
-    if (tm < t) {
-      vec2 m = g + ray.xy * tm, a = vec2(max(aax, 0.015), max(aay, 0.015));
-      float ox = (hs(cell + 51.0) - 0.5) * BW * 0.5, floorY = -size.y;
-      float sofa = cover(0.62 - abs(m.x - ox), a.x) * cover(floorY + 0.72 - m.y, a.y);
-      sofa = max(sofa, cover(0.62 - abs(m.x - ox), a.x) * cover(floorY + 1.02 - m.y, a.y) * step(0.45, abs(fract((m.x - ox) * 1.6) - 0.5) * 4.0));
-      float lx = ox + (kind > 0.45 ? 0.82 : -0.82);
-      float pole = cover(0.02 - abs(m.x - lx), a.x) * cover(-0.05 - m.y, a.y);
-      float shadeL = cover(0.17 - abs(m.x - lx), a.x) * cover(0.14 - abs(m.y - 0.06), a.y);
-      float px = -ox * 1.3 + sin(uTime * 0.2 + id * 40.0) * 0.18;
-      float person = step(0.83, hs(cell + 57.0)) * max(cover(0.17 - abs(m.x - px), a.x) * cover(0.18 - m.y, a.y), cover(0.12 - length(m - vec2(px, 0.33)), a.x));
-      room = mix(room, room * 0.16, max(max(sofa, pole), person));
-      room = mix(room, lamp * mix(0.02, 1.5 * power, on), shadeL * step(0.35, hs(cell + 53.0)));
-    }
-    float blind = step(HH - 2.0 * HH * max(hs(cell + 3.0) - 0.45, 0.0) * 1.6, g.y);
-    float curtain = step(0.7, hs(cell + 13.0)) * step(HW * (0.45 + 0.3 * id2), abs(g.x));
-    vec3 dye = mix(vec3(1.0), 0.6 + 0.55 * cos(6.283 * (hs(cell + 61.0) + vec3(0.0, 0.33, 0.67))), step(0.4, hs(cell + 63.0)));
-    vec3 cloth = lamp * dye * mix(0.012, 0.3, on) * (0.75 + 0.25 * sin(g.x * 34.0));
-    room = mix(room, cloth, max(blind * (0.82 + 0.18 * step(0.3, fract(g.y * 11.0))), curtain));
-    float plant = step(0.8, hs(cell + 71.0)) * cover(0.16 + 0.05 * sin(g.y * 31.0 + g.x * 17.0) - length((g - vec2((hs(cell + 73.0) - 0.5) * HW, 0.16 - HH)) * vec2(1.0, 0.8)), aax);
-    room = mix(room, vec3(0.012, 0.03, 0.01) + room * 0.08, plant);
-    float far = smoothstep(0.25, 0.9, max(aax, aay)); // beyond a pixel or so per pane, settle to the average
-    room = mix(room, lamp * on * 0.3 * power, far);
+    vec2 roomId = cell + seed * 91.0;
+    float id = hs(roomId), tone = hs(roomId + 17.0);
+    float on = step(id, ${flo(f.lit)} * (0.55 + seed * 0.85));
+    vec2 roomUV = g / vec2(2.0 * HW, 2.0 * HH) + 0.5;
+    roomUV += clamp(ray.xy / ray.z, vec2(-1.5), vec2(1.5)) * 0.13;
+    roomUV = 0.14 + 0.72 * clamp(roomUV, 0.0, 1.0);
+    roomUV.x = mix(roomUV.x, 1.0 - roomUV.x, step(0.5, tone));
+    vec3 photo = pow(texture2D(tRoom, roomUV).rgb, vec3(2.2));
+    float far = smoothstep(0.20, 0.70, max(aax, aay));
+    vec3 room = mix(photo, vec3(0.28, 0.19, 0.12), far);
+    room *= mix(0.04, 0.45 + tone * 0.52, on);
     vec3 glassAlb = ${rgb(f.glass || 0x2a3440)} * (0.45 + 0.35 * hs(cell + 21.0));
     float pane = through * (1.0 - frame);
     vec3 alb = mix(reveal, ${rgb(f.frame)}, through * frame);
@@ -180,10 +140,11 @@ function facadeMaterial(key) {
   m.extensions = { derivatives: true };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, FAC_U);
+    sh.uniforms.tRoom = { value: coastTexture(f.extra === 'fins' ? 'shop' : 'room') };
     if (f.wall) { sh.uniforms.tWall = { value: photoTex(f.wall, 'map') }; sh.uniforms.tNor = { value: photoTex(f.wall, 'nor') }; }
     const vary = 'varying vec4 vFace; varying vec3 vRay; varying float vRoof; varying vec3 vWp; varying vec3 vWn;\n';
     sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', FACADE_VS);
-    sh.fragmentShader = vary + `uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
+    sh.fragmentShader = vary + `uniform sampler2D tRoom; uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   facade(diffuseColor.rgb);
   diffuseColor.rgb = mix(gFacAlb, vec3(0.03, 0.032, 0.036), vRoof);`)

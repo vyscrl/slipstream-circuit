@@ -270,7 +270,7 @@ function buildNycKit(scene, M) {
   scene.add(shell);
   const center = posAt(56, 15.1);
   PLACES.groups.push({ g: shell, x: center.x, z: center.z });
-  const front = [], signs = [];
+  const front = [], signs = [], apartments = [[], []];
   for (const [s, floors] of sites) {
     const q = posAt(s, 15.1), angle = Math.atan2(-q.tz, q.tx);
     const building = new THREE.Object3D();
@@ -278,6 +278,7 @@ function buildNycKit(scene, M) {
     building.rotation.y = angle;
     shell.add(building);
     building.updateMatrix();
+    const style = s === 33 ? 0 : s === 67 ? 1 : -1;
     const core = landmark(building, M, s, 15.1);
     // Construct in building-local coordinates and keep the fallback facade behind the kit.
     core.group.position.set(0, 0, 0);
@@ -287,9 +288,15 @@ function buildNycKit(scene, M) {
     core.box('dark', 7.2, 1.25, 4.4, 1, floors * 3 + 0.75, -7.2);
     core.done();
     for (let floor = 0; floor < floors; floor++) {
+      if (floor > 0 && style >= 0) {
+        for (let bay = 0; bay < 5; bay++) {
+          const module = new THREE.Matrix4().makeScale(1.06, 1, 1).setPosition((bay - 1.5) * 3.18, floor * 3, 0.045);
+          apartments[style].push(building.matrix.clone().multiply(module));
+        }
+      }
       for (let x = -7; x <= 7; x += 2) {
         const kind = floor === 0 ? 'shop' : 'square';
-        front.push({ kind, matrix: building.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, floor * 3, 0)) });
+        front.push({ kind, style, matrix: building.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, floor * 3, 0)) });
       }
     }
     const stop = posAt(s + 4, ROAD_HALF + 1.15);
@@ -301,11 +308,12 @@ function buildNycKit(scene, M) {
 
   const script = document.createElement('script');
   script.src = 'models/nyc-kit.js';
-  script.onload = () => {
+  script.onload = async () => {
     const data = window.NYC_KIT_ASSET;
     delete window.NYC_KIT_ASSET;
     script.remove();
     if (!data) return;
+    const imported = await loadUrbanApartments();
     const decode = (value, ArrayType) => new ArrayType(Uint8Array.from(atob(value), char => char.charCodeAt(0)).buffer);
     const loadMap = url => {
       const map = new THREE.TextureLoader().load(url);
@@ -315,16 +323,35 @@ function buildNycKit(scene, M) {
       map.anisotropy = 4;
       return map;
     };
-    const maps = Object.fromEntries(Object.entries(data.textures).map(([key, url]) => [key, loadMap(url)]));
+    const maps = { brick: loadMap(data.textures.brick), trim: loadMap(data.textures.trim) };
     const materials = {
       brick: new THREE.MeshStandardMaterial({ map: maps.brick, roughness: 0.92 }),
       trim: new THREE.MeshStandardMaterial({ map: maps.trim, roughness: 0.82 }),
       store: new THREE.MeshStandardMaterial({ map: maps.trim, color: 0x929f97, roughness: 0.69 }),
-      glass: new THREE.MeshStandardMaterial({ map: maps.glass, emissiveMap: maps.glass, emissive: 0xf1cf9d,
-        emissiveIntensity: 0.45, metalness: 0.35, roughness: 0.36 }),
-      storeGlass: new THREE.MeshStandardMaterial({ map: maps.storeGlass, emissiveMap: maps.storeGlass,
-        emissive: 0xf5dfc0, emissiveIntensity: 0.7, metalness: 0.12, roughness: 0.32 }),
+      glass: new THREE.MeshStandardMaterial({
+        color: 0x202a33, emissive: 0xe3cdb3, emissiveMap: coastTexture('room'),
+        emissiveIntensity: 0.27, roughness: 0.28, metalness: 0.3,
+      }),
+      storeGlass: new THREE.MeshStandardMaterial({
+        color: 0x343c40, emissiveMap: coastTexture('shop'), emissive: 0xf5dfc0,
+        emissiveIntensity: 0.65, metalness: 0.12, roughness: 0.32,
+      }),
     };
+    for (const material of [materials.glass, materials.storeGlass]) {
+      material.onBeforeCompile = shader => {
+        const varying = 'varying float vWindowLight;\n';
+        shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vec3 bay = instanceMatrix[3].xyz;
+          float seed = fract(sin(dot(bay, vec3(12.9898, 63.37, 78.233))) * 43758.5453);
+          vWindowLight = 0.24 + 0.76 * smoothstep(0.12, 0.86, seed);
+        `);
+        shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance *= vWindowLight;
+        `);
+      };
+    }
     const makeGeometry = (pos, nor) => {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(decode(pos, Float32Array), 3));
@@ -340,11 +367,37 @@ function buildNycKit(scene, M) {
       shell.add(mesh);
       return mesh;
     };
+    const projectWindow = geometry => {
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox;
+      const width = Math.max(max.x - min.x, 0.001), height = Math.max(max.y - min.y, 0.001);
+      const positions = geometry.getAttribute('position');
+      const uv = [];
+      for (let i = 0; i < positions.count; i++) {
+        uv.push((positions.getX(i) - min.x) / width, (positions.getY(i) - min.y) / height);
+      }
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      return geometry;
+    };
+    if (imported) {
+      imported.children.forEach(piece => {
+        const matrices = apartments[piece.name.includes('_double_') ? 1 : 0];
+        piece.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          if (mesh.material.name.endsWith('_glass')) {
+            batch(projectWindow(mesh.geometry.clone()), materials.glass, matrices);
+          } else batch(mesh.geometry, mesh.material, matrices);
+        });
+      });
+      shell.userData.importedApartments = true;
+    }
     for (const kind of ['square', 'shop']) {
-      const matrices = front.filter(tile => tile.kind === kind).map(tile => tile.matrix);
+      const matrices = front.filter(tile => tile.kind === kind && (kind === 'shop' || !imported || tile.style < 0))
+        .map(tile => tile.matrix);
       for (const [material, pos, nor, uv, indices] of data[kind]) {
         const geom = makeGeometry(pos, nor);
-        geom.setAttribute('uv', new THREE.BufferAttribute(decode(uv, Float32Array), 2));
+        if (material === 'glass') projectWindow(geom);
+        else geom.setAttribute('uv', new THREE.BufferAttribute(decode(uv, Float32Array), 2));
         geom.setIndex(new THREE.BufferAttribute(decode(indices, Uint16Array), 1));
         const key = material === 'glass' && kind === 'shop' ? 'storeGlass' : material;
         batch(geom, materials[key], matrices);
@@ -358,4 +411,22 @@ function buildNycKit(scene, M) {
   };
   script.onerror = () => script.remove();
   document.head.append(script);
+}
+
+let urbanApartments;
+function loadUrbanApartments() {
+  if (!urbanApartments) urbanApartments = new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = 'models/urban-apartments.js';
+    script.onload = () => {
+      const data = window.URBAN_APARTMENTS;
+      delete window.URBAN_APARTMENTS;
+      script.remove();
+      if (!data) { resolve(null); return; }
+      new THREE.GLTFLoader().parse(JSON.stringify(data), '', asset => resolve(asset.scene), () => resolve(null));
+    };
+    script.onerror = () => { script.remove(); resolve(null); };
+    document.head.append(script);
+  });
+  return urbanApartments;
 }

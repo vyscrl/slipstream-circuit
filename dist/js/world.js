@@ -216,17 +216,7 @@ function makeWorldTextures() {
   }, { repeat: false });
   T.drain = canvasTex(32, 64, (x, w, h) => { x.fillStyle = '#48443d'; x.fillRect(0, 0, w, h); x.fillStyle = '#0d0d0d'; for (let j = 5; j < h - 6; j += 8) x.fillRect(4, j, w - 8, 4); }, { repeat: false });
   T.glowTex = canvasTex(64, 64, (x, w, h) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }, { repeat: false });
-  // water normal map from sum of waves
-  const hN = 128, hf = new Float32Array(hN * hN);
-  for (let j = 0; j < hN; j++) for (let i = 0; i < hN; i++) { let v = 0; for (let k = 1; k <= 5; k++) v += Math.sin((i * (k * 0.9 + 1) + j * (k * 0.5)) * TAU / hN * k + k * 1.3) * Math.cos((j * (k + 0.3) - i * k * 0.4) * TAU / hN * k) / k; hf[j * hN + i] = v; }
-  T.waterN = canvasTex(hN, hN, (x, w, h) => {
-    const im = x.createImageData(w, h);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const dx = hf[j * w + (i + 1) % w] - hf[j * w + (i + w - 1) % w], dy = hf[((j + 1) % h) * w + i] - hf[((j + h - 1) % h) * w + i], o = (j * w + i) * 4;
-      let nx = -dx * 0.9, ny = -dy * 0.9, nz = 1, l = Math.hypot(nx, ny, nz); im.data[o] = (nx / l * 0.5 + 0.5) * 255; im.data[o + 1] = (ny / l * 0.5 + 0.5) * 255; im.data[o + 2] = (nz / l * 0.5 + 0.5) * 255; im.data[o + 3] = 255;
-    }
-    x.putImageData(im, 0, 0);
-  }, { linear: true });
+  T.waterN = coastTexture('wave');
   for (let i = 0; i < TEX_RND; i++) rnd();
   return T;
 }

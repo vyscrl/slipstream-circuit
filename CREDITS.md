@@ -113,3 +113,9 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 
 Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were generated for this game with Higgsfield (Nano Banana Pro; asphalt and tyre with GPT Image 2).
 - Lawn photograph: [Grass004](https://ambientcg.com/view?id=Grass004) from ambientCG, CC0.
+
+## Waterfront and street windows
+
+- [Ocean water normal map](https://github.com/jbouny/ocean/blob/master/assets/img/waternormals.jpg) by Jérémy Bouny, resized to 512 × 512. [MIT license](dist/licenses/ocean.txt).
+- [Hotel Room](https://polyhaven.com/a/hotel_room) and [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night), photographed by Greg Zaal, with processing by Jarod Guest on Warm Restaurant Night. Poly Haven, CC0. Photographed panoramas reprojected and cropped for the window and storefront materials.
+- [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) by James Ray Cock, Poly Haven, CC0. Two wall and window assemblies were extracted from the glTF, with resized material atlases, for the Central Park South block.
