@@ -303,3 +303,7 @@
 
   // Sydney keeps its verandahs, jacarandas and the harbour arch: the sail canopies over the road are gone.
 })();
+
+// New York: no gold-lit maglev. Its deck and dashed underside filled the sky between the towers; the builder lives in
+// districts-neon.js, so it is switched off from here.
+NEON.maglev = (base => (api, o) => { if (api.id !== 'nyc') base(api, o); })(NEON.maglev);
