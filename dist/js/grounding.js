@@ -224,6 +224,7 @@ function wallFootShade(scene) {
   const map = canvasTex(64, 4, x => { const g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, 'rgba(0,0,0,.18)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 0, 64, 4); }, { repeat: false });
   map.wrapT = THREE.RepeatWrapping;
   const mat = shade(map), a = WALK - 1.3, b = WALK + 0.35;
+  mat.userData.bake = 400; // one black wash: draw order among its strips cannot show
   for (let from = 0; from < W.N; from += 40) {
     const to = Math.min(W.N, from + 40);
     for (const [l, r, uA, uB] of [[a, b, 0, 1], [-b, -a, 1, 0]]) { const m = new THREE.Mesh(ribbon(l, r, 0.18, 0.18, uA, uB, 8, false, from, to), mat); m.renderOrder = 2; scene.add(m); }
@@ -311,6 +312,87 @@ function tendGrass(view) {
   g.count = n; g.instanceMatrix.needsUpdate = true; g.instanceColor.needsUpdate = true;
 }
 
+// ----- fewer draws for what never moves -----
+// Landmarks, billboards, lawn strips and the shade at the wall foot are each a mesh of their own. Those that share a
+// material and stand together are welded into one: the same triangles and pixels, a fraction of the draw calls.
+const BAKE = { near: 96, wide: 260, maxRadius: 90, draws: 0, into: 0 };
+const bakeable = m => m.isMesh && !m.isInstancedMesh && !m.children.length && m.visible && m.frustumCulled && !m.customDepthMaterial &&
+  m.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && !Array.isArray(m.material) && !m.material.isShaderMaterial &&
+  (!m.material.transparent || m.material.userData.bake) && !m.geometry.isInstancedBufferGeometry && !Object.keys(m.geometry.morphAttributes).length;
+const bakeKey = m => [m.material.uuid, +m.castShadow, +m.receiveShadow, m.renderOrder, Object.entries(m.geometry.attributes).map(([n, a]) => n + a.itemSize + a.array.constructor.name + +a.normalized).sort().join()].join('|');
+function weld(meshes) {
+  const parts = meshes.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld)), out = new THREE.BufferGeometry();
+  let nv = 0, ni = 0; for (const g of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  for (const [name, a] of Object.entries(parts[0].attributes)) {
+    const all = new a.array.constructor(nv * a.itemSize); let o = 0;
+    for (const g of parts) { const b = g.attributes[name]; all.set(b.array.subarray(0, b.count * b.itemSize), o); o += b.count * b.itemSize; }
+    out.setAttribute(name, new THREE.BufferAttribute(all, a.itemSize, a.normalized));
+  }
+  const idx = new Uint32Array(ni); let v = 0, i = 0;
+  for (const g of parts) {
+    const n = g.attributes.position.count;
+    if (g.index) for (let k = 0; k < g.index.count; k++) idx[i++] = g.index.array[k] + v; else for (let k = 0; k < n; k++) idx[i++] = k + v;
+    v += n;
+  }
+  out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere();
+  const first = meshes[0], m = new THREE.Mesh(out, first.material);
+  m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow; m.renderOrder = first.renderOrder; m.matrixAutoUpdate = false;
+  return m;
+}
+// small enough and the right way out (a mirrored part would be turned inside out by baking its matrix in)
+const bakeSpot = m => {
+  if (m.matrixWorld.determinant() <= 0) return null;
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+  const s = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+  return s.radius < BAKE.maxRadius ? s.center : null;
+};
+function bakeStatic(scene) {
+  scene.updateMatrixWorld(true);
+  // loose meshes already in world space
+  const loose = new Map(), fixed = new Set([W.ground, W.hills, W.buildings, ...(W.reflective || [])]);
+  for (const m of scene.children) {
+    if (fixed.has(m) || !bakeable(m) || !m.matrixWorld.equals(_bakeId)) continue;
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    const c = m.geometry.boundingSphere.center, cell = m.material.userData.bake || BAKE.wide;
+    if (!m.material.userData.bake && m.geometry.boundingSphere.radius > BAKE.maxRadius * 2) continue;
+    const key = bakeKey(m) + '|' + Math.floor(c.x / cell) + ',' + Math.floor(c.z / cell);
+    (loose.get(key) || loose.set(key, []).get(key)).push(m);
+  }
+  for (const list of loose.values()) if (list.length > 1) { scene.add(weld(list)); for (const m of list) scene.remove(m); BAKE.draws += list.length; BAKE.into++; }
+  // landmark groups: welded across neighbours, and culled by their common middle as before
+  if (typeof PLACES === 'undefined') return;
+  const near = new Map(), placed = new Set(PLACES.groups.map(p => p.g));
+  for (const p of PLACES.groups) {
+    if (p.g.parent !== scene) continue; // nested in another group: its owner's visibility covers it
+    const meshes = p.g.isMesh ? [p.g] : []; if (!p.g.isMesh) p.g.traverse(o => { if (o.isMesh) meshes.push(o); });
+    for (const m of meshes) {
+      let shown = true; for (let o = m; o && o !== scene; o = o.parent) shown = shown && o.visible;
+      if (!shown || !bakeable(m) || !bakeSpot(m)) continue;
+      const key = bakeKey(m) + '|' + p.modelChunk + '|' + Math.floor(p.x / BAKE.near) + ',' + Math.floor(p.z / BAKE.near);
+      let b = near.get(key); if (!b) near.set(key, b = { meshes: [], x: 0, z: 0, modelChunk: p.modelChunk });
+      b.meshes.push(m); b.x += p.x; b.z += p.z;
+    }
+  }
+  for (const b of near.values()) {
+    const n = b.meshes.length; if (n < 2) continue;
+    const g = weld(b.meshes); scene.add(g); PLACES.groups.push({ g, x: b.x / n, z: b.z / n, modelChunk: b.modelChunk });
+    for (const m of b.meshes) m.parent.remove(m);
+    BAKE.draws += n; BAKE.into++;
+  }
+  const empty = o => !o.isMesh && !o.isPoints && !o.isLine && !o.isLight && !o.isSprite && o.children.every(empty);
+  PLACES.groups = PLACES.groups.filter(p => { if (!p.g.parent) return false; if (p.g.parent !== scene || !placed.has(p.g) || !empty(p.g)) return true; scene.remove(p.g); return false; });
+}
+const _bakeId = new THREE.Matrix4();
+
+// the street trees come in blocks with culling off: cull them tree by tree, for every camera and shadow box
+function cullTrees() {
+  if (typeof TREES === 'undefined') return;
+  for (const b of TREES.blocks) for (const m of [...b.near, ...b.far]) {
+    m.geometry.boundingSphere = null; // was the whole block; the test below wants one tree
+    trackInstances(m, 1.5); m.updateMatrix(); m.matrixAutoUpdate = false;
+  }
+}
+
 function finishGround(scene, renderer, quality) {
   setupShadows(renderer, quality);
   scene.traverse(o => { if (o.isMesh) castFrom(o); });
@@ -318,6 +400,7 @@ function finishGround(scene, renderer, quality) {
   contactPatches();
   wallFootShade(scene);
   sowLawns(scene);
+  if (new URLSearchParams(location.search).get('bake') !== '0') { bakeStatic(scene); cullTrees(); }
   for (const c of CY.chunks) c.g.traverse(o => trackInstances(o, 0.5));
   if (typeof cullChunks === 'function') cullChunks = (base => function (view, far, detail) { base(view, far, detail); if (view === camera && far > 200) tendGrass(view); })(cullChunks);
 }
