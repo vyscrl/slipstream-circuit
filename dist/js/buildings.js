@@ -75,74 +75,6 @@ function bladeAtlas() { // 8 x 2 cells of 128 x 512, letters stacked
   }, { repeat: false, aniso: 8 });
 }
 
-// ---------- shop windows: each pane looks into a lit room with stock, counters and customers ----------
-const ROOM_LIT = { value: 1 }; // shop lamps, turned down under a daytime sky (signs.js)
-function shopGlass() {
-  const m = new THREE.MeshStandardMaterial({ color: C(0x080c10), roughness: 0.06, metalness: 0.5, envMapIntensity: 1.0 });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uRoomLit = ROOM_LIT;
-    sh.vertexShader = 'varying vec3 vSW, vST, vSN, vSC; varying vec2 vSS, vSU;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-  mat4 im = modelMatrix * instanceMatrix;
-  vSW = (im * vec4(position, 1.0)).xyz; vSC = im[3].xyz; vST = normalize(im[0].xyz); vSN = normalize(im[2].xyz); vSS = vec2(length(im[0].xyz), length(im[1].xyz)); vSU = uv;`);
-    sh.fragmentShader = `uniform float uRoomLit; varying vec3 vSW, vST, vSN, vSC; varying vec2 vSS, vSU;
-float sh1(vec3 p){ return fract(sin(dot(floor(p*3.0+0.5), vec3(12.989,78.233,37.719)))*43758.545); }
-float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.545); }
-vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0, 0.0, 1.0); }
-` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  {
-    float id = sh1(vSC), id2 = sh1(vSC.zxy+7.0), id3 = sh1(vSC.yzx+3.0);
-    vec3 v = vSW - cameraPosition;
-    vec3 d = normalize(vec3(dot(v,vST), v.y, -dot(v,vSN))); d.z = max(d.z, 0.03);
-    d.x = abs(d.x) < 1e-3 ? 1e-3 : d.x; d.y = abs(d.y) < 1e-3 ? 1e-3 : d.y;
-    vec3 size = vec3(vSS.x*1.25, vSS.y*1.12, 4.0 + 2.5*id2);
-    vec3 p = vec3((vSU.x-0.5)*vSS.x, (vSU.y-0.5)*vSS.y, 0.0);
-    vec3 tt = (vec3(sign(d.x), sign(d.y), 1.0)*size*vec3(0.5,0.5,1.0) - p)/d;
-    float t = min(min(tt.x, tt.y), tt.z);
-    vec3 q = p + d*t, n = q/size;
-    vec3 warm = mix(vec3(1.0,0.72,0.42), vec3(0.82,0.95,1.0), step(0.55,id2));
-    vec3 paint = mix(vec3(0.72,0.66,0.56), 0.35+0.5*hue(id3), 0.45);
-    vec3 c = paint*0.55;
-    if (n.y > 0.49) { // ceiling with light panels
-      vec2 g = abs(fract(vec2(q.x*0.75, q.z*0.6))-0.5); c = mix(paint*0.35, vec3(2.6), step(max(g.x*1.0, g.y*2.6), 0.24));
-    } else if (n.y < -0.49) { // tiled floor
-      vec2 g = floor(q.xz*1.6); c = mix(vec3(0.12), vec3(0.3), mod(g.x+g.y, 2.0));
-    } else if (id3 < 0.42) { // cafe, salon or office: panelled wall, picture lights, framed prints
-      vec2 w = abs(n.x) > 0.49 ? vec2(q.z, q.y) : vec2(q.x, q.y);
-      vec2 f = vec2(fract(w.x*0.8)-0.5, w.y-0.15); float frame = step(abs(f.x), 0.26)*step(abs(f.y), 0.32), art = step(abs(f.x), 0.22)*step(abs(f.y), 0.28);
-      c = paint*(0.55+0.75*exp(-3.5*length(vec2(f.x, w.y-0.75)))); c = mix(c, vec3(0.05), frame);
-      c = mix(c, 0.12+0.5*mix(vec3(0.5), hue(sh2(vec2(floor(w.x*0.8), id))), 0.4), art); c *= mix(0.55, 1.0, step(-size.y*0.14, w.y));
-    } else { // shelves of stock on the walls
-      vec2 w = abs(n.x) > 0.49 ? vec2(q.z, q.y) : vec2(q.x, q.y);
-      vec2 s = vec2(w.x*(3.0+6.0*id2), (w.y+size.y*0.5)*(2.0+1.4*id)); vec2 cell = floor(s), f = fract(s);
-      float h = sh2(cell+floor(id*90.0)), stock = step(h, 0.82)*step(0.12, f.x)*step(f.x, 0.88)*step(f.y, 0.45+0.4*h);
-      c = mix(paint*0.3, mix(vec3(0.55), hue(sh2(cell+3.0)), 0.12+0.3*id)*(0.22+0.62*h), stock);
-      c = mix(c, vec3(0.62), step(0.94, f.y));
-      if (id3 > 0.62 && n.z > 0.98) c = mix(paint*0.7, vec3(1.5), step(length(vec2(n.x*1.6, n.y-0.12)), 0.18)); // plain back wall with a lit emblem
-    }
-    // a counter and one or two people stand part-way in
-    float zc = size.z*0.45, tc = zc/d.z;
-    if (tc < t) {
-      vec2 a = p.xy + d.xy*tc; float foot = a.y + size.y*0.5;
-      if (foot < 0.95 && a.x*(id > 0.5 ? 1.0 : -1.0) > -0.1) { c = paint*0.4 + 0.12*step(0.88, foot); t = tc; }
-      for (int k = 0; k < 2; k++) {
-        float fk = float(k); if (sh1(vSC+fk*5.0+1.0) > 0.6) continue;
-        float px = (sh1(vSC+fk*3.0)-0.5)*size.x*0.7; vec2 b = vec2(a.x-px, foot);
-        float body = step(abs(b.x), 0.2+0.05*step(b.y,1.4)-0.12*smoothstep(1.35,1.5,b.y))*step(b.y,1.5), head = step(length(b-vec2(0.0,1.62)), 0.115);
-        if (body+head > 0.0) { c = mix(0.10+0.35*hue(sh1(vSC+fk+9.0)), vec3(0.42,0.28,0.2), head); t = tc; }
-      }
-    }
-    c *= warm*(1.05 - 0.42*clamp(t/8.0, 0.0, 1.0));
-    float open = step(id, 0.8);
-    float slat = 0.5 + 0.5*smoothstep(0.2, 0.5, abs(fract(vSU.y*vSS.y*7.0)-0.5)*2.0);
-    vec3 shut = vec3(0.045,0.05,0.055)*slat;
-    float curb = smoothstep(0.0, 0.1, vSU.y); // stall riser shadow
-    totalEmissiveRadiance += mix(shut, c*(0.5+0.55*id2)*mix(0.35,1.0,curb), open) * uRoomLit;
-  }`);
-  };
-  m.customProgramCacheKey = () => 'shopglass';
-  return m;
-}
-
 function defBuildingKit(b, box, plane) {
   for (const key of new Set(CITY_FACADES[cityAt()])) b.def(key, box, facadeMaterial(key), { recv: true });
   const trim = (hex, photo, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: C(hex), map: photoTex(photo, 'map'), normalMap: photoTex(photo, 'nor'), roughness: 0.75 }, o));
@@ -156,7 +88,7 @@ function defBuildingKit(b, box, plane) {
   b.def('kit', box, new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.15 }), { fx: true, recv: true });
   b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 17, 1.3));
   b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 4, 1.7));
-  b.def('storefront', plane, shopGlass());
+  b.def('storefront', plane, b.mat('shopPane'));
   // timber water tank with a conical lid on a steel frame
   { const parts = [new THREE.CylinderGeometry(1.5, 1.5, 3, 16).translate(0, 4, 0), new THREE.ConeGeometry(1.75, 1.1, 16).translate(0, 6.05, 0)];
     for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(new THREE.BoxGeometry(0.16, 2.5, 0.16).translate(x, 1.25, z));

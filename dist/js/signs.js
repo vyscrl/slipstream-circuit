@@ -73,7 +73,6 @@ function tuneGlows() {
   const t = W.tod; if (!t) return;
   const n = sstep(0.05, 0.8, t.night);
   for (const m of GLOW.sheet) { m.emissiveIntensity = lerp(0.55, 0.3, n); m.color.setScalar(lerp(0.9, 0.12, n)); }
-  ROOM_LIT.value = lerp(0.4, 0.9, n);
   if (!GLOW.ready) return;
   for (const m of GLOW.basic) {
     const L = m.map ? SIGN_LEVEL : NEON_LEVEL;
