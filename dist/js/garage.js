@@ -333,9 +333,13 @@ function cockpitDetail(car, S) {
   }
   const emblem = canvasTex(128, 64, x => { x.clearRect(0, 0, 128, 64); x.fillStyle = '#d7dbe0'; x.font = 'italic bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText({ m: 'M', amg: 'AMG', gr: 'GR', vette: 'C8', mclaren: 'MCL', lambo: 'LP' }[brand] || S.hub || '', 64, 34); }, { repeat: false });
   put(new THREE.PlaneGeometry(0.08, 0.04), new THREE.MeshBasicMaterial({ map: emblem, transparent: true }), 0, 0, -0.028, 0, Math.PI, 0, w);
-  // leather grain over the padded surfaces, a rounded hood over the instruments
-  const grainTex = canvasTex(256, 256, (x, tw, th) => { x.fillStyle = '#808080'; x.fillRect(0, 0, tw, th); const r = localRand(77); for (let i = 0; i < 9000; i++) { const v = 70 + r() * 120 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(r() * tw, r() * th, 0.6 + r() * 1.4, 0, TAU); x.fill(); } });
-  grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping; grainTex.repeat.set(5, 3); grainTex.encoding = THREE.LinearEncoding;
+  // leather grain over the padded surfaces (cached once to avoid car-swap stutter), a rounded hood over the instruments
+  if (!GM.grainTex) {
+    const gt = canvasTex(256, 256, (x, tw, th) => { x.fillStyle = '#808080'; x.fillRect(0, 0, tw, th); const r = localRand(77); for (let i = 0; i < 9000; i++) { const v = 70 + r() * 120 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(r() * tw, r() * th, 0.6 + r() * 1.4, 0, TAU); x.fill(); } });
+    gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(5, 3); gt.encoding = THREE.LinearEncoding;
+    GM.grainTex = gt;
+  }
+  const grainTex = GM.grainTex;
   for (const m of [leather, soft]) { m.bumpMap = grainTex; m.bumpScale = 0.0025; m.roughnessMap = null; }
   put(new THREE.CylinderGeometry(0.115, 0.115, 0.4, 28, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1), new THREE.MeshStandardMaterial({ color: C(0x141418), roughness: 0.55, bumpMap: grainTex, bumpScale: 0.002, side: THREE.DoubleSide }), I.wheel[0], I.wheel[1] + 0.12, I.wheel[2] + 0.17);
   // first person only: header, visors and A pillars framing the windscreen

@@ -78,7 +78,7 @@ updateCockpitLight = (base => function (dt) {
   CARFX.heat = Math.max(0, Math.min(1, CARFX.heat + (drive && veh.boosting > 0.4 ? dt * 1.2 : -dt * 0.35)));
   if (drive && camMode !== 0 && CARFX.kick > 0.01) camera.rotateZ(CARFX.side * CARFX.kick * CARFX.kick * 0.03);
   // expansion joints thump every so often across a bridge deck
-  if (drive && W.map.city && veh.speed > 15 && goldenGate(lastS)) { if ((CARFX.joint += veh.speed * dt) > 24) { CARFX.joint = 0; camState.shake = Math.max(camState.shake, 0.16); } }
+  if (drive && W.map.city && veh.speed > 15 && typeof goldenGate === 'function' && goldenGate(lastS)) { if ((CARFX.joint += veh.speed * dt) > 24) { CARFX.joint = 0; camState.shake = Math.max(camState.shake, 0.16); } }
   const rear = c.spec.zMin || -2.2, hw = c.wheels.length ? Math.abs(c.wheels[0].root.position.x) + 0.12 : 0.95;
   updateTrails(dt, hw, rear);
   const glow = drive && camMode !== 0 && !c.spec.hover ? CARFX.heat : 0;
@@ -89,9 +89,15 @@ updateCockpitLight = (base => function (dt) {
     s.scale.setScalar(0.12 + glow * 0.13); s.material.color.setRGB(glow * 1.6, glow * 0.9, glow * 0.65);
   });
   CARFX.rim.value.setRGB(0.03, 0.22, 0.32).multiplyScalar(drive ? sstep(0.4, 0.9, night) : 0);
-  if (drive && (CARFX.scan -= dt) <= 0) {
-    CARFX.scan = 1;
-    c.root.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshPhysicalMaterial && m.clearcoat > 0.5 && !m.transparent && !m.userData.rim) addRim(m); });
+  if (drive && CARFX.scanned !== c && (c.ready || (CARFX.scan -= dt) <= 0)) {
+    CARFX.scan = 1.0;
+    if (c.ready) CARFX.scanned = c;
+    c.root.traverse(o => {
+      const mat = o.material;
+      if (!mat) return;
+      if (Array.isArray(mat)) { for (let i = 0; i < mat.length; i++) { const m = mat[i]; if (m && m.isMeshPhysicalMaterial && m.clearcoat > 0.5 && !m.transparent && !m.userData.rim) addRim(m); } }
+      else if (mat.isMeshPhysicalMaterial && mat.clearcoat > 0.5 && !mat.transparent && !mat.userData.rim) addRim(mat);
+    });
   }
   // the nearest lit billboard throws its colour onto the car's flanks
   if (drive && night > 0.4 && typeof HOLO !== 'undefined' && HOLO.boards) {
