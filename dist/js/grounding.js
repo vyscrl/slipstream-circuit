@@ -25,10 +25,67 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
   }
 #elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`);
 
+// Light off the street, worked out in every lit surface without another light or draw. The black far-shadow light
+// carries its colour (photoreal.js): shop and lamp spill after dark, warm bounce off the sunlit ground by day. It pools
+// at the foot of the buildings and fades upward, and by day the same band darkens where walls meet the pavement.
+THREE.ShaderChunk.lights_fragment_end += `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && defined( RE_IndirectDiffuse )
+{
+  vec3 stUp = viewMatrix[1].xyz, stW = cameraPosition + (vec4(geometry.position, 0.0) * viewMatrix).xyz;
+  float stFlat = dot(stUp, geometry.normal), stWall = 1.0 - max(stFlat, 0.0), stY = max(stW.y, 0.0);
+  reflectedLight.indirectDiffuse *= 1.0 - 0.32 * stWall * (1.0 - smoothstep(0.1, 2.6, stY));
+  float stPatch = 0.62 + 0.38 * sin(stW.x * 0.37 + sin(stW.z * 0.11) * 2.0) * sin(stW.z * 0.29 + sin(stW.x * 0.13) * 2.0);
+  float stReach = (0.25 + 0.75 * stPatch) * exp(-stY / 6.5) + 0.07 * exp(-stY / 45.0);
+  #ifdef STANDARD
+  stReach *= 0.3 + 0.7 * smoothstep(0.35, 0.75, material.specularRoughness); // glossy paint keeps its own colour
+  #endif
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[ 1 ].color * stWall * stReach * (1.0 - smoothstep(140.0, 320.0, length(geometry.position)));
+}
+#endif`;
+
+// ----- draw only what a camera can see -----
+// Instanced batches are built with culling off, because three.js only knows the size of one instance. This tests the
+// instances themselves, for every camera: the main view, both shadow boxes, the wet road, the mirror and the paint.
+const _cullM = new THREE.Matrix4(), _cullS = new THREE.Sphere(), _cullAll = new THREE.Box3(), _cullV = new THREE.Vector3();
+function instanceBounds(o) {
+  const c = o.userData.cull, g = o.geometry, n = o.count, a = o.instanceMatrix.array;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (!c.pts || c.pts.length < n * 4) c.pts = new Float32Array(Math.max(n, o.instanceMatrix.count) * 4);
+  _cullAll.makeEmpty();
+  for (let i = 0; i < n; i++) {
+    _cullM.fromArray(a, i * 16).premultiply(o.matrixWorld); _cullS.copy(g.boundingSphere).applyMatrix4(_cullM);
+    const x = _cullS.center.x, y = _cullS.center.y, z = _cullS.center.z, r = _cullS.radius + c.margin;
+    c.pts[i * 4] = x; c.pts[i * 4 + 1] = y; c.pts[i * 4 + 2] = z; c.pts[i * 4 + 3] = r;
+    _cullAll.expandByPoint(_cullV.set(x - r, y - r, z - r)).expandByPoint(_cullV.set(x + r, y + r, z + r));
+  }
+  _cullAll.getBoundingSphere(c.all); c.ver = o.instanceMatrix.version; c.n = n;
+}
+THREE.Frustum.prototype.intersectsObject = (base => function (o) {
+  const c = o.userData.cull;
+  if (!c) return base.call(this, o);
+  if (c.ver !== o.instanceMatrix.version || c.n !== o.count) instanceBounds(o);
+  if (!c.n || !this.intersectsSphere(c.all)) return false;
+  if (c.n > 160) return true;
+  for (let i = 0; i < c.n * 4; i += 4) { _cullS.center.set(c.pts[i], c.pts[i + 1], c.pts[i + 2]); _cullS.radius = c.pts[i + 3]; if (this.intersectsSphere(_cullS)) return true; }
+  return false;
+})(THREE.Frustum.prototype.intersectsObject);
+function trackInstances(mesh, margin) {
+  if (!mesh.isInstancedMesh || mesh.userData.cull || mesh.material.isShaderMaterial) return;
+  mesh.userData.cull = { all: new THREE.Sphere(), pts: null, ver: -1, n: -1, margin };
+  mesh.frustumCulled = true;
+}
+// traffic, lorries and people arrive after the start, so the scene is looked over now and then
+let trackAt = 0;
+function trackLate() {
+  if (performance.now() < trackAt) return;
+  trackAt = performance.now() + 1500;
+  for (const o of W.scene.children) if (o.isInstancedMesh && o.instanceMatrix.usage === THREE.DynamicDrawUsage) trackInstances(o, 2.5);
+}
+
 function setupShadows(renderer, quality) {
   const low = quality.shadow <= 1024, most = renderer.capabilities.maxTextureSize;
   GROUND.half = low ? 30 : 42; GROUND.far = low ? 110 : 150;
-  const far = W.sunFar = new THREE.DirectionalLight(0x000000, 0); far.castShadow = true;
+  const far = W.sunFar = new THREE.DirectionalLight(0x000000, 1); far.castShadow = true;
   W.scene.add(far, far.target); // after the sun, so the sun stays light number one
   for (const [l, half, size] of [[W.sun, GROUND.half, low ? 1536 : 3072], [far, GROUND.far, low ? 1024 : 2048]]) {
     const s = l.shadow, c = s.camera, px = Math.min(size, most);
@@ -62,10 +119,27 @@ function castShadows(renderer) {
     CY.chunks.forEach((c, i) => { c.g.visible = flags[i]; }); flags.length = 0;
     for (const o of hide) o.visible = true; hide.length = 0;
   };
+  // mirrors, badges and trim on the player's car are a draw each and add nothing to its shadow
+  const smallParts = root => {
+    if (root.userData.smallAt > performance.now()) return root.userData.small;
+    const out = [], size = new THREE.Vector3(), scale = new THREE.Vector3();
+    root.traverse(m => {
+      if (!m.isMesh || !m.castShadow) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      m.geometry.boundingBox.getSize(size).multiply(m.getWorldScale(scale));
+      if (size.length() < 0.7) out.push(m);
+    });
+    root.userData.small = out; root.userData.smallAt = performance.now() + 2000; // a donor model arrives late
+    return out;
+  };
   map.render = (lights, scn, cam) => {
+    trackLate();
     const far = W.sunFar;
     if (scn !== W.scene || !map.needsUpdate || !W.map.canyon || !lights.includes(far)) return base.call(map, lights, scn, cam);
+    const small = camMode !== 0 && cur ? smallParts(cur.root) : [];
+    for (const m of small) m.castShadow = false;
     pass(lights.filter(l => l !== far), scn, cam, W.sun, GROUND.half, false);
+    for (const m of small) m.castShadow = true;
     const p = W.sun.target.position, d = _sd, moved = !at || Math.hypot(GROUND.centre.x - at.x, GROUND.centre.z - at.z) > 36 || d.dot(at.d) < 0.9998;
     if (!moved) return;
     at = { x: GROUND.centre.x, z: GROUND.centre.z, d: d.clone() };
@@ -244,5 +318,6 @@ function finishGround(scene, renderer, quality) {
   contactPatches();
   wallFootShade(scene);
   sowLawns(scene);
+  for (const c of CY.chunks) c.g.traverse(o => trackInstances(o, 0.5));
   if (typeof cullChunks === 'function') cullChunks = (base => function (view, far, detail) { base(view, far, detail); if (view === camera && far > 200) tendGrass(view); })(cullChunks);
 }
