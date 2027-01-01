@@ -353,8 +353,8 @@ const signColor = e => { // what a sign throws on the wall and pavement around i
 function hangBlades(b) {
   const put = b.put.bind(b), q = new THREE.Quaternion(), out = new THREE.Vector3();
   let last = null;
-  b.put = (s, key, x, y, z, ry, sx, sy, sz, color) => {
-    put(s, key, x, y, z, ry, sx, sy, sz, color);
+  b.put = (s, key, x, y, z, ry, sx, sy, sz, color, fallback) => { // fallback must reach the kit: without it the stand-in frontages stay drawn through the imported buildings
+    put(s, key, x, y, z, ry, sx, sy, sz, color, fallback);
     if (key === 'metal' && last && sx === 0.08 && sz === 1.2) {
       put(s, 'metal', x, y - last - 0.16, z, ry, 0.06, 0.06, 1.2);
       q.setFromAxisAngle(out.set(0, 1, 0), ry); out.set(0, 0, 1).applyQuaternion(q);
