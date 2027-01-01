@@ -41,6 +41,7 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
 // applyTod sets the hour's own wetness; this runs after it every driven frame and before the reflection pass
 updateCanyon = (base => function (dt, view, ps) {
   base(dt, view, ps);
-  DAMP.value = OPT.quality === 'smooth' || !W.tod ? 0 : sstep(0.35, 0.85, W.tod.night);
+  const want = OPT.quality === 'smooth' || bare || !W.tod ? 0 : sstep(0.35, 0.85, W.tod.night); // bare: main.js is short of frame time
+  DAMP.value += (want - DAMP.value) * Math.min(1, dt * 0.8); // fades, so the road never visibly switches
   if (W.tod) CY.refl.wet.value = Math.max(W.tod.wet, 0.55 * DAMP.value);
 })(updateCanyon);

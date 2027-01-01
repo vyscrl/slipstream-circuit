@@ -395,7 +395,7 @@ class Post {
     const up = this.mUp.uniforms;
     for (let i = n - 2; i >= 0; i--) { up.a.value = this.bA[i].texture; up.b.value = i === n - 2 ? this.bA[n - 1].texture : this.bB[i + 1].texture; up.wa.value = BLOOM_LEVELS[i]; up.wb.value = i === n - 2 ? BLOOM_LEVELS[n - 1] : 1; this.pass(this.mUp, this.bB[i]); }
     // streaks and hanging light only after dark; day frames skip both passes
-    const night = sstep(0.35, 0.9, p.night), wet = p.wet || 0, horizon = p.horizon == null ? 0.5 : p.horizon, time = (performance.now() % 1000) / 1000;
+    const night = typeof bare !== 'undefined' && bare ? 0 : sstep(0.35, 0.9, p.night), wet = p.wet || 0, horizon = p.horizon == null ? 0.5 : p.horizon, time = (performance.now() % 1000) / 1000;
     if (night > 0) {
       const s = this.mStreak.uniforms, px = 1 / this.stA.width;
       s.t.value = this.bA[0].texture; s.dx.value = px * 1.5; s.cut.value = 0.6; this.pass(this.mStreak, this.stA);
