@@ -39,25 +39,27 @@ function atlasMaterial(map, cols, rows, gain) { // instance colour red channel c
   const m = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(gain, gain, gain), side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `
-  { float id = floor(instanceColor.r * ${cols * rows}.0 + 0.5); vUv = (uv + vec2(mod(id, ${cols}.0), ${rows - 1}.0 - floor(id / ${cols}.0))) / vec2(${cols}.0, ${rows}.0); }`)
+  { float id = floor(instanceColor.r * ${cols * rows}.0 + 0.5); vUv = (mix(vec2(0.027), vec2(0.973), uv) + vec2(mod(id, ${cols}.0), ${rows - 1}.0 - floor(id / ${cols}.0))) / vec2(${cols}.0, ${rows}.0); }`)
       .replace('#include <color_vertex>', 'vColor = vec3(1.0);');
     // the back of a sign shows the same text the right way round
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
   { vec2 k = vUv * vec2(${cols}.0, ${rows}.0); if (!gl_FrontFacing) k.x = 2.0 * floor(k.x) + 1.0 - k.x;
-    diffuseColor *= mapTexelToLinear(texture2D(map, k / vec2(${cols}.0, ${rows}.0), 0.0)); }`);
+    diffuseColor *= mapTexelToLinear(texture2D(map, k / vec2(${cols}.0, ${rows}.0))); }`);
   };
   m.customProgramCacheKey = () => 'atlas' + cols + 'x' + rows;
   return m;
 }
-const FASCIA_CELLS = 68, BLADE_CELLS = 32;
+const FASCIA_ROWS = 32, FASCIA_CELLS = 4 * FASCIA_ROWS, BLADE_CELLS = 32;
 const atlasId = (i, n) => new THREE.Color(i / n, 0, 0);
 const SIGN_FONT = '"Helvetica Neue", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", Arial, sans-serif';
-function fasciaAtlas() { // 4 x 8 cells of 512 x 96
-  return canvasTex(2048, 1632, x => {
+function fasciaAtlas() { // 512 x 64 cells on a mipmapped 2048-square sheet
+  return canvasTex(2048, 2048, x => {
+    x.scale(1, 2 / 3);
     FASCIAS.forEach(([text, bg, fg], i) => {
       const cx = (i % 4) * 512, cy = (i / 4 | 0) * 96;
       x.save(); x.beginPath(); x.rect(cx, cy, 512, 96); x.clip();
       const g = x.createLinearGradient(0, cy, 0, cy + 96); g.addColorStop(0, bg); g.addColorStop(1, '#000'); x.fillStyle = bg; x.fillRect(cx, cy, 512, 96); x.globalAlpha = 0.35; x.fillStyle = g; x.fillRect(cx, cy, 512, 96); x.globalAlpha = 1;
+      signWear(x, cx, cy, 512, 96, i + 11);
       x.strokeStyle = fg; x.globalAlpha = 0.55; x.lineWidth = 3; x.strokeRect(cx + 7, cy + 7, 498, 82); x.globalAlpha = 1;
       x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${i % 3 === 0 ? '900' : i % 3 === 1 ? '700' : 'italic 700'} 50px ${SIGN_FONT}`; x.fillText(text, cx + 256, cy + 51, 460);
       x.restore();
@@ -68,9 +70,15 @@ function bladeAtlas() { // 8 x 2 cells of 128 x 512, letters stacked
   return canvasTex(1024, 2048, x => {
     BLADES.forEach(([text, bg, fg], i) => {
       const cx = (i % 8) * 128, cy = (i / 8 | 0) * 512, ch = [...text], step = Math.min(118, 450 / ch.length);
-      x.fillStyle = bg; x.fillRect(cx, cy, 128, 512); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(cx + 9, cy + 9, 110, 494);
+      x.fillStyle = bg; x.fillRect(cx, cy, 128, 512); signWear(x, cx, cy, 128, 512, i + 83); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(cx + 9, cy + 9, 110, 494);
       x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${Math.min(88, step * 0.86) | 0}px ${SIGN_FONT}`;
-      ch.forEach((c, k) => x.fillText(c, cx + 64, cy + 256 + (k - (ch.length - 1) / 2) * step, 96));
+      if (/[؀-ۿ]/u.test(text)) {
+        x.translate(cx + 64, cy + 256); x.rotate(-Math.PI / 2);
+        x.fillText(text, 0, 0, 420);
+        x.resetTransform();
+      } else {
+        ch.forEach((c, k) => x.fillText(c, cx + 64, cy + 256 + (k - (ch.length - 1) / 2) * step, 96));
+      }
     });
   }, { repeat: false, aniso: 8 });
 }
@@ -86,7 +94,7 @@ function defBuildingKit(b, box, plane) {
   b.def('helipad', box, new THREE.MeshStandardMaterial({ map: pad, roughness: 0.7, emissive: 0xffffff, emissiveMap: pad, emissiveIntensity: 0.25 }));
   DR = localRand(2718);
   b.def('kit', box, new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.15 }), { fx: true, recv: true });
-  b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 17, 1.3));
+  b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, FASCIA_ROWS, 1.3));
   b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 4, 1.7));
   b.def('storefront', plane, b.mat('shopPane'));
   // timber water tank with a conical lid on a steel frame

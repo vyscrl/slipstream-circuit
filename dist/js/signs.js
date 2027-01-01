@@ -8,6 +8,29 @@ const ROAD_FONT = '"DIN Alternate", "Helvetica Neue", "Hiragino Sans", Arial, sa
 const ROAD_STYLE = { tokyo: { bg: '#10468c', shield: '#10468c' }, london: { bg: '#00703c', shield: '#f7d117' }, paris: { bg: '#1b4f9c', shield: '#c8102e' },
   dubai: { bg: '#1b3a6b', shield: '#c8102e' }, hongkong: { bg: '#0b6b46', shield: '#f7d117' }, sydney: { bg: '#00653a', shield: '#f7d117' } };
 
+function signWear(x, left, top, w, h, seed) {
+  const r = localRand(seed);
+  x.save();
+  x.translate(left, top);
+  const edge = x.createLinearGradient(0, 0, 0, h);
+  edge.addColorStop(0, 'rgba(255,255,255,.2)');
+  edge.addColorStop(0.08, 'rgba(255,255,255,0)');
+  edge.addColorStop(0.68, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(0,0,0,.32)');
+  x.fillStyle = edge; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 160; i++) {
+    x.fillStyle = r() < 0.5 ? 'rgba(15,12,9,.21)' : 'rgba(255,250,235,.16)';
+    x.fillRect(r() * (w - 3), r() * (h - 5), 1 + r() * 2, 1 + r() * 4);
+  }
+  const inset = Math.min(w, h) * 0.19;
+  for (const px of [inset, w - inset]) for (const py of [inset * 0.65, h - inset * 0.65]) {
+    const radius = Math.max(1.6, Math.min(w, h) * 0.01);
+    x.fillStyle = '#333336'; x.beginPath(); x.arc(px, py, radius, 0, TAU); x.fill();
+    x.fillStyle = '#d4d1c8'; x.fillRect(px - radius * 0.65, py - radius * 0.45, radius, radius * 0.45);
+  }
+  x.restore();
+}
+
 function reflective(x, w, h, colour) { // sheeting: a flat field with a soft sheen and fine honeycomb grain
   x.fillStyle = colour; x.fillRect(0, 0, w, h);
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, 'rgba(255,255,255,.13)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -21,7 +44,7 @@ function arrow(x, cx, cy, size, angle, colour) {
 function guideTex(city, title, sub, route, mode) {
   const style = ROAD_STYLE[city] || { bg: '#0b5d3b', shield: '#1b4f9c' };
   return canvasTex(1024, 448, (x, w, h) => {
-    reflective(x, w, h, style.bg); plateFrame(x, w, h, 14, 30, '#f4f8f4', 9);
+    reflective(x, w, h, style.bg); signWear(x, 0, 0, w, h, 19); plateFrame(x, w, h, 14, 30, '#f4f8f4', 9);
     x.textBaseline = 'middle';
     if (route) { // route shield
       x.fillStyle = style.shield; roundRect(x, 44, 44, 168, 104, 16); x.fill();
@@ -38,7 +61,7 @@ function guideTex(city, title, sub, route, mode) {
 function exitTex(city, number, place, metres) {
   return canvasTex(512, 448, (x, w) => {
     const style = ROAD_STYLE[city] || { bg: '#0b5d3b' };
-    reflective(x, w, 448, style.bg); plateFrame(x, w, 448, 12, 26, '#f4f8f4', 8);
+    reflective(x, w, 448, style.bg); signWear(x, 0, 0, w, 448, 23); plateFrame(x, w, 448, 12, 26, '#f4f8f4', 8);
     x.fillStyle = '#f4f8f4'; roundRect(x, 34, 34, w - 68, 92, 12); x.fill();
     x.fillStyle = '#10251a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 60px ${ROAD_FONT}`; x.fillText(`EXIT ${number}`, w / 2, 82);
     x.fillStyle = '#f7faf7'; x.font = `800 56px ${ROAD_FONT}`; x.fillText(place, w / 2, 204, w - 56);
@@ -132,7 +155,10 @@ const PLATES = [
 
 function buildRoadFurniture(scene) {
   const o = new THREE.Object3D(), r = localRand(3131);
-  const faces = PLATES.map(draw => roadSheet(canvasTex(256, 256, (x, w, h) => { x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, w, h); }, { repeat: false }), { alphaTest: 0.5 }));
+  const faces = PLATES.map(draw => roadSheet(canvasTex(256, 256, (x, w, h) => { x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, w, h);
+    x.globalCompositeOperation = 'source-atop';
+    signWear(x, 0, 0, w, h, 61);
+  }, { repeat: false }), { alphaTest: 0.5 }));
   // the same outline in bare aluminium, so a plate is not invisible from behind
   const backs = faces.map(f => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.drawImage(f.map.image, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8b9096'; x.fillRect(0, 0, w, h); }, { repeat: false }), alphaTest: 0.5, roughness: 0.55, metalness: 0.5 }));
   const spots = faces.map(() => []), posts = [];

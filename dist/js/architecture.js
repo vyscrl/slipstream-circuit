@@ -85,14 +85,26 @@ function facadeFragment(f) {
     float wide = cover(HW + 0.14 - abs(l.x), aax) * inside;
     float sill = cover(0.075 - abs(l.y + HH + 0.075), aay) * wide, lintel = cover(0.11 - abs(l.y - HH - 0.11), aay) * wide;
     gFacAlb *= 1.0 - 0.45 * cover(0.13 - abs(l.y + HH + 0.28), aay) * wide;
-    gFacAlb = mix(gFacAlb, dress, max(sill, lintel));
+    gFacAlb = mix(gFacAlb, dress * (0.83 + 0.22 * grime), max(sill, lintel));
+    ${['limestone', 'haussmann', 'tile', 'concrete', 'office'].includes(f.style) ? `
+    // Joints and individual course tones sit over the scanned surface.
+    vec2 size = ${f.style === 'tile' ? 'vec2(0.32, 0.24)' : f.style === 'office' ? 'vec2(BW, FH)' : f.style === 'concrete' ? 'vec2(1.7, 1.15)' : 'vec2(1.05, 0.48)'};
+    vec2 stone = p;
+    stone.x += mod(floor(stone.y / size.y), 2.0) * size.x * 0.5;
+    vec2 joint = abs(fract(stone / size + 0.5) - 0.5) * size;
+    float seam = max(cover(0.016 - joint.x, aax), cover(0.014 - joint.y, aay));
+    float materialDetail = 1.0 - smoothstep(0.06, 0.3, max(aax, aay));
+    float panelTone = hs(floor(stone / size) + seed * 29.0);
+    gFacAlb *= 1.0 + materialDetail * (0.18 * (panelTone - 0.5) - 0.27 * seam);
+    ` : ''}
+
     gFacAlb = mix(gFacAlb, dress, cover(0.11 - abs(mod(y + 0.11, FH) - 0.11), aay) * 0.85);
     gFacAlb *= 0.82 + 0.18 * smoothstep(0.0, 9.0, p.y); // grime near the street
     float sx = hs(vec2(floor(p.x * 9.0), cell.y + seed * 13.0)), drop = -(l.y + HH + 0.15); // rain streaks off the sills
     float streak = step(0.5, sx) * smoothstep(0.0, 0.06, drop) * (1.0 - smoothstep(0.15, 0.25 + sx, drop)) * wide * step(0.0, y);
     float stain = smoothstep(0.56, 0.82, grime);
     gFacAlb *= (1.0 - 0.34 * streak) * (1.0 - 0.26 * stain);
-    gFacRough = clamp(0.86 - 0.34 * smoothstep(0.42, 0.12, grime) - 0.2 * streak, 0.35, 0.95);
+    gFacRough = clamp(0.86 - 0.34 * (1.0 - smoothstep(0.12, 0.42, grime)) - 0.2 * streak, 0.35, 0.95);
     ${f.wall === 'brick' || f.wall === 'concrete' ? `float tag = floor(p.x / 7.0), th = hs(vec2(tag, seed * 53.0)); // spray paint at street level
     if (th > 0.66 && p.y < 3.2 && fw > 0.0) {
       float u = p.x - tag * 7.0 - 1.0, span = cover(u, aax) * cover(2.0 + th * 2.0 - u, aax);
@@ -133,19 +145,26 @@ function facadeFragment(f) {
 }
 
 function facadeMaterial(key) {
-  const f = FACADES[key];
+  const f = { ...FACADES[key], style: key };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: f.wall ? 0.6 : 1.6 });
   m.extensions = { derivatives: true };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, FAC_U);
+    sh.uniforms.tRoof = { value: photoTex('concrete', 'map') };
     sh.uniforms.tRoom = { value: coastTexture(f.extra === 'fins' ? 'shop' : 'room') };
     if (f.wall) { sh.uniforms.tWall = { value: photoTex(f.wall, 'map') }; sh.uniforms.tNor = { value: photoTex(f.wall, 'nor') }; }
     const vary = 'varying vec4 vFace; varying vec3 vRay; varying float vRoof; varying vec3 vWp; varying vec3 vWn;\n';
     sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', FACADE_VS);
-    sh.fragmentShader = vary + `uniform sampler2D tRoom; uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + WINDOW_PHOTO_GLSL + facadeFragment(f) + '\n' + sh.fragmentShader
+    sh.fragmentShader = vary + `uniform sampler2D tRoom, tRoof; uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + WINDOW_PHOTO_GLSL + facadeFragment(f) + '\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   facade(diffuseColor.rgb);
-  diffuseColor.rgb = mix(gFacAlb, vec3(0.03, 0.032, 0.036), vRoof);`)
+  diffuseColor.rgb = gFacAlb;
+  if (vRoof > 0.5) {
+    vec3 roof = pow(texture2D(tRoof, vWp.xz / 5.0).rgb, vec3(2.2));
+    float strip = min(fract(vWp.x / 1.8), fract(vWp.z / 5.0));
+    float overlap = 1.0 - smoothstep(0.005, 0.025 + fwidth(strip), strip);
+    diffuseColor.rgb = (0.045 + 0.2 * roof) * (1.0 - overlap * 0.24);
+  }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gFacRough, 0.9, vRoof);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gFacMetal * (1.0 - vRoof);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
