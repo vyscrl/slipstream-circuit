@@ -56,10 +56,33 @@ function guideTex(city, title, sub, route, mode) {
   return canvasTex(1024, 448, (x, w, h) => {
     reflective(x, w, h, style.bg); signWear(x, 0, 0, w, h, 19); plateFrame(x, w, h, 14, 30, '#f4f8f4', 9);
     x.textBaseline = 'middle';
-    if (route) { // route shield
-      x.fillStyle = style.shield; roundRect(x, 44, 44, 168, 104, 16); x.fill();
-      x.strokeStyle = '#fff'; x.lineWidth = 6; roundRect(x, 44, 44, 168, 104, 16); x.stroke();
-      x.fillStyle = style.shield === '#f7d117' ? '#14210f' : '#fff'; x.textAlign = 'center'; x.font = `900 62px ${ROAD_FONT}`; x.fillText(route, 128, 99, 148);
+    if (route) { // route shield matched to each city's highway authority
+      const isUS = city === 'nyc' || city === 'sf' || city === 'miami';
+      if (isUS) {
+        // Authentic US Interstate shield (red crown + blue lower crest)
+        x.save();
+        x.beginPath();
+        x.moveTo(46, 56); x.quadraticCurveTo(86, 40, 128, 48); x.quadraticCurveTo(170, 40, 210, 56);
+        x.quadraticCurveTo(214, 126, 128, 154); x.quadraticCurveTo(42, 126, 46, 56); x.closePath();
+        x.fillStyle = style.shield; x.fill();
+        x.save(); x.clip(); x.fillStyle = '#c4102c'; x.fillRect(40, 38, 176, 36); x.restore();
+        x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke();
+        x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 54px ${ROAD_FONT}`; x.fillText(route, 128, 108, 128);
+        x.restore();
+      } else if (city === 'rio') {
+        // Brazilian federal highway oval shield
+        x.save();
+        x.beginPath(); x.ellipse(128, 96, 82, 48, 0, 0, TAU);
+        x.fillStyle = '#114d2c'; x.fill();
+        x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke();
+        x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 52px ${ROAD_FONT}`; x.fillText(route, 128, 99, 134);
+        x.restore();
+      } else {
+        x.fillStyle = style.shield; roundRect(x, 44, 44, 168, 104, 16); x.fill();
+        x.strokeStyle = '#fff'; x.lineWidth = 6; roundRect(x, 44, 44, 168, 104, 16); x.stroke();
+        const darkText = style.shield === '#f4ce16' || style.shield === '#f7d117';
+        x.fillStyle = darkText ? '#14210f' : '#fff'; x.textAlign = 'center'; x.font = `900 62px ${ROAD_FONT}`; x.fillText(route, 128, 99, 148);
+      }
     }
     x.fillStyle = '#f7faf7'; x.textAlign = route ? 'left' : 'center';
     x.font = `800 88px ${ROAD_FONT}`; x.fillText(title, route ? 244 : w / 2, 100, route ? w - 290 : w - 90);
@@ -137,7 +160,11 @@ streetSigns = function (scene, M) {
       t.box('steel', w + 0.1, h + 0.1, 0.06, x, y, -0.37); // backing tray, with two hanger channels clamped to the truss
       for (const u of [-w * 0.3, w * 0.3]) { t.box('dark', 0.12, h + 0.35, 0.06, x + u, y + 0.1, -0.33); for (const at of [9.35, 10.35]) t.box('steel', 0.22, 0.14, 0.12, x + u, at, -0.3); }
     }
-    for (const x of [1.4, 3.9, 6.4, -4.6]) { t.box('dark', 0.08, 0.08, 1.0, x, 10.55, -0.8); t.box('lit', 0.5, 0.08, 0.14, x, 10.5, -1.3); }
+    for (const x of [1.4, 3.9, 6.4, -4.6]) {
+      t.box('dark', 0.08, 0.08, 1.0, x, 10.55, -0.8);
+      t.box('dark', 0.56, 0.1, 0.24, x, 10.56, -1.3);
+      t.box('lit', 0.5, 0.06, 0.14, x, 10.48, -1.3);
+    }
     t.done();
   });
 };

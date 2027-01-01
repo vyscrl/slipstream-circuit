@@ -322,16 +322,29 @@ defineDistrict('nyc', api => {
   }
   col.finish({ ads, ticker });
   NEON.maglev(api, { lat: 10.4, y: 19.6, accent: GOLD, window: flat(2.4, 1.8, 0.75), dir: -1, speed: 36 });
-  // searchlights on the rooftops
+  // searchlights on the rooftops with physical steel housing pedestals & glowing emitter lenses
   const geo = new THREE.CylinderGeometry(5.5, 0.5, 130, 18, 1, true).translate(0, 65, 0);
   { const a = geo.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, 1 - a.getY(i) * 0.75); }
   const mat = new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: flat(1.0, 0.86, 0.58) }, uInt: { value: 0.5 } } });
   const spots = [];
   for (let s = 90, i = 0; s < L; s += 135, i++) { const q = posAt(s, (i % 2 ? 1 : -1) * (27 + r() * 12)); spots.push({ x: q.x, z: q.z, p: r() * TAU, v: 0.25 + r() * 0.35 }); }
   const beams = new THREE.InstancedMesh(geo, mat, spots.length); beams.frustumCulled = false; beams.renderOrder = 7; beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage); api.scene.add(beams);
+  const baseGeo = new THREE.CylinderGeometry(0.95, 1.35, 1.4, 8).translate(0, -0.7, 0);
+  const bases = new THREE.InstancedMesh(baseGeo, new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.55, metalness: 0.7 }), spots.length);
+  const lensGeo = new THREE.CylinderGeometry(0.55, 0.65, 0.35, 10).translate(0, 0.12, 0);
+  const lensMat = new THREE.MeshBasicMaterial({ color: flat(2.2, 1.85, 1.15) }); lensMat.userData.lit = true;
+  const lenses = new THREE.InstancedMesh(lensGeo, lensMat, spots.length);
   const d = new THREE.Object3D();
+  for (let i = 0; i < spots.length; i++) {
+    d.position.set(spots[i].x, 26, spots[i].z); d.rotation.set(0, 0, 0); d.updateMatrix();
+    bases.setMatrixAt(i, d.matrix);
+    lenses.setMatrixAt(i, d.matrix);
+  }
+  bases.frustumCulled = false; api.scene.add(bases);
+  lenses.frustumCulled = false; api.scene.add(lenses);
   api.tick((dt, time, ctx) => {
-    mat.uniforms.uInt.value = 0.5 * clamp(ctx.night * 1.4 - 0.2, 0, 1); beams.visible = ctx.night > 0.2;
+    const k = clamp(ctx.night * 1.4 - 0.2, 0, 1);
+    mat.uniforms.uInt.value = 0.5 * k; beams.visible = lenses.visible = ctx.night > 0.2;
     tick.offset.x = (time * 0.09) % 1;
     for (let i = 0; i < spots.length; i++) { const q = spots[i]; d.position.set(q.x, 26, q.z); d.rotation.set(Math.sin(time * q.v + q.p) * 0.42, 0, Math.cos(time * q.v * 0.7 + q.p) * 0.42); d.updateMatrix(); beams.setMatrixAt(i, d.matrix); }
     beams.instanceMatrix.needsUpdate = true;

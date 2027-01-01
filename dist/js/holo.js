@@ -106,10 +106,11 @@ void main(){
   #include <encodings_fragment>
 }`;
 // one soft falloff of the face's own colour into the air around the cabinet
-const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; uniform vec2 uHalf,uSize; varying vec2 vUv; varying float vD;
-void main(){ vec2 p=(vUv-0.5)*uSize; vec2 q=abs(p)-uHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
+const BB_HALO_VS = `attribute vec2 aHalf,aSize; varying vec2 vUv,vHalf,vSize; void main(){ vUv=uv; vHalf=aHalf; vSize=aSize; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
+const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; varying vec2 vUv,vHalf,vSize;
+void main(){ vec2 p=(vUv-0.5)*vSize; vec2 q=abs(p)-vHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
   float a=d<=0.0?0.0:(exp(-d*2.6)*0.38+exp(-d*0.9)*0.2);
-  a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,1.6,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
+  a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,1.6,min(vSize.x*0.5-abs(p.x),vSize.y*0.5-abs(p.y)));
   gl_FragColor=vec4(uTint*a,1.0); }`;
 
 function holoMaterials() {
@@ -126,7 +127,8 @@ function holoMaterials() {
     const shared = { uTime: HOLO.time, uPower: HOLO.power, uTint: { value: tint.convertSRGBToLinear() }, uPhase: { value: phase }, uMode: { value: i % 4 } };
     const idxA = order[i % order.length] % n, idxB = order[(i + 5) % order.length] % n;
     const screen = new THREE.ShaderMaterial({ vertexShader: BB_VS, fragmentShader: BB_FS, uniforms: Object.assign({ uA: { value: HOLO.art[idxA] }, uB: { value: HOLO.art[idxB] }, uFog: HOLO.fogColor, uFogD: HOLO.fogDensity }, shared) });
-    HOLO.mats.push({ screen, shared, tint, faces: [HOLO.art[idxA], HOLO.art[idxB]], rate: 0.11 + 0.024 * (i % 4 % 3) });
+    const halo = new THREE.ShaderMaterial({ vertexShader: BB_HALO_VS, fragmentShader: BB_HALO_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: shared });
+    HOLO.mats.push({ screen, halo, shared, tint, faces: [HOLO.art[idxA], HOLO.art[idxB]], rate: 0.11 + 0.024 * (i % 4 % 3) });
   }
   return HOLO;
 }
@@ -146,99 +148,180 @@ function tickerGeo(base, aspect) {
   return g;
 }
 
-function holoBoard(scene, s, lat, w, y, k) {
-  const H = holoMaterials(), m = H.mats[k % H.mats.length], q = posAt(s, lat), side = Math.sign(lat), h = w / 2, g = new THREE.Group();
-  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.46, -q.tz - side * q.tx * 0.46); // faces the oncoming driver
-  const part = (geo, mat, sx, sy, sz, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
-  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+// World-space batcher: collapses ~17 draw calls per board into 1 InstancedMesh per hardware material,
+// 1 merged ticker mesh, and at most 1 draw call per active screen/halo/spill shader slot.
+function holoBatch() {
+  const n = HOLO.mats.length;
+  return {
+    steel: [], trim: [], tickers: [],
+    screens: Array.from({ length: n }, () => []),
+    halos: Array.from({ length: n }, () => []),
+    spills: Array.from({ length: n }, () => []),
+    parentMat: new THREE.Matrix4(), tmp: new THREE.Matrix4(),
+    pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scl: new THREE.Vector3(),
+    euler: new THREE.Euler(),
+    setGroup(x, y, z, ry) {
+      this.euler.set(0, ry, 0);
+      this.quat.setFromEuler(this.euler);
+      this.pos.set(x, y, z);
+      this.scl.set(1, 1, 1);
+      this.parentMat.compose(this.pos, this.quat, this.scl);
+    },
+    world(sx, sy, sz, px, py, pz, rx = 0, ry = 0, rz = 0) {
+      this.euler.set(rx, ry, rz);
+      this.quat.setFromEuler(this.euler);
+      this.pos.set(px, py, pz);
+      this.scl.set(sx, sy, sz);
+      return new THREE.Matrix4().multiplyMatrices(this.parentMat, this.tmp.compose(this.pos, this.quat, this.scl));
+    },
+    quad(arr, w, h, px, py, pz, rx = 0, ry = 0, uMax = 1, hw = 0, hh = 0, sw = 0, sh = 0) {
+      arr.push({ m: this.world(w, h, 1, px, py, pz, rx, ry, 0), uMax, hw, hh, sw, sh });
+    },
+    flush(scene, H) {
+      const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+      const addInst = (arr, geo, mat) => {
+        if (!arr.length) return;
+        const im = new THREE.InstancedMesh(geo, mat, arr.length);
+        for (let i = 0; i < arr.length; i++) im.setMatrixAt(i, arr[i]);
+        im.instanceMatrix.needsUpdate = true;
+        im.frustumCulled = false;
+        scene.add(im);
+      };
+      const addQuads = (arr, mat, withHalo = false, withNorm = false) => {
+        if (!arr.length) return;
+        const cnt = arr.length, pos = new Float32Array(cnt * 12), uv = new Float32Array(cnt * 8), idx = new Uint16Array(cnt * 6);
+        const norm = withNorm ? new Float32Array(cnt * 12) : null;
+        const half = withHalo ? new Float32Array(cnt * 8) : null;
+        const size = withHalo ? new Float32Array(cnt * 8) : null;
+        const corners = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]];
+        const uvs = [[0, 0], [1, 0], [0, 1], [1, 1]];
+        const v = new THREE.Vector3(), nm = new THREE.Vector3(), nmMat = new THREE.Matrix3();
+        for (let i = 0; i < cnt; i++) {
+          const it = arr[i], vo = i * 4, io = i * 6;
+          if (norm) nmMat.getNormalMatrix(it.m);
+          for (let c = 0; c < 4; c++) {
+            v.set(corners[c][0], corners[c][1], 0).applyMatrix4(it.m);
+            pos[(vo + c) * 3] = v.x; pos[(vo + c) * 3 + 1] = v.y; pos[(vo + c) * 3 + 2] = v.z;
+            uv[(vo + c) * 2] = uvs[c][0] * it.uMax; uv[(vo + c) * 2 + 1] = uvs[c][1];
+            if (norm) {
+              nm.set(0, 0, 1).applyMatrix3(nmMat).normalize();
+              norm[(vo + c) * 3] = nm.x; norm[(vo + c) * 3 + 1] = nm.y; norm[(vo + c) * 3 + 2] = nm.z;
+            }
+            if (half) {
+              half[(vo + c) * 2] = it.hw; half[(vo + c) * 2 + 1] = it.hh;
+              size[(vo + c) * 2] = it.sw; size[(vo + c) * 2 + 1] = it.sh;
+            }
+          }
+          idx[io] = vo; idx[io + 1] = vo + 1; idx[io + 2] = vo + 2;
+          idx[io + 3] = vo + 2; idx[io + 4] = vo + 1; idx[io + 5] = vo + 3;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        if (norm) g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+        if (half) { g.setAttribute('aHalf', new THREE.BufferAttribute(half, 2)); g.setAttribute('aSize', new THREE.BufferAttribute(size, 2)); }
+        g.setIndex(new THREE.BufferAttribute(idx, 1));
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+      };
+      addInst(this.steel, box, H.steel);
+      addInst(this.trim, box, H.trim);
+      if (this.tickers.length && typeof makeTickerTex === 'function') addQuads(this.tickers, tickerMaterial(), false, true);
+      for (let i = 0; i < H.mats.length; i++) {
+        addInst(this.screens[i], H.plane, H.mats[i].screen);
+        addQuads(this.halos[i], H.mats[i].halo, true, false);
+        addQuads(this.spills[i], H.spill[i], false, true);
+      }
+    }
+  };
+}
+
+function holoBoard(scene, s, lat, w, y, k, batch) {
+  const H = holoMaterials(), idx = k % H.mats.length, m = H.mats[idx], q = posAt(s, lat), side = Math.sign(lat), h = w / 2;
+  const ry = Math.atan2(-q.tx - side * -q.tz * 0.46, -q.tz - side * q.tx * 0.46); // faces the oncoming driver
+  batch.setGroup(q.x, 0, q.z, ry);
+  const addBox = (arr, sx, sy, sz, px, py, pz) => arr.push(batch.world(sx, sy, sz, px, py, pz));
   // Architectural support: dual steel columns on wide spectaculars, single flanged monopole on smaller ones
   if (w >= 9.5) {
-    for (const u of [-w * 0.28, w * 0.28]) part(box, H.steel, 0.28, y + 0.2, 0.34, u, (y + 0.2) / 2, -0.44);
-    part(box, H.trim, w * 0.62, 0.26, 0.38, 0, y * 0.55, -0.46);
+    for (const u of [-w * 0.28, w * 0.28]) addBox(batch.steel, 0.28, y + 0.2, 0.34, u, (y + 0.2) / 2, -0.44);
+    addBox(batch.trim, w * 0.62, 0.26, 0.38, 0, y * 0.55, -0.46);
   } else {
-    part(box, H.steel, 0.34, y, 0.38, 0, y / 2, -0.44);
+    addBox(batch.steel, 0.34, y, 0.38, 0, y / 2, -0.44);
   }
-  // Recessed dark anodized LED cabinet + rear service housing + catwalk + curved corner/portrait variety
-  part(box, H.steel, w + 0.44, h + 0.44, 0.42, 0, y + h / 2, -0.23);
-  part(box, H.trim, w + 0.62, 0.12, 0.58, 0, y + h + 0.22, -0.14); // top drip cap
-  part(box, H.trim, w + 0.62, 0.12, 0.88, 0, y - 0.26, 0.14);     // lower service catwalk ledge
-  part(box, H.steel, w * 0.9, h * 0.72, 0.22, 0, y + h / 2, -0.5); // rear power cabinet
+  // Recessed dark anodized LED cabinet + rear service housing + catwalk
+  addBox(batch.steel, w + 0.44, h + 0.44, 0.42, 0, y + h / 2, -0.23);
+  addBox(batch.trim, w + 0.62, 0.12, 0.58, 0, y + h + 0.22, -0.14); // top drip cap
+  addBox(batch.trim, w + 0.62, 0.12, 0.88, 0, y - 0.26, 0.14);     // lower service catwalk ledge
+  addBox(batch.steel, w * 0.9, h * 0.72, 0.22, 0, y + h / 2, -0.5); // rear power cabinet
   // Subtle linear luminaire arms above wide boards
   if (w >= 9.5) for (const u of [-w * 0.34, 0, w * 0.34]) {
-    part(box, H.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
-    part(box, H.trim, 0.52, 0.06, 0.18, u, y + h + 0.32, 0.84);
+    addBox(batch.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
+    addBox(batch.trim, 0.52, 0.06, 0.18, u, y + h + 0.32, 0.84);
   }
-  part(H.plane, m.screen, w, h, 1, 0, y + h / 2, 0.01);
+  batch.screens[idx].push(batch.world(w, h, 1, 0, y + h / 2, 0.01));
   // Crisp scrolling live LED ticker band along the bottom of hero spectaculars
   if (w >= 10.5 && typeof makeTickerTex === 'function') {
-    part(tickerGeo(H.plane, (w + 0.16) / 0.92), tickerMaterial(), w + 0.16, 0.92, 1, 0, y - 0.78, 0.06);
-    part(box, H.steel, w + 0.36, 1.08, 0.28, 0, y - 0.78, -0.1);
+    batch.quad(batch.tickers, w + 0.16, 0.92, 0, y - 0.78, 0.06, 0, 0, ((w + 0.16) / 0.92) / 16);
+    addBox(batch.steel, w + 0.36, 1.08, 0.28, 0, y - 0.78, -0.1);
   }
-  const size = new THREE.Vector2(w + 4.5, h + 4.5);
-  const halo = new THREE.ShaderMaterial({ vertexShader: BB_VS, fragmentShader: BB_HALO_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uHalf: { value: new THREE.Vector2(w / 2, h / 2) }, uSize: { value: size } }, m.shared) });
-  part(H.plane, halo, size.x, size.y, 1, 0, y + h / 2, 0.05);
-  const spill = part(H.plane, H.spill[k % H.mats.length], w * 1.35, 6.2, 1, 0, 0.19, 2.0); spill.rotation.x = -Math.PI / 2;
-  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+  const sw = w + 4.5, sh = h + 4.5;
+  batch.quad(batch.halos[idx], sw, sh, 0, y + h / 2, 0.05, 0, 0, 1, w / 2, h / 2, sw, sh);
+  batch.quad(batch.spills[idx], w * 1.35, 6.2, 0, 0.19, 2.0, -Math.PI / 2, 0, 1);
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.35 });
   (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
 }
 
 // Overhead Times Square LED media gantry spanning the avenue with stacked animated screens + scrolling ticker
-function holoGantry(scene, s, k) {
-  const H = holoMaterials(), mA = H.mats[k % H.mats.length], mB = H.mats[(k + 3) % H.mats.length];
-  const q = posAt(s, 0), g = new THREE.Group();
-  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx, -q.tz);
-  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
-  const part = (geo, mat, sx, sy, sz, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
+function holoGantry(scene, s, k, batch) {
+  const H = holoMaterials(), iA = k % H.mats.length, iB = (k + 3) % H.mats.length;
+  const q = posAt(s, 0);
+  batch.setGroup(q.x, 0, q.z, Math.atan2(-q.tx, -q.tz));
+  const addBox = (arr, sx, sy, sz, px, py, pz) => arr.push(batch.world(sx, sy, sz, px, py, pz));
   const SPAN = 25.4, Y = 11.4, HGT = 4.6;
   for (const sx of [-SPAN / 2, SPAN / 2]) {
-    part(box, H.steel, 0.65, Y + HGT + 1.2, 0.75, sx, (Y + HGT + 1.2) / 2, 0);
-    part(box, H.trim, 0.95, 0.9, 1.05, sx, 0.45, 0);
+    addBox(batch.steel, 0.65, Y + HGT + 1.2, 0.75, sx, (Y + HGT + 1.2) / 2, 0);
+    addBox(batch.trim, 0.95, 0.9, 1.05, sx, 0.45, 0);
     colliderAdd({ kind: 'circle', x: q.x + q.tz * sx, z: q.z - q.tx * sx, r: 0.5 });
   }
-  part(box, H.steel, SPAN + 0.8, 0.55, 1.25, 0, Y + HGT / 2 + 0.28, 0);
-  part(box, H.steel, SPAN + 0.8, 0.55, 1.25, 0, Y - HGT / 2 - 0.28, 0);
-  for (let x = -SPAN / 2 + 2; x < SPAN / 2; x += 4) part(box, H.trim, 0.14, HGT, 1.05, x, Y, 0);
-  // Two wide animated LED panels side by side on the gantry face
-  part(H.plane, mA.screen, 10.6, HGT - 0.2, 1, -5.6, Y, 0.66);
-  part(H.plane, mB.screen, 10.6, HGT - 0.2, 1,  5.6, Y, 0.66);
-  // Reverse side screens so you see them approaching from behind too
-  part(H.plane, mB.screen, 10.6, HGT - 0.2, 1, -5.6, Y, -0.66).rotation.y = Math.PI;
-  part(H.plane, mA.screen, 10.6, HGT - 0.2, 1,  5.6, Y, -0.66).rotation.y = Math.PI;
+  addBox(batch.steel, SPAN + 0.8, 0.55, 1.25, 0, Y + HGT / 2 + 0.28, 0);
+  addBox(batch.steel, SPAN + 0.8, 0.55, 1.25, 0, Y - HGT / 2 - 0.28, 0);
+  for (let x = -SPAN / 2 + 2; x < SPAN / 2; x += 4) addBox(batch.trim, 0.14, HGT, 1.05, x, Y, 0);
+  // Two wide animated LED panels side by side on the gantry face + reverse side screens
+  batch.screens[iA].push(batch.world(10.6, HGT - 0.2, 1, -5.6, Y, 0.66));
+  batch.screens[iB].push(batch.world(10.6, HGT - 0.2, 1,  5.6, Y, 0.66));
+  batch.screens[iB].push(batch.world(10.6, HGT - 0.2, 1, -5.6, Y, -0.66, 0, Math.PI, 0));
+  batch.screens[iA].push(batch.world(10.6, HGT - 0.2, 1,  5.6, Y, -0.66, 0, Math.PI, 0));
   if (typeof makeTickerTex === 'function') {
-    const mat = tickerMaterial(), band = tickerGeo(H.plane, (SPAN - 1.2) / 0.85);
-    part(band, mat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, 0.66);
-    part(band, mat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, -0.66).rotation.y = Math.PI;
+    const uMax = ((SPAN - 1.2) / 0.85) / 16;
+    batch.quad(batch.tickers, SPAN - 1.2, 0.85, 0, Y - HGT / 2 - 0.92,  0.66, 0, 0, uMax);
+    batch.quad(batch.tickers, SPAN - 1.2, 0.85, 0, Y - HGT / 2 - 0.92, -0.66, 0, Math.PI, uMax);
   }
-  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
 }
 
 // Curved wrap-around corner LED spectacular (Times Square & Shibuya iconic bent screen)
-function holoCurved(scene, s, lat, rad, h, y, k) {
+function holoCurved(scene, s, lat, rad, h, y, k, batch) {
   const H = holoMaterials(), m = H.mats[k % H.mats.length], q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
+  const ry = Math.atan2(-q.tx - side * -q.tz * 0.42, -q.tz - side * q.tx * 0.42) + Math.PI;
   g.position.set(q.x, 0, q.z);
-  // Orient the convex arc inward toward the oncoming lane
-  g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.42, -q.tz - side * q.tx * 0.42) + Math.PI;
+  g.rotation.y = ry;
   const arc = Math.PI * 0.58;
   const bodyGeo = new THREE.CylinderGeometry(rad, rad, h, 20, 1, true, -arc / 2, arc);
   const backGeo = new THREE.CylinderGeometry(rad - 0.38, rad - 0.38, h + 0.5, 16, 1, false, -arc / 2, arc);
   const scr = new THREE.Mesh(bodyGeo, m.screen); scr.position.y = y + h / 2; g.add(scr);
   const bak = new THREE.Mesh(backGeo, H.steel); bak.position.y = y + h / 2; g.add(bak);
-  for (const ry of [y - 0.25, y + h + 0.25]) {
+  for (const cy of [y - 0.25, y + h + 0.25]) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.16, rad + 0.16, 0.34, 20, 1, true, -arc / 2, arc), H.trim);
-    cap.position.y = ry; g.add(cap);
+    cap.position.y = cy; g.add(cap);
   }
   if (typeof makeTickerTex === 'function') {
     const band = new THREE.Mesh(tickerGeo(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), (rad + 0.08) * arc / 0.95), tickerMaterial());
     band.position.y = y - 0.85; g.add(band);
   }
-  // Support columns under the curved corner cabinet
-  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+  // Support columns batched into the shared steel InstancedMesh
+  batch.setGroup(q.x, 0, q.z, ry);
   for (const ang of [-arc * 0.36, arc * 0.36]) {
-    const col = new THREE.Mesh(box, H.steel);
-    col.scale.set(0.36, y, 0.36);
-    col.position.set(Math.sin(ang) * (rad - 0.45), y / 2, Math.cos(ang) * (rad - 0.45));
-    g.add(col);
+    batch.steel.push(batch.world(0.36, y, 0.36, Math.sin(ang) * (rad - 0.45), y / 2, Math.cos(ang) * (rad - 0.45)));
   }
   scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.45 });
@@ -246,57 +329,57 @@ function holoCurved(scene, s, lat, rad, h, y, k) {
 }
 
 // Tall stacked vertical portrait LED monolith (classic Times Square / Shinjuku skyscraper media facade)
-function holoTower(scene, s, lat, w, h, y, k) {
-  const H = holoMaterials(), mA = H.mats[k % H.mats.length], mB = H.mats[(k + 4) % H.mats.length];
-  const q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
-  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.36, -q.tz - side * q.tx * 0.36);
-  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
-  const part = (geo, mat, sx, sy, sz, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
-  part(box, H.steel, w + 0.55, y + h + 0.6, 0.85, 0, (y + h) / 2, -0.45);
-  part(box, H.trim, w + 0.85, 0.32, 1.05, 0, y + h + 0.32, -0.32);
-  part(box, H.trim, w + 0.85, 0.28, 1.12, 0, y + h * 0.5, -0.25);
-  part(box, H.trim, w + 0.85, 0.32, 1.15, 0, y - 0.16, -0.25);
+function holoTower(scene, s, lat, w, h, y, k, batch) {
+  const H = holoMaterials(), iA = k % H.mats.length, iB = (k + 4) % H.mats.length;
+  const q = posAt(s, lat), side = Math.sign(lat);
+  batch.setGroup(q.x, 0, q.z, Math.atan2(-q.tx - side * -q.tz * 0.36, -q.tz - side * q.tx * 0.36));
+  const addBox = (arr, sx, sy, sz, px, py, pz) => arr.push(batch.world(sx, sy, sz, px, py, pz));
+  addBox(batch.steel, w + 0.55, y + h + 0.6, 0.85, 0, (y + h) / 2, -0.45);
+  addBox(batch.trim, w + 0.85, 0.32, 1.05, 0, y + h + 0.32, -0.32);
+  addBox(batch.trim, w + 0.85, 0.28, 1.12, 0, y + h * 0.5, -0.25);
+  addBox(batch.trim, w + 0.85, 0.32, 1.15, 0, y - 0.16, -0.25);
   // Two stacked vertical screens with slim anodized divider
   const sh = h * 0.48;
-  part(H.plane, mA.screen, w, sh, 1, 0, y + sh / 2 + 0.05, 0.02);
-  part(H.plane, mB.screen, w, sh, 1, 0, y + h - sh / 2 - 0.05, 0.02);
-  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+  batch.screens[iA].push(batch.world(w, sh, 1, 0, y + sh / 2 + 0.05, 0.02));
+  batch.screens[iB].push(batch.world(w, sh, 1, 0, y + h - sh / 2 - 0.05, 0.02));
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.45 });
-  (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: mA.tint });
+  (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: H.mats[iA].tint });
 }
 
 buildBillboards = function (scene) {
   const H = holoMaterials(), r = localRand(8086);
+  HOLO.boards = [];
   const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
   H.spill = H.mats.map(m => { const o = new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); o.color = m.tint; return o; }); // pavement takes the colour on the screen
+  const batch = holoBatch();
   let k = 0;
   const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo', hk = W.map.city === 'hongkong', miami = W.map.city === 'miami';
   if (nyc) {
     // Dramatic overhead Times Square LED media gantries
     for (const f of [0.055, 0.088, 0.118, 0.312]) {
       const gs = f * W.L;
-      if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++);
+      if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++, batch);
     }
     // Signature curved corner wrap-around screens & tall vertical portrait LED monoliths
     for (const [f, side, kind] of [[0.032, 1, 'curve'], [0.068, 1, 'tower'], [0.098, -1, 'curve'], [0.114, 1, 'tower'], [0.304, -1, 'curve'], [0.328, 1, 'tower']]) {
       const ss = f * W.L;
       if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      if (kind === 'curve') holoCurved(scene, ss, side * (WALK + 0.9), 6.2, 7.6, 8.2, k++);
-      else holoTower(scene, ss, side * (WALK + 0.6), 6.4, 16.5, 6.2, k++);
+      if (kind === 'curve') holoCurved(scene, ss, side * (WALK + 0.9), 6.2, 7.6, 8.2, k++, batch);
+      else holoTower(scene, ss, side * (WALK + 0.6), 6.4, 16.5, 6.2, k++, batch);
     }
   } else if (tokyo) {
     // Shinjuku & Shibuya curved corner media screens
     for (const [f, side] of [[0.045, 1], [0.11, 1], [0.32, -1], [0.38, 1]]) {
       const ss = f * W.L;
       if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      holoCurved(scene, ss, side * (WALK + 1.0), 5.8, 7.2, 8.8, k++);
+      holoCurved(scene, ss, side * (WALK + 1.0), 5.8, 7.2, 8.8, k++, batch);
     }
   } else if (hk || miami) {
     // Curved waterfront/downtown LED wrap-around spectaculars
     for (const [f, side] of hk ? [[0.06, 1], [0.24, -1], [0.42, 1], [0.84, -1]] : [[0.68, 1], [0.76, -1], [0.88, 1]]) {
       const ss = f * W.L;
       if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      holoCurved(scene, ss, side * (WALK + 1.0), 5.6, 6.8, 8.6, k++);
+      holoCurved(scene, ss, side * (WALK + 1.0), 5.6, 6.8, 8.6, k++, batch);
     }
   }
   for (let s = 55; s < W.L - 40;) {
@@ -304,10 +387,11 @@ buildBillboards = function (scene) {
     for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
       if (goldenGate(s, 20) || placeClear(s, side, 8)) continue;
       const big = square || r() < 0.22, w = big ? 11.4 + r() * 3.4 : 7.2 + r() * 1.6;
-      holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.2 + r() * 5.8 : 5 + r() * 1.8, k++);
+      holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.2 + r() * 5.8 : 5 + r() * 1.8, k++, batch);
     }
     s += square ? 38 : 62 + r() * 36;
   }
+  batch.flush(scene, H);
 };
 
 updateBillboards = function (dt) {

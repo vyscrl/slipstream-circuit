@@ -138,18 +138,21 @@ function skylineAcross(put, fractions, side, dist) {
       for (const [bx, bz, bl, ry] of [[-96, 86, 28, 0.12], [6, 98, 36, -0.08], [94, 82, 24, 0.18]]) {
         const bw = bl * 0.28, cx = Math.cos(ry), sn = Math.sin(ry);
         t.box('dark', bl, 2.8, bw, bx, 0.9, bz, ry);
-        // Tapered bow wedge
+        // Tapered bow wedge + raised foredeck cap
         t.box('dark', bl * 0.24, 2.6, bw * 0.64, bx + cx * bl * 0.56, 0.95, bz - sn * bl * 0.56, ry);
         t.box('white', bl * 0.64, 2.6, bw * 0.78, bx, 3.5, bz, ry);
         t.box('lit', bl * 0.52, 0.72, bw * 0.82, bx, 3.6, bz, ry);
         t.box('white', bl * 0.36, 2.0, bw * 0.62, bx, 5.7, bz, ry);
         t.box('amber', bl * 0.28, 0.45, bw * 0.65, bx, 5.85, bz, ry);
-        // Smokestack funnel + masthead & port/starboard navigation beacons
+        // Smokestack funnel with warm collar + masthead & rotated port/starboard navigation beacons
         t.cyl('dark', bw * 0.16, bw * 0.22, 3.4, bx - cx * bl * 0.14, 7.6, bz + sn * bl * 0.14, 8);
+        t.cyl('amber', bw * 0.175, bw * 0.185, 0.35, bx - cx * bl * 0.14, 8.75, bz + sn * bl * 0.14, 8);
         t.cyl('steel', 0.14, 0.2, 7.8, bx + cx * bl * 0.08, 9.8, bz - sn * bl * 0.08, 5);
         t.box('lit', 0.45, 0.45, 0.45, bx + cx * bl * 0.08, 13.8, bz - sn * bl * 0.08);
-        t.box('red', 0.38, 0.38, 0.38, bx - cx * bl * 0.46, 2.6, bz + sn * bl * 0.46 + bw * 0.42);
-        t.box('coolLit', 0.38, 0.38, 0.38, bx + cx * bl * 0.46, 2.6, bz - sn * bl * 0.46 + bw * 0.42);
+        const portX = bx + cx * bl * 0.34 - sn * bw * 0.42, portZ = bz - sn * bl * 0.34 - cx * bw * 0.42;
+        const stbdX = bx + cx * bl * 0.34 + sn * bw * 0.42, stbdZ = bz - sn * bl * 0.34 + cx * bw * 0.42;
+        t.box('red', 0.42, 0.42, 0.42, portX, 2.6, portZ);
+        t.box('coolLit', 0.42, 0.42, 0.42, stbdX, 2.6, stbdZ);
       }
     }, f, side * dist);
   });
