@@ -7,7 +7,7 @@
   const css = el('style');
   css.textContent = `
 #allCars{padding:max(14px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));overflow:hidden;display:grid;grid-template-columns:minmax(0,32fr) minmax(0,68fr);grid-template-rows:auto minmax(0,1fr);gap:14px 18px;
-  background:radial-gradient(ellipse 70% 55% at 85% -5%,rgba(79,230,255,.14),transparent 70%),radial-gradient(ellipse 60% 55% at 0% 105%,rgba(255,47,109,.18),transparent 70%),repeating-linear-gradient(0deg,transparent 0 39px,rgba(120,150,255,.045) 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,rgba(120,150,255,.045) 39px 40px),rgba(7,9,20,.96);backdrop-filter:blur(16px)}
+  background:radial-gradient(ellipse 70% 55% at 85% -5%,rgba(79,230,255,.14),transparent 70%),radial-gradient(ellipse 60% 55% at 0% 105%,rgba(255,47,109,.18),transparent 70%),repeating-linear-gradient(0deg,transparent 0 39px,rgba(120,150,255,.045) 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,rgba(120,150,255,.045) 39px 40px),rgba(7,9,20,.985);backdrop-filter:none}
 #allCars.hide{display:none!important}
 .gb-head{grid-column:1/-1;display:flex;gap:10px;align-items:center;padding-bottom:10px;border-bottom:1px solid rgba(79,230,255,.26);flex-wrap:wrap}
 .gb-head h2{font-size:22px;font-weight:900;font-style:italic;letter-spacing:.2em;line-height:1;display:flex;align-items:center;gap:10px}
@@ -119,6 +119,56 @@
   .gb-shot{flex-basis:30%;min-height:96px}
   .gb-head input{width:108px}
   .gb-paints small{display:none}.gb-paints button{width:16px;height:16px}
+}
+/* backdrop blur over the live showroom cost about 3 ms at p95 every frame; a denser tint reads the same */
+.glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(11,10,24,.76)}
+#pause{backdrop-filter:none;background:rgba(3,2,12,.78)}
+#optDialog .seg button{min-height:28px}
+@media (pointer:coarse){
+  .seg button{min-height:34px;min-width:40px}
+  .gb-head input,.gb-head .x,.gb-rand,.gb-select,.gb-drive{min-height:40px}
+  .gb-fav{width:34px;height:34px}
+  .gb-paints button{width:28px;height:28px}
+  .paint .sw{width:32px;height:32px}
+  #traffic button,#brands button{min-height:36px}
+  .opt-row select{min-height:40px}
+  #optDialog .seg button{min-height:38px;padding:6px 12px}
+  #optDialog .done{min-height:42px}
+}
+@media (pointer:coarse) and (max-height:600px){
+  .gb-shot{flex-basis:22%;min-height:74px}
+  .gb-hstats{gap:2px;padding:5px 8px}
+  .gb-paints button{width:26px;height:26px}
+}
+/* the tour panel stands where the next-car arrow is; drop both arrows under it */
+@media (min-width:1101px) and (min-height:641px){#menu:has(#tourPanel:not(.hide)) .arrow{top:auto;bottom:186px;height:56px}}
+#optDialog .done{position:sticky;bottom:0;box-shadow:0 0 18px 6px #0b0d1c}
+@media (max-height:600px){
+  #optDialog{padding:12px 18px}
+  #optDialog .opt-row{padding:5px 0}
+  #optDialog .opt-row small{display:none}
+}
+@media (max-width:520px){
+  #optDialog{padding:16px 14px}
+  .opt-row{grid-template-columns:minmax(0,1fr);gap:7px}
+}
+/* upright phone: one column, preview on top, sorting and filters as sideways strips */
+@media (max-width:600px) and (orientation:portrait){
+  #allCars{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:8px}
+  .gb-head h2{order:0;flex:1}.gb-head .x{order:1}
+  .gb-head input{order:2;flex:1 1 60%;width:0}.gb-rand{order:3;margin-left:0}
+  .gb-head .seg{order:4;flex:0 0 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gb-head .seg button{flex:none}
+  .gb-hero{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);clip-path:none;border-radius:10px}
+  .gb-shot{min-height:0;height:100%}
+  .gb-hero-fav{right:6px;top:auto;bottom:6px}
+  .gb-info{margin-top:0;padding:8px 10px;overflow:visible}
+  .gb-pills,.gb-paints small{display:none}
+  .gb-paints{gap:5px}.gb-paints button{width:26px;height:26px}
+  .paint{max-width:200px}
+  .gb-hrow{grid-template-columns:52px 1fr auto;gap:5px}
+  .gb-actions{position:static;margin:0;padding:2px 0 0;background:none}
+  .gb-brands .seg{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gb-brands .seg button{flex:none}
+  .gb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 `;
   document.head.append(css);

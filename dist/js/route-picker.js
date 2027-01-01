@@ -119,6 +119,19 @@ const ROUTE_CSS = `
   .rp-card[aria-current]::before{content:"✓";right:5px;top:5px}
 }
 @media (max-height:640px){#menu .sub{display:none}.opts{z-index:3}.opts .track.route-launch{order:-1}#routeOpen i{display:none}#routeOpen span{padding:6px 10px;letter-spacing:.18em}#routeOpen strong{letter-spacing:.02em;font-size:13px}}
+@media (pointer:coarse){#routeRandom,#routePickerClose,.rp-go,.rp-drive{min-height:40px}.rp-filters button{min-height:34px}}
+@media (max-width:600px) and (orientation:portrait){
+  #routeOpen i{display:none}#routeOpen span{padding:8px 10px;letter-spacing:.18em}#routeOpen strong{letter-spacing:.02em;font-size:13px}
+  #routePicker[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:8px}
+  .rp-hero{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);clip-path:none;border-radius:10px}
+  .rp-shot{min-height:0}
+  .rp-info{margin-top:0;padding:10px}
+  .rp-blurb,.rp-sights{display:none}
+  .rp-actions{grid-template-columns:minmax(0,1fr)}
+  .rp-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rp-filters button{flex:none}
+  .rp-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:108px}
+  .rp-card b{font-size:13px}
+}
 `;
 
 addEventListener('DOMContentLoaded', () => {
