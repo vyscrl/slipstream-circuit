@@ -107,17 +107,33 @@ function buildHeli(scene) {
 function buildBirds(scene) {
   const n = 28, g = new THREE.InstancedBufferGeometry(), r = localRand(17), seed = new Float32Array(n * 4);
   for (let i = 0; i < seed.length; i++) seed[i] = r();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.22, -0.95, 0, -0.18, 0, 0, -0.08, 0, 0, 0.22, 0, 0, -0.08, 0.95, 0, -0.18], 3));
+  // swept gull silhouette: fuselage spine, cambered inner/outer wings, fanned tail
+  const verts = [
+    // body
+    0, 0.02, 0.34,  -0.08, 0, -0.02,   0.08, 0, -0.02,
+    -0.08, 0, -0.02, 0, 0, -0.32,      0.08, 0, -0.02,
+    // left wing (inner + swept outer tip)
+    -0.06, 0.02, 0.14,  -0.52, 0.08, 0.04,   -0.06, 0, -0.1,
+    -0.52, 0.08, 0.04,  -1.08, 0.02, -0.22,  -0.06, 0, -0.1,
+    // right wing (inner + swept outer tip)
+    0.06, 0.02, 0.14,   0.06, 0, -0.1,       0.52, 0.08, 0.04,
+    0.52, 0.08, 0.04,   0.06, 0, -0.1,       1.08, 0.02, -0.22,
+    // fanned tail
+    0, 0, -0.18,  -0.14, 0, -0.38,  0.14, 0, -0.38,
+  ];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   g.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = n;
   const u = { uTime: LIFE.u.uTime, uAt: { value: new THREE.Vector3() } };
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: u,
-    vertexShader: `attribute vec4 seed; uniform float uTime; uniform vec3 uAt;
+    vertexShader: `attribute vec4 seed; uniform float uTime; uniform vec3 uAt; varying float vX;
     void main(){ float a=uTime*0.22+seed.x*1.6; float rad=26.0+seed.y*16.0;
       vec3 c=uAt+vec3(cos(a)*rad+seed.w*9.0, seed.z*11.0+sin(uTime*0.6+seed.w*20.0)*1.5, sin(a)*rad);
-      vec3 p=position; p.y+=abs(p.x)*sin(uTime*9.0+seed.w*30.0)*0.55;
+      vec3 p=position; float wing=abs(p.x); vX=wing;
+      float flap=sin(uTime*7.5+seed.w*30.0);
+      p.y+=wing*flap*0.38 + wing*wing*flap*0.18;
       float h=-a; p.xz=mat2(cos(h),-sin(h),sin(h),cos(h))*p.xz;
-      gl_Position=projectionMatrix*viewMatrix*vec4(c+p*1.15,1.0); }`,
-    fragmentShader: `void main(){ gl_FragColor=vec4(0.035,0.035,0.045,1.0); }` });
+      gl_Position=projectionMatrix*viewMatrix*vec4(c+p*1.12,1.0); }`,
+    fragmentShader: `varying float vX; void main(){ vec3 c=mix(vec3(0.06,0.065,0.08),vec3(0.02,0.02,0.028),smoothstep(0.4,1.05,vX)); gl_FragColor=vec4(c,1.0); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh);
   LIFE.birds = { mesh, at: u.uAt.value };
 }
@@ -192,11 +208,6 @@ function greenLots(scene) {
     }
   }, { aniso: 8 });
   // the gravel walk through each lot, and the clipped stone that edges lawn and walk
-  const gravelTex = canvasTex(128, 128, x => {
-    x.fillStyle = '#8a7c66'; x.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 2600; i++) { x.fillStyle = `hsl(${28 + r() * 18},${8 + r() * 16}%,${30 + r() * 38}%)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
-    x.fillStyle = 'rgba(30,24,16,0.35)'; x.fillRect(0, 0, 5, 128); x.fillRect(123, 0, 5, 128);
-  }, { aniso: 8 });
   const gravel = photoMat('concrete', { color: C(0x9e9482), roughness: 0.96, side: THREE.DoubleSide, envMapIntensity: 0.28 });
   gravel.map = photoTex('concrete', 'map', 2); gravel.normalMap = photoTex('concrete', 'nor', 4);
   const stone = photoMat('concrete', { color: C(0x9b9589), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.35 });

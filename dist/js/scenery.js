@@ -52,7 +52,13 @@ function buildScenery(scene) {
   b.def('post', box, dark, { fx: true });
   b.def('wood', box, std({ color: C(0x6b4b32), roughness: 0.82, normalMap: photoTex('concrete', 'nor', 2), normalScale: new THREE.Vector2(0.3, 0.3) }), { fx: true });
   b.def('glowStrip', box, lit(2.6, 1.65, 0.78), { fx: true });
-  b.def('canopy', new THREE.CylinderGeometry(0.62, 0.72, 0.28, 4, 1).rotateY(Math.PI / 4).scale(1.3, 1, 1), std({ color: 0xffffff, roughness: 0.78 }), { fx: true });
+  const canopyTex = canvasTex(128, 128, (x, w, h) => {
+    x.fillStyle = '#e8e4dc'; x.fillRect(0, 0, w, h);
+    for (let u = 0; u < w; u += 16) { x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect(u, 0, 8, h); }
+    for (let v = 0; v < h; v += 4) { x.fillStyle = 'rgba(0,0,0,0.04)'; x.fillRect(0, v, w, 1); }
+    x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(0, h - 14, w, 14);
+  }, { repeat: false });
+  b.def('canopy', new THREE.CylinderGeometry(0.62, 0.72, 0.28, 4, 1).rotateY(Math.PI / 4).scale(1.3, 1, 1), std({ map: canopyTex, color: 0xffffff, roughness: 0.86 }), { fx: true });
   const menu = canvasTex(512, 160, (x, w, h) => {
     const q = localRand(44);
     x.fillStyle = '#181412'; x.fillRect(0, 0, w, h);
@@ -100,8 +106,17 @@ function buildScenery(scene) {
     new THREE.TorusGeometry(0.275, 0.025, 6, 12).rotateX(Math.PI / 2).translate(0, 0.41, 0),
     new THREE.CylinderGeometry(0.22, 0.29, 0.14, 12).translate(0, 0.48, 0),
   ]), std({ color: C(0x233830), roughness: 0.46, metalness: 0.55 }), { fx: true });
-  const lantern = new THREE.SphereGeometry(0.5, 10, 8).scale(1, 1.25, 1);
-  b.def('lampRed', lantern, lit(3.6, 0.5, 0.25)); b.def('lampGold', lantern, lit(3.8, 2.1, 0.55));
+  const chochinTex = (hi, mid, rim) => canvasTex(128, 128, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, rim); g.addColorStop(0.14, mid); g.addColorStop(0.5, hi); g.addColorStop(0.86, mid); g.addColorStop(1, rim);
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(18,12,8,0.42)';
+    for (let y = 18; y < h - 14; y += 14) x.fillRect(0, y, w, 2);
+    x.fillStyle = 'rgba(20,16,12,0.88)'; x.fillRect(0, 0, w, 12); x.fillRect(0, h - 12, w, 12);
+  }, { repeat: false });
+  const lantern = new THREE.SphereGeometry(0.5, 14, 10).scale(1, 1.25, 1);
+  b.def('lampRed', lantern, basic({ map: chochinTex('#ff9c5e', '#d64528', '#2a0e0a'), color: new THREE.Color(2.4, 2.0, 1.8) }));
+  b.def('lampGold', lantern, basic({ map: chochinTex('#fff0b8', '#d99834', '#2a1c0a'), color: new THREE.Color(2.6, 2.3, 1.9) }));
   b.def('string', tube([[-13.4, 0, 0], [-7, -0.8, 0], [0, -1.1, 0], [7, -0.8, 0], [13.4, 0, 0]], 0.018, 20), std({ color: C(0x0a0a0b), roughness: 0.8 }), { fx: true });
   b.def('rail', box, std({ color: C(0x3a4048), roughness: 0.4, metalness: 0.8 }));
   b.def('railLight', box, lit(0.3, 2.4, 3.4));
