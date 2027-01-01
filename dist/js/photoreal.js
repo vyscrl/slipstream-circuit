@@ -74,8 +74,9 @@ const PHOTO_SKY = { uPicA: { value: null }, uPicB: { value: null }, uOffA: { val
   uStars: { value: 0 }, uDisc: { value: 1 }, uEnv: { value: 0 } };
 const PHONE = window.matchMedia('(pointer: coarse)').matches; // half-size pictures there, to stay inside its memory
 
-function loadPhoto(uri, done) {
+function loadPhoto(uri, done, failed) {
   const img = new Image();
+  if (failed) img.onerror = failed;
   img.onload = () => {
     let src = img;
     if (PHONE) { src = document.createElement('canvas'); src.width = img.width / 2; src.height = img.height / 2; src.getContext('2d').drawImage(img, 0, 0, src.width, src.height); }
@@ -99,17 +100,30 @@ function loadFacades() {
 const SKY_LOADED = {}; // key: texture, or null while it decodes. Only the pictures on screen are kept.
 let skyShown = null, skyStart = 0, skySettled = true;
 const PHOTO_SKIES = {}; // filled by js/skies/*.js, which work from file:// as well
+const SKY_RETRY = {};
 function needSky(key) {
-  if (key in SKY_LOADED) return;
+  if (key in SKY_LOADED || performance.now() < (SKY_RETRY[key] || 0)) return;
   SKY_LOADED[key] = null;
-  const decode = () => loadPhoto(PHOTO_SKIES[key].map, t => {
-    t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping;
-    SKY_LOADED[key] = t;
-  });
+  const failed = () => {
+    delete SKY_LOADED[key];
+    delete PHOTO_SKIES[key];
+    SKY_RETRY[key] = performance.now() + 3000;
+  };
+  const decode = () => {
+    const picture = PHOTO_SKIES[key];
+    if (!picture?.map) return failed();
+    loadPhoto(picture.map, t => {
+      t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping;
+      SKY_LOADED[key] = t;
+      delete SKY_RETRY[key];
+    }, failed);
+  };
   if (PHOTO_SKIES[key]) return decode();
-  const s = document.createElement('script'); s.src = 'js/skies/' + key + '.js'; s.onload = decode;
-  s.onerror = () => { delete SKY_LOADED[key]; };
-  document.head.appendChild(s);
+  const script = document.createElement('script');
+  script.src = 'js/skies/' + key + '.js';
+  script.onload = () => { script.remove(); decode(); };
+  script.onerror = () => { script.remove(); failed(); };
+  document.head.appendChild(script);
 }
 // runs as the sky is drawn: swap in the hour's picture once it has decoded, and fade to it
 function tickSky() {
