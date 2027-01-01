@@ -229,7 +229,7 @@ function holoBatch() {
       addInst(this.trim, box, H.trim);
       if (this.tickers.length && typeof makeTickerTex === 'function') addQuads(this.tickers, tickerMaterial(), false, true);
       for (let i = 0; i < H.mats.length; i++) {
-        addInst(this.screens[i], H.plane, H.mats[i].screen);
+        addQuads(this.screens[i], H.mats[i].screen, false, false);
         addQuads(this.halos[i], H.mats[i].halo, true, false);
         addQuads(this.spills[i], H.spill[i], false, true);
       }
@@ -259,7 +259,7 @@ function holoBoard(scene, s, lat, w, y, k, batch) {
     addBox(batch.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
     addBox(batch.trim, 0.52, 0.06, 0.18, u, y + h + 0.32, 0.84);
   }
-  batch.screens[idx].push(batch.world(w, h, 1, 0, y + h / 2, 0.01));
+  batch.quad(batch.screens[idx], w, h, 0, y + h / 2, 0.01);
   // Crisp scrolling live LED ticker band along the bottom of hero spectaculars
   if (w >= 10.5 && typeof makeTickerTex === 'function') {
     batch.quad(batch.tickers, w + 0.16, 0.92, 0, y - 0.78, 0.06, 0, 0, ((w + 0.16) / 0.92) / 16);
@@ -288,10 +288,10 @@ function holoGantry(scene, s, k, batch) {
   addBox(batch.steel, SPAN + 0.8, 0.55, 1.25, 0, Y - HGT / 2 - 0.28, 0);
   for (let x = -SPAN / 2 + 2; x < SPAN / 2; x += 4) addBox(batch.trim, 0.14, HGT, 1.05, x, Y, 0);
   // Two wide animated LED panels side by side on the gantry face + reverse side screens
-  batch.screens[iA].push(batch.world(10.6, HGT - 0.2, 1, -5.6, Y, 0.66));
-  batch.screens[iB].push(batch.world(10.6, HGT - 0.2, 1,  5.6, Y, 0.66));
-  batch.screens[iB].push(batch.world(10.6, HGT - 0.2, 1, -5.6, Y, -0.66, 0, Math.PI, 0));
-  batch.screens[iA].push(batch.world(10.6, HGT - 0.2, 1,  5.6, Y, -0.66, 0, Math.PI, 0));
+  batch.quad(batch.screens[iA], 10.6, HGT - 0.2, -5.6, Y,  0.66);
+  batch.quad(batch.screens[iB], 10.6, HGT - 0.2,  5.6, Y,  0.66);
+  batch.quad(batch.screens[iB], 10.6, HGT - 0.2, -5.6, Y, -0.66, 0, Math.PI);
+  batch.quad(batch.screens[iA], 10.6, HGT - 0.2,  5.6, Y, -0.66, 0, Math.PI);
   if (typeof makeTickerTex === 'function') {
     const uMax = ((SPAN - 1.2) / 0.85) / 16;
     batch.quad(batch.tickers, SPAN - 1.2, 0.85, 0, Y - HGT / 2 - 0.92,  0.66, 0, 0, uMax);
@@ -340,8 +340,8 @@ function holoTower(scene, s, lat, w, h, y, k, batch) {
   addBox(batch.trim, w + 0.85, 0.32, 1.15, 0, y - 0.16, -0.25);
   // Two stacked vertical screens with slim anodized divider
   const sh = h * 0.48;
-  batch.screens[iA].push(batch.world(w, sh, 1, 0, y + sh / 2 + 0.05, 0.02));
-  batch.screens[iB].push(batch.world(w, sh, 1, 0, y + h - sh / 2 - 0.05, 0.02));
+  batch.quad(batch.screens[iA], w, sh, 0, y + sh / 2 + 0.05, 0.02);
+  batch.quad(batch.screens[iB], w, sh, 0, y + h - sh / 2 - 0.05, 0.02);
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.45 });
   (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: H.mats[iA].tint });
 }
