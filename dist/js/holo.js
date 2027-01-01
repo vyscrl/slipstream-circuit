@@ -100,6 +100,7 @@ function holoBoard(scene, s, lat, w, y, k) {
   const spill = part(H.plane, H.spill[k % HOLO_TINTS.length], w * 1.5, 7, 1, 0, 0.19, 2.2); spill.rotation.x = -Math.PI / 2;
   scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.3 });
+  (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
 }
 
 buildBillboards = function (scene) {
