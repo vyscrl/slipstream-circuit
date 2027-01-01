@@ -556,7 +556,7 @@ function buildCanyon(scene) {
       }
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
-      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
       shopFronts(put, { width, bays, bw: BW, span: shopSpan, city, blocked, door });
       for (let i = 0; i < bays; i++) { // what stands in front of them
         const u = -width / 2 + BW * (i + 0.5);
