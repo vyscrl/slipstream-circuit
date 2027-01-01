@@ -24,7 +24,7 @@ const HUD = (() => {
 #warnR{right:0;background:linear-gradient(270deg,rgba(255,140,30,.65),rgba(255,140,30,.12) 48%,transparent);clip-path:polygon(100% 0,0 34%,0 66%,100% 100%)}
 #ahead{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:4px 16px;border-radius:20px;border:1px solid rgba(255,150,170,.75);background:rgba(255,34,76,.88);box-shadow:0 0 24px rgba(255,34,76,.55);font-size:11px;font-weight:900;letter-spacing:.32em;opacity:0;transition:opacity .1s}
 #ahead.on{opacity:1}
-body.fp #dial{transform:scale(.58);transform-origin:bottom right;opacity:.82}
+body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
 #fps{left:20px;bottom:88px}
 @media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}
@@ -145,7 +145,10 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     text($('pts'), score.toLocaleString());
     text($('best'), best0 > 0 && score > best0 ? 'NEW BEST' : 'BEST ' + sc.best.toLocaleString());
     $('best').classList.toggle('beat', best0 > 0 && score > best0);
-    drawDial(v);
+    // in the cockpit the dash cluster is the readout; the screen dial would repeat it and cover the nav screen
+    const dash = camMode === 0 && !!(cur.donor || cur.interior.nativeCabin);
+    document.body.classList.toggle('dashread', dash);
+    if (!dash) drawDial(v);
     warnings();
     // Active driving state pill (boost / drift)
     const label = v.boosting > 0.5 ? 'BOOSTING' : v.drifting ? 'DRIFTING' : '';
