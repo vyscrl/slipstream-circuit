@@ -243,15 +243,49 @@ function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
   for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
   t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 3, 0, 12.6, 5.4);
 }
-function paintedLadies(t) { // Victorian row: bay windows, steep gables, one colour per house
+// a sash window on a wall facing ry: dark glass, painted surround, hood and sill
+function sashWindow(t, x, y, z, ry, w, h, trim = 'white') {
+  const put = (mat, bw, bh, bd, u, v, out) => t.add(mat, new THREE.BoxGeometry(bw, bh, bd).translate(u, v, out).rotateY(ry).translate(x, y, z));
+  t.add('pane', new THREE.PlaneGeometry(w, h).translate(0, 0, 0.03).rotateY(ry).translate(x, y, z));
+  for (const s of [-1, 1]) put(trim, 0.16, h + 0.2, 0.18, s * (w / 2 + 0.06), 0, 0.06);
+  put(trim, w + 0.5, 0.2, 0.34, 0, h / 2 + 0.16, 0.14); put(trim, w + 0.66, 0.1, 0.44, 0, h / 2 + 0.3, 0.18);
+  put(trim, w + 0.4, 0.14, 0.34, 0, -h / 2 - 0.08, 0.14); put(trim, w, 0.08, 0.1, 0, 0.05, 0.06); put(trim, 0.06, h, 0.08, 0, 0, 0.05);
+}
+function paintedLadies(t) { // Victorian row: clapboard, angled bay windows, porches, gabled roofs, one colour per house
   ['pink', 'mint', 'butter', 'sky', 'lilac', 'pink', 'butter'].forEach((c, i) => {
-    const x = (i - 3) * 10.4, h = 12 + (i % 3) * 0.8;
+    const x = (i - 3) * 10.4, h = 12 + (i % 3) * 0.8, front = 3, bx = x - 2, door = x + 2.5;
     t.box(c, 9.6, h, 10, x, h / 2, -2);
-    t.add(c, new THREE.CylinderGeometry(5.6, 5.6, 10, 3).rotateX(-Math.PI / 2).scale(1, 0.95, 1).translate(x, h + 2.6, -2));
-    for (const f of [-1, 1]) t.box('dark', 0.5, 7.4, 10.8, x + f * 2.55, h + 2.7, -2).translate(-(x + f * 2.55), -(h + 2.7), 2).rotateZ(f * 0.84).translate(x + f * 2.55, h + 2.7, -2);
-    t.cyl(c, 2.5, 2.5, 8.6, x - 2, 6.4, 3, 6);
-    for (const y of [4.4, 8.4]) { t.box('lit', 1.5, 2.2, 0.2, x - 2, y, 5.3); t.box('lit', 1.5, 2.2, 0.2, x + 2.5, y, 3.12); t.box('white', 9.8, 0.35, 0.4, x, y + 1.9, 3.1); }
-    t.box('lit', 1.4, 1.6, 0.2, x, h + 1.6, 3.12); t.box('white', 1.8, 3.4, 0.3, x + 2.5, 1.7, 3.1); t.box('stone', 3.2, 1.2, 3, x + 2.5, 0.6, 4.4);
+    for (let y = 0.5; y < h - 0.3; y += 0.36) t.box(c, 9.68, 0.09, 10.08, x, y, -2); // lapped boards
+    for (const s of [-1, 1]) t.box('white', 0.28, h, 0.28, x + s * 4.75, h / 2, front);
+    for (const y of [3.5, 7.9]) { t.box('white', 9.8, 0.22, 0.3, x, y, front + 0.06); t.box('white', 10, 0.12, 0.46, x, y + 0.17, front + 0.12); }
+    t.box('stone', 9.7, 1.1, 0.4, x, 0.55, front + 0.05);
+    // two storeys of three-sided bay
+    for (const [y0, hh] of [[3.7, 4.1], [8.1, h - 8.3]]) {
+      t.add(c, new THREE.CylinderGeometry(2.4, 2.4, hh, 6, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 0.62).translate(bx, y0 + hh / 2, front));
+      for (const [dy, r] of [[0.14, 2.6], [hh, 2.68]]) t.add('white', new THREE.CylinderGeometry(r, r, 0.24, 6, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 0.64).translate(bx, y0 + dy, front));
+      // CylinderGeometry facets start at -90 degrees: their centres sit at -60, 0 and 60
+      for (const a of [-Math.PI / 3, 0, Math.PI / 3]) {
+        const q = new THREE.Vector2(Math.sin(a) * 2.08, Math.cos(a) * 2.08 * 0.62), turn = Math.atan2(Math.sin(a) * 0.62, Math.cos(a));
+        sashWindow(t, bx + q.x, y0 + hh * 0.52, front + q.y, turn, a ? 1.15 : 1.5, Math.min(2.5, hh * 0.62));
+      }
+    }
+    sashWindow(t, door, 5.6, front, 0, 1.5, 2.4); sashWindow(t, door, 9.9, front, 0, 1.5, 2.1);
+    // panelled garage door under the bay, and a stoop up to the porch
+    t.box('white', 3.6, 2.8, 0.14, bx, 1.4, front + 0.06); for (let k = 0; k < 5; k++) t.box('dark', 3.4, 0.05, 0.05, bx, 0.45 + k * 0.52, front + 0.15);
+    for (let k = 0; k < 6; k++) t.box('stone', 2.2, 0.2, 0.34, door, 0.1 + k * 0.2, front + 2.2 - k * 0.32);
+    t.box('stone', 2.4, 0.2, 1.1, door, 1.25, front + 0.5); t.box('dark', 1.3, 2.3, 0.12, door, 2.5, front + 0.07); t.box('white', 1.6, 0.18, 0.2, door, 3.75, front + 0.1);
+    for (const s of [-1, 1]) { t.cyl('white', 0.1, 0.13, 2.6, door + s * 1.05, 2.65, front + 0.9, 10); t.box('white', 0.06, 0.06, 2, door + s * 1.1, 2.0, front + 1.3); }
+    const hood = new THREE.Shape(); hood.moveTo(-1.5, 0); hood.lineTo(1.5, 0); hood.lineTo(0, 0.9); t.add('white', extrude(hood, 1.4).translate(door, 3.95, front + 0.6));
+    // cornice on brackets, gable, roof
+    t.box('white', 10, 0.35, 10.4, x, h + 0.1, -2); t.box('white', 10.3, 0.15, 10.7, x, h + 0.34, -2);
+    for (let u = -4.5; u <= 4.6; u += 0.75) t.box('white', 0.18, 0.45, 0.3, x + u, h - 0.25, front + 0.14);
+    const gable = new THREE.Shape(); gable.moveTo(-4.8, 0); gable.lineTo(4.8, 0); gable.lineTo(0, 5.4); t.add(c, extrude(gable, 10).translate(x, h + 0.4, -2));
+    const len = Math.hypot(4.8, 5.4), tilt = Math.atan2(5.4, 4.8);
+    for (const s of [-1, 1]) {
+      t.add('slate', new THREE.BoxGeometry(len + 0.5, 0.18, 10.5).rotateZ(-s * tilt).translate(x + s * 2.48, h + 3.22, -2));
+      t.add('white', new THREE.BoxGeometry(len + 0.5, 0.34, 0.24).rotateZ(-s * tilt).translate(x + s * 2.4, h + 3.1, front + 0.28));
+    }
+    sashWindow(t, x, h + 2.2, front, 0, 1.4, 1.7); t.cyl('white', 0.05, 0.12, 1.6, x, h + 6.6, front, 8);
   });
 }
 function palaceOfFineArts(t) { // terracotta dome on an open colonnade

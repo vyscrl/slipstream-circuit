@@ -131,7 +131,7 @@ function skyGlass() {
     float light = fract(sin(dot(floor(vec3(vGp.x * 0.16, vGp.y / 7.0, vGp.z * 0.16)), vec3(12.99, 78.23, 37.71))) * 43758.5); // one answer per window
     vec3 r = reflect(view, n);
     float az = atan(r.z, r.x), roofline = 0.2 + 0.09 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
-    vec3 sky = mix(uSkyHor * 1.7, uSkyMid * 1.35, smoothstep(0.15, 0.85, r.y));
+    vec3 sky = mix(uSkyHor * 1.15, uSkyMid, smoothstep(0.15, 0.85, r.y));
     vec3 env = mix(uSkyHor * 0.16 + 0.012, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
     float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.0);
     totalEmissiveRadiance += env * vec3(0.85, 0.93, 1.0) * fres * (0.75 + 0.5 * light);

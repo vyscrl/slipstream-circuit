@@ -186,13 +186,41 @@ function harbourBoats(t) { // red-sailed junk and a green-hulled ferry
 }
 
 // ----- Sydney -----
-function operaHouse(t) {
-  t.box('paving', 92, 5, 46, 0, 2.5); t.box('stone', 80, 3, 38, 0, 6.5); t.box('lit', 80.4, 0.5, 38.4, 0, 5.3);
-  const shell = (x, z, s, face) => {
-    const g = new THREE.SphereGeometry(s, 20, 14, 0, Math.PI * 0.62, 0, Math.PI * 0.5).scale(0.62, 1.45, 1).rotateY(face > 0 ? Math.PI * 0.69 : -Math.PI * 0.31);
-    t.add('sail', g.translate(x, 8, z));
+// one vaulted sail: a ridge sweeping up to a point, ribbed flanks down to the podium, glass in its mouth
+function sailShell(t, x, y, z, size, dir) {
+  const N = 20, M = 12, len = size * 1.05, high = size * 1.12, half = size * 0.5;
+  const at = (u, v, side) => {
+    const ridge = V3(len * u, high * Math.pow(Math.sin(u * 1.45) / Math.sin(1.45), 1.25), 0);
+    const foot = V3(len * 0.62 * u, 0, side * half * Math.sin(u * Math.PI / 2));
+    const p = ridge.lerp(foot, v); p.z += side * Math.sin(v * Math.PI) * half * 0.3 * Math.sin(u * Math.PI / 2);
+    return V3(x + dir * p.x, y + p.y, z + p.z);
   };
-  for (const [z, x0, k] of [[-9, -22, 1], [10, 6, 0.82]]) { shell(x0, z, 20 * k, 1); shell(x0 + 13 * k, z, 16 * k, 1); shell(x0 + 24 * k, z, 12 * k, 1); shell(x0 - 9 * k, z, 10 * k, -1); }
+  const sheet = (pos, index) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); return g; };
+  for (const side of [-1, 1]) {
+    const pos = [], index = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) pos.push(...at(i / N, j / M, side).toArray());
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; if (side * dir > 0) index.push(a, a + 1, b, a + 1, b + 1, b); else index.push(a, b, a + 1, a + 1, b, b + 1); }
+    t.add('sail', sheet(pos, index));
+    for (let v = 0.25; v < 1; v += 0.25) for (let i = 0; i < N; i++) t.strut('stone', at(i / N, v, side), at((i + 1) / N, v, side), 0.09); // tile lids
+    for (let i = 0; i < N; i++) t.strut('white', at(i / N, 0, side), at((i + 1) / N, 0, side), 0.22);
+    for (let j = 0; j < M; j++) t.strut('white', at(1, j / M, side), at(1, (j + 1) / M, side), 0.26);
+  }
+  const mouth = [], index = [];
+  for (let j = 0; j <= M; j++) for (const side of [-1, 1]) { const p = at(1, j / M, side); mouth.push(p.x - dir * size * 0.06, p.y, p.z); }
+  for (let j = 0; j < M; j++) { const a = j * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  t.add('pane', sheet(mouth, index));
+  const lip = (j, side) => { const p = at(1, j / M, side); p.x -= dir * size * 0.06; return p; }; // bronze glazing bars
+  for (let j = 2; j < M; j += 2) t.strut('dark', lip(j, -1), lip(j, 1), 0.1);
+  for (const k of [-0.6, 0, 0.6]) { const foot = lip(M, k < 0 ? -1 : 1); foot.z = z + (foot.z - z) * Math.abs(k); t.strut('dark', foot, lip(0, 1), 0.1); }
+}
+function operaHouse(t) {
+  t.box('granite', 92, 5, 46, 0, 2.5); t.box('stone', 80, 3, 38, 0, 6.5); t.box('lit', 80.4, 0.2, 38.4, 0, 5.15);
+  course(t, 'stone', 80, 38, 0, 7.6, 0, 0.4);
+  for (let k = 0; k < 10; k++) t.box('stone', 30, 0.5, 1, 8, 7.75 - k * 0.5, 19.4 + k * 0.8); // the great stair
+  for (let u = -44; u <= 44; u += 4) t.box('pane', 2.4, 2.6, 0.2, u, 2.6, 23.05);
+  for (const [z, x0, k] of [[-9, -24, 1], [10, 2, 0.82]]) {
+    sailShell(t, x0 + 13 * k, 8, z, 22 * k, -1); sailShell(t, x0 + 12 * k, 8, z, 18 * k, 1); sailShell(t, x0 + 23 * k, 8, z, 14 * k, 1); sailShell(t, x0 + 33 * k, 8, z, 10 * k, 1);
+  }
 }
 function harbourBridge(scene, M, centre) { // the Coathanger: twin steel arches, hangers down to the deck, stone pylons
   const top = u => 78 - 62 * (u / 130) ** 2, low = u => 56 - 54 * (u / 130) ** 2;
