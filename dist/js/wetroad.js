@@ -19,11 +19,12 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     float film = mix(0.22, 1.0, max(patchy, water));
     float stone = vnz(vRW.xz * 7.0);
     vec2 duv = vRefl.xy / vRefl.w;
-    duv.x += (stone - 0.5) * 0.005 * (1.0 - water) + sin(vRW.z * 3.1 + vRW.x * 2.3 + uReflT * 2.0) * 0.0004;
+    float grainy = smoothstep(6.0, 26.0, distance(cameraPosition, vRW)); // close to the camera the stones are big enough to read as smears
+    duv.x += (stone - 0.5) * 0.005 * (1.0 - water) * grainy + sin(vRW.z * 3.1 + vRW.x * 2.3 + uReflT * 2.0) * 0.0004;
     float reach = 0.15 * (1.0 - 0.7 * water); // pools stay sharp, damp stone smears the light toward the eye
     vec3 streak = vec3(0.0); float total = 0.0;
     for (int i = 0; i < 5; i++) { // few taps from a small mip: this runs over most of the screen at Retina
-      float k = (float(i) - 2.0 + (stone - 0.5) * 0.9) / 2.2;
+      float k = (float(i) - 2.0 + (stone - 0.5) * 0.3) / 2.2;
       float wk = 1.0 - 0.7 * abs(k);
       vec3 s = texture2D(tRefl, clamp(duv + vec2(0.0, k * reach), vec2(0.002), vec2(0.998)), 2.3).rgb;
       streak += max(min(s, vec3(6.0)) - 0.16, 0.0) * wk; total += wk; // only lights leave a trail; the road stays black
@@ -31,7 +32,7 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     float dcos = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
     float sheen = 0.16 + 0.84 * pow(1.0 - dcos, 3.0);
     float side = smoothstep(0.0, 0.06, min(duv.x, 1.0 - duv.x));
-    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.8 + 0.45 * stone) * (1.0 - 0.65 * lane);
+    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.93 + 0.15 * stone * grainy) * (1.0 - 0.65 * lane);
   }
   gl_FragColor.rgb += diffuseColor.rgb * lane * 0.09 * uDamp; // road paint is retroreflective: it must read on a black wet road
 #include <tonemapping_fragment>`);

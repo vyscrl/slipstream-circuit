@@ -61,7 +61,14 @@ lampL.castShadow = true; lampL.shadow.mapSize.set(1024, 1024); lampL.shadow.came
 lampL.shadow.autoUpdate = false; lampL.shadow.needsUpdate = true; // only redrawn in first person
 let lampRun = 0, neonRun = 0;
 const neonL = new THREE.PointLight(0xff3d9a, 0, 2.6, 1.4), neonR = new THREE.PointLight(0x37e6ff, 0, 2.6, 1.4); scene.add(neonL, neonR);
+// A light at zero brightness is still paid for by every lit pixel, mostly its shadow lookup: about 2 ms a frame.
+// So the cockpit's two lamps are only in the scene in first person. warmScene builds the shaders both ways.
+function cockpitLights(on) { if (on !== !!lampL.parent) { if (on) scene.add(lampL, lampL.target, cabinL); else scene.remove(lampL, lampL.target, cabinL); } }
+function compileBoth() { // and draws once with each, so neither is first used mid-drive
+  for (const on of [true, false]) { cockpitLights(on); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); }
+}
 function updateCockpitLight(dt) {
+  cockpitLights(camMode === 0 && state === 'drive');
   const c = cur, v = veh, fp = camMode === 0 && state === 'drive';
   lampRun = (lampRun + Math.max(v.speed, 4) * dt / 42) % 2;
   const t = lampRun % 1, side = lampRun < 1 ? 1 : -1;
@@ -521,6 +528,7 @@ let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
 let calm = 0, backoff = 8, probing = false, warming = true;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
+let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
 let bare = lean; // the night extras (damp road, lamp streaks, beams): shed before resolution goes under 1x, and not brought back, or they flap
 const _sun = new THREE.Vector3();
 function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
@@ -554,13 +562,15 @@ function frame(now) {
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
     else if (ms > 17.3 && (msaa || !lean || !bare || pr > PR_MIN)) { // multisampling goes first, then refresh rates, then resolution down to 1x, the night extras, and the rest of the resolution
-      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && pr <= 1.01) bare = true; else { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
+      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && pr <= 1.01 && slow >= 2) bare = true; else if (pr > PR_MIN) { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
       probing = true; calm = 0;
     } else probing = false;
+    // and after a long stretch without a slow one, the extras come back, waiting twice as long each time
+    if (ms > 17.3) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
   simFrame(dt);
@@ -625,14 +635,14 @@ function warmScene() {
     scene.updateMatrixWorld();
     uploadTextures();
     // compile() first, so the shaders build side by side; then one real pass of every view uploads the street
-    renderer.setRenderTarget(post ? post.rt : null); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); renderer.setRenderTarget(null);
+    renderer.setRenderTarget(post ? post.rt : null); compileBoth(); renderer.setRenderTarget(null);
     renderMirror(); for (let i = 0; i < 6; i++) renderPaintReflection();
     scene.remove(root, headL, headT); if (home) home.add(root);
     root.position.copy(keep[0]); root.rotation.y = keep[1];
     if (home === SHOW.scene) dress(cur, SHOW.env); // hand the car its studio reflections back
   } else {
     scene.updateMatrixWorld(); uploadTextures();
-    renderer.setRenderTarget(post ? post.rt : null); renderer.compile(scene, camera); renderer.setRenderTarget(null);
+    renderer.setRenderTarget(post ? post.rt : null); compileBoth(); renderer.setRenderTarget(null);
     renderMirror();
   }
 }
