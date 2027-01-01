@@ -1,0 +1,45 @@
+'use strict';
+// ---------- damp night asphalt: a wet baseline after dark, and lamps drawn out into long streaks ----------
+// Loaded after canyon.js and before main.js, which builds the road materials. Off in Performance quality.
+const DAMP = { value: 0 }; // 0 by day or in Performance, 1 at full night
+
+PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
+  base.call(this, mat, strength, grain);
+  if (grain !== 'asphalt') return;
+  const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = sh => {
+    compile(sh);
+    sh.uniforms.uDamp = DAMP;
+    sh.fragmentShader = 'uniform float uDamp;\n' + sh.fragmentShader
+      // water darkens asphalt: blacker road, so the lights on it stand out
+      .replace('#include <lights_physical_fragment>', 'diffuseColor.rgb *= 1.0 - 0.28 * uDamp;\n#include <lights_physical_fragment>')
+      .replace('#include <tonemapping_fragment>', `if (uDamp > 0.01 && vRefl.w > 0.0) {
+    // broad damp patches, broken along the road by the stones in the surface
+    float patchy = smoothstep(0.24, 0.72, vnz(vRW.xz * 0.11 + 7.3) * 0.7 + vnz(vRW.xz * 0.47) * 0.3);
+    float film = mix(0.22, 1.0, max(patchy, water));
+    float stone = vnz(vRW.xz * 7.0);
+    vec2 duv = vRefl.xy / vRefl.w;
+    duv.x += (stone - 0.5) * 0.005 * (1.0 - water) + sin(vRW.z * 3.1 + vRW.x * 2.3 + uReflT * 2.0) * 0.0004;
+    float reach = 0.15 * (1.0 - 0.7 * water); // pools stay sharp, damp stone smears the light toward the eye
+    vec3 streak = vec3(0.0); float total = 0.0;
+    for (int i = 0; i < 5; i++) { // few taps from a small mip: this runs over most of the screen at Retina
+      float k = (float(i) - 2.0 + (stone - 0.5) * 0.9) / 2.2;
+      float wk = 1.0 - 0.7 * abs(k);
+      vec3 s = texture2D(tRefl, clamp(duv + vec2(0.0, k * reach), vec2(0.002), vec2(0.998)), 2.3).rgb;
+      streak += max(min(s, vec3(6.0)) - 0.16, 0.0) * wk; total += wk; // only lights leave a trail; the road stays black
+    }
+    float dcos = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
+    float sheen = 0.16 + 0.84 * pow(1.0 - dcos, 3.0);
+    float side = smoothstep(0.0, 0.06, min(duv.x, 1.0 - duv.x));
+    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.8 + 0.45 * stone);
+  }
+#include <tonemapping_fragment>`);
+  };
+})(PlanarMirror.prototype.apply);
+
+// applyTod sets the hour's own wetness; this runs after it every driven frame and before the reflection pass
+updateCanyon = (base => function (dt, view, ps) {
+  base(dt, view, ps);
+  DAMP.value = OPT.quality === 'smooth' || !W.tod ? 0 : sstep(0.35, 0.85, W.tod.night);
+  if (W.tod) CY.refl.wet.value = Math.max(W.tod.wet, 0.55 * DAMP.value);
+})(updateCanyon);
