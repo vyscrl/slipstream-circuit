@@ -247,7 +247,7 @@ applyTod = (base => function () {
   if (t.sky) needSky(t.sky);
   // by day the sun does more of the work and the sky fill less, so a lit face and a shaded one read apart
   const day = 1 - sstep(0.1, 0.6, t.night);
-  W.sun.intensity = t.sunI * LIGHT.sun * (1 + 0.22 * day); W.hemi.intensity = W.hemiBase = t.hemiI * k * (1 - 0.3 * day); W.renderer.toneMappingExposure = t.exp * LIGHT.exposure;
+  W.sun.intensity = t.sunI * LIGHT.sun * (1 + 0.22 * day); W.hemi.intensity = W.hemiBase = t.hemiI * k * (1 - 0.2 * day); W.renderer.toneMappingExposure = t.exp * LIGHT.exposure;
   if (W.sunFar) { // light off the street (grounding.js): shops and lamps after dark, the sunlit ground by day
     const lamp = t.lamp * (t.lamps === undefined ? 1 : t.lamps) * LIGHT.lamps, spill = C('#ffa866');
     if (t.glow) { const p = Math.max(t.glow.r, t.glow.g, t.glow.b); if (p > 1e-4) spill.lerp(t.glow.clone().multiplyScalar(1 / p), 0.45); }

@@ -36,6 +36,9 @@ THREE.ShaderChunk.lights_fragment_end += `
   reflectedLight.indirectDiffuse *= 1.0 - 0.32 * stWall * (1.0 - smoothstep(0.1, 2.6, stY));
   float stPatch = 0.62 + 0.38 * sin(stW.x * 0.37 + sin(stW.z * 0.11) * 2.0) * sin(stW.z * 0.29 + sin(stW.x * 0.13) * 2.0);
   float stReach = (0.25 + 0.75 * stPatch) * exp(-stY / 6.5) + 0.07 * exp(-stY / 45.0);
+  #ifdef STANDARD
+  stReach *= 0.3 + 0.7 * smoothstep(0.35, 0.75, material.specularRoughness); // glossy paint keeps its own colour
+  #endif
   reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[ 1 ].color * stWall * stReach * (1.0 - smoothstep(140.0, 320.0, length(geometry.position)));
 }
 #endif`;

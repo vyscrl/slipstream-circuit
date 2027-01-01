@@ -845,6 +845,10 @@ float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mi
   float wear = vnz(vec2(vUv.x * 6.0, vUv.y * 9.0));
   diffuseColor.rgb *= (0.65 + aggregate * 3.0) * mix(0.85, 1.14, wear);
   diffuseColor.rgb *= mix(1.0, mix(0.73, 1.15, wear), edge);
+  // two wheel paths a lane, rubbered dark and polished
+  float lat = abs(vUv.x - 0.5) * ${(ROAD_HALF * 2).toFixed(2)};
+  float track = (1.0 - smoothstep(0.1, 0.46, abs(abs(mod(lat, 3.6) - 1.8) - 0.8))) * step(lat, 7.2) * (0.55 + 0.45 * vnz(vec2(vRW.x * 0.07, vRW.z * 0.07)));
+  diffuseColor.rgb *= 1.0 - 0.17 * track;
   ` : `
   vec2 grainUV = vRW.xz * 0.28;
   diffuseColor.rgb *= pow(texture2D(tGrain, grainUV).rgb, vec3(2.2)) * 4.5;
@@ -854,10 +858,10 @@ float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mi
   ${road ? `
   float dip = vnz(vRW.xz * 0.15) * 0.72 + vnz(vRW.xz * 0.58) * 0.28;
   float pool = smoothstep(0.64, 0.74, dip + edge * 0.19 - (1.0 - uSurfaceWet) * 0.38);
-  water = pool * uSurfaceWet;
+  water = pool * uSurfaceWet * (1.0 - 0.55 * track);
   float scanRough = texture2D(tGrainR, grainUV).r;
   float dryRough = clamp(0.33 + scanRough * 0.45 + roughnessFactor * 0.14, 0.62, 0.96);
-  roughnessFactor = mix(mix(dryRough, 0.62 + 0.22 * scanRough, uSurfaceWet), 0.065, water);
+  roughnessFactor = mix(mix(dryRough - 0.1 * track, 0.62 + 0.22 * scanRough - 0.24 * track, uSurfaceWet), 0.065, water);
   diffuseColor.rgb *= mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.70, water);
   ` : `
   water = uSurfaceWet * 0.28;
@@ -875,7 +879,11 @@ float vnz(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mi
     vec2 ruv = vRefl.xy / vRefl.w + ripple * (0.0012 * water);
     float border = min(min(ruv.x, 1.0-ruv.x), min(ruv.y, 1.0-ruv.y));
     float bias = roughnessFactor * 5.5;
-    vec3 rf = texture2D(tRefl, clamp(ruv, vec2(0.0), vec2(1.0)), bias).rgb;
+    // wet tarmac draws lamps and neon out toward the driver; puddles hold them sharp
+    float drag = 0.008 + roughnessFactor * 0.06;
+    vec3 rf = texture2D(tRefl, clamp(ruv, vec2(0.0), vec2(1.0)), bias).rgb * 0.46
+      + texture2D(tRefl, clamp(ruv + vec2(0.0, drag), vec2(0.0), vec2(1.0)), bias).rgb * 0.3
+      + texture2D(tRefl, clamp(ruv + vec2(0.0, drag * 2.4), vec2(0.0), vec2(1.0)), bias).rgb * 0.24;
     float cosv = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
     float fresnel = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
     float strength = ${road ? 'mix(0.095 * uSurfaceWet, 0.92, water)' : 'water'};
