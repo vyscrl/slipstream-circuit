@@ -249,16 +249,22 @@ function setCockpitMode(car, fp) {
 }
 
 // ---------- interior ----------
+let _intLeatherTex = null;
 function buildInterior(car, S) {
   const g = new THREE.Group(), I = S.interior, cb = S.cab;
-  const leather = canvasTex(128, 128, (x, w, h) => {
-    x.fillStyle = '#808080'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) { const v = 90 + rnd() * 90 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(rnd() * w, rnd() * h, 0.6 + rnd() * 1.3, 0, TAU); x.fill(); }
-    x.strokeStyle = 'rgba(40,40,40,.55)'; x.lineWidth = 1; for (let i = 0; i < w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
-  }, { aniso: 4 });
-  leather.wrapS = leather.wrapT = THREE.RepeatWrapping; leather.repeat.set(3, 3);
+  if (!_intLeatherTex) {
+    _intLeatherTex = canvasTex(128, 128, (x, w, h) => {
+      x.fillStyle = '#808080'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2600; i++) { const v = 90 + rnd() * 90 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(rnd() * w, rnd() * h, 0.6 + rnd() * 1.3, 0, TAU); x.fill(); }
+      x.strokeStyle = 'rgba(40,40,40,.45)'; x.lineWidth = 1; for (let i = 0; i < w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
+    }, { aniso: 4 });
+    _intLeatherTex.wrapS = _intLeatherTex.wrapT = THREE.RepeatWrapping; _intLeatherTex.repeat.set(3, 3);
+  }
+  const leather = _intLeatherTex;
   const mat = (c, r, m) => new THREE.MeshStandardMaterial({ color: C(c), roughness: r == null ? 0.6 : r, metalness: m || 0, envMapIntensity: 0.8 });
-  const mDash = mat(I.dash, I.dashR || 0.55), _dim = I.dashR ? 0.7 : 1.1, mSeat = mat(I.seat, 0.5), mAcc = mat(I.accent, 0.4, 0.2), mDoor = mat(I.door, 0.6), mAlu = new THREE.MeshStandardMaterial({ color: C(0xaaaaae), metalness: 1, roughness: 0.3, envMapIntensity: 1.1 });
+  const mDash = mat(I.dash, I.dashR || 0.55), _dim = I.dashR ? 0.7 : 1.1, mSeat = mat(I.seat, 0.54), mAcc = mat(I.accent, 0.36, 0.28), mDoor = mat(I.door, 0.62), mAlu = new THREE.MeshStandardMaterial({ color: C(0xb4b8be), metalness: 1, roughness: 0.28, envMapIntensity: 1.15 });
+  mDash.bumpMap = mSeat.bumpMap = mDoor.bumpMap = leather;
+  mDash.bumpScale = 0.0022; mSeat.bumpScale = 0.003; mDoor.bumpScale = 0.002;
   mDash.envMapIntensity = mDoor.envMapIntensity = _dim; ENV_MATS.push(mAlu);
   const bx = (w, h, d, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; if (ry) o.rotation.y = ry; if (rz) o.rotation.z = rz; g.add(o); return o; };
   const wcm = cb.wc(0) * 0.96, belt = S.y1(0) - 0.02, fz = cb.zB, rz = I.rearZ;
@@ -274,10 +280,10 @@ function buildInterior(car, S) {
   bx(wcm * 2, dTop - 0.26, 0.6, mDash, 0, (dTop + 0.26) / 2, fz - 0.25);
   const dp = bx(wcm * 2, 0.04, 0.55, mDash, 0, dTop, fz - 0.3, -0.08);
   bx(wcm * 2, 0.05, 0.26, mDash, 0, dTop + 0.03, fz - 0.05, -0.2);
-  // binnacle visor over cluster
-  const cz = I.wheel[2] + 0.12, cy = I.wheel[1] + 0.04;
-  bx(0.4, 0.02, 0.07, mDash, I.wheel[0], cy + 0.085, cz + 0.06, -0.25);
-  bx(0.4, 0.07, 0.04, mDash, I.wheel[0], cy - 0.11, cz + 0.04);
+  // binnacle visor over cluster (raised slightly above the steering wheel spokes so gauges stay clear)
+  const cz = I.wheel[2] + 0.14, cy = I.wheel[1] + 0.085;
+  bx(0.4, 0.02, 0.09, mDash, I.wheel[0], cy + 0.092, cz + 0.06, -0.22);
+  bx(0.4, 0.06, 0.04, mDash, I.wheel[0], cy - 0.105, cz + 0.04);
   // dash seam stitching, vents, glossy trim
   const stitch = new THREE.MeshStandardMaterial({ color: C(I.accent), roughness: 0.6, emissive: C(I.accent), emissiveIntensity: 0.08 });
   bx(wcm * 2 - 0.1, 0.006, 0.006, stitch, 0, dTop + 0.002, fz - 0.56);
@@ -313,14 +319,21 @@ function buildInterior(car, S) {
     bx(0.22, 0.2, 0.1, mSeat, sx, 1.02, sz - 0.35, -0.12);                          // headrest
     bx(0.4, 0.015, 0.012, mAcc, sx, 0.78, sz - 0.325, -0.22);
   }
-  // steering wheel
+  // steering wheel: flat-bottom rim, sculpted hub, angled twin spokes, metallic paddles
   const wheelPivot = new THREE.Group(); wheelPivot.position.set(I.wheel[0], I.wheel[1], I.wheel[2]); wheelPivot.rotation.x = 0.5; g.add(wheelPivot);
   const wheelRim = new THREE.Group(); wheelPivot.add(wheelRim);
-  const tor = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.021, 14, 48), mat(0x0e0e10, 0.5)); tor.scale.set(1, 0.92, 1); wheelRim.add(tor);
-  const flat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.036), mat(0x0c0c0e, 0.45)); flat.position.y = -0.155; wheelRim.add(flat);
-  const hubM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.05, 20), mat(0x111114, 0.4)); hubM.rotation.x = Math.PI / 2; wheelRim.add(hubM);
-  for (const a of [Math.PI / 2, 0, Math.PI]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.014), mAlu); sp.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09 * 0.0, 0); if (a === Math.PI / 2) { sp.position.set(0, 0.0, 0); } wheelRim.add(sp); }
-  const mark = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.022), new THREE.MeshBasicMaterial({ color: C(I.mark) })); mark.position.set(0, 0.17, 0); wheelRim.add(mark);
+  const tor = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.02, 16, 48), mDash); tor.scale.set(1, 0.93, 1); wheelRim.add(tor);
+  const flat = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.034), mat(0x0c0c0f, 0.42)); flat.position.y = -0.15; wheelRim.add(flat);
+  const hubM = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.046, 24), mat(0x111216, 0.45)); hubM.rotation.x = Math.PI / 2; hubM.position.y = -0.015; wheelRim.add(hubM);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0025, 8, 28), mAlu); ring.position.set(0, -0.015, -0.024); wheelRim.add(ring);
+  for (const sg of [-1, 1]) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.018, 0.014), mAlu);
+    sp.position.set(sg * 0.088, -0.032, 0); sp.rotation.z = sg * 0.16; wheelRim.add(sp);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.072, 0.008), mAlu);
+    pad.position.set(sg * 0.122, 0.005, 0.032); pad.rotation.z = -sg * 0.12; wheelRim.add(pad);
+  }
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.1, 0.014), mAlu); stem.position.set(0, -0.095, 0); wheelRim.add(stem);
+  const mark = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.036, 0.024), new THREE.MeshBasicMaterial({ color: C(I.mark) })); mark.position.set(0, 0.156, 0); wheelRim.add(mark);
   const colMat = mat(0x0a0a0c, 0.6);
   const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.3, 10), colMat); col.rotation.x = Math.PI / 2 + 0.0; col.position.set(I.wheel[0], I.wheel[1] - 0.04, I.wheel[2] + 0.17); col.rotation.x = Math.PI / 2 - 0.5; g.add(col);
   // instrument cluster
