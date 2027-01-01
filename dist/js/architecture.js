@@ -117,12 +117,10 @@ function facadeFragment(f) {
     float on = step(id, ${flo(f.lit)} * (0.55 + seed * 0.85));
     vec2 roomUV = g / vec2(2.0 * HW, 2.0 * HH) + 0.5;
     roomUV += clamp(ray.xy / ray.z, vec2(-1.5), vec2(1.5)) * 0.13;
-    roomUV = 0.14 + 0.72 * clamp(roomUV, 0.0, 1.0);
-    roomUV.x = mix(roomUV.x, 1.0 - roomUV.x, step(0.5, tone));
-    vec3 photo = pow(texture2D(tRoom, roomUV).rgb, vec3(2.2));
+    vec3 photo = windowPhoto(tRoom, roomUV, tone);
     float far = smoothstep(0.20, 0.70, max(aax, aay));
     vec3 room = mix(photo, vec3(0.28, 0.19, 0.12), far);
-    room *= mix(0.04, 0.45 + tone * 0.52, on);
+    room *= mix(0.055, 0.56 + tone * 0.45, on) * smoothstep(0.10, 0.66, ray.z);
     vec3 glassAlb = ${rgb(f.glass || 0x2a3440)} * (0.45 + 0.35 * hs(cell + 21.0));
     float pane = through * (1.0 - frame);
     vec3 alb = mix(reveal, ${rgb(f.frame)}, through * frame);
@@ -144,7 +142,7 @@ function facadeMaterial(key) {
     if (f.wall) { sh.uniforms.tWall = { value: photoTex(f.wall, 'map') }; sh.uniforms.tNor = { value: photoTex(f.wall, 'nor') }; }
     const vary = 'varying vec4 vFace; varying vec3 vRay; varying float vRoof; varying vec3 vWp; varying vec3 vWn;\n';
     sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', FACADE_VS);
-    sh.fragmentShader = vary + `uniform sampler2D tRoom; uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
+    sh.fragmentShader = vary + `uniform sampler2D tRoom; uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + WINDOW_PHOTO_GLSL + facadeFragment(f) + '\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   facade(diffuseColor.rgb);
   diffuseColor.rgb = mix(gFacAlb, vec3(0.03, 0.032, 0.036), vRoof);`)

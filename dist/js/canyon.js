@@ -52,44 +52,40 @@ function frameGeo(o) {
   for (let k = 1, n = Math.max(2, Math.round(w / 0.75)); k < n; k++) list.push(b(0.05, h, 0.07, x0 + w * k / n, cy, -0.25));
   return mergeSurf(list);
 }
-// interior mapping: each pane ray-marches a furnished room, chosen by its world position
+// The panes use the same photographic interiors in the street kit and the imported New York block.
 function roomGlass(litShare, shop) {
-  const m = new THREE.MeshStandardMaterial({ color: C(0x0a1014), roughness: 0.05, metalness: 0.55, envMapIntensity: 1.1 });
+  const m = new THREE.MeshStandardMaterial({
+    color: shop ? 0x26333a : 0x222e39, roughness: shop ? 0.19 : 0.26,
+    metalness: 0.42, envMapIntensity: 1.25,
+  });
   m.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vRW, vRT, vRN, vRC; varying vec2 vRS, vRU;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-  mat4 im = modelMatrix * instanceMatrix;
-  vRW = (im * vec4(position,1.0)).xyz; vRC = im[3].xyz; vRT = normalize(im[0].xyz); vRN = normalize(im[2].xyz); vRS = vec2(length(im[0].xyz), length(im[1].xyz)); vRU = uv;`);
-    sh.fragmentShader = `varying vec3 vRW, vRT, vRN, vRC; varying vec2 vRS, vRU;
-float rh(vec3 p){ return fract(sin(dot(floor(p*3.0+0.5),vec3(12.989,78.233,37.719)))*43758.545); }
-` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  {
-    float id = rh(vRC), id2 = rh(vRC.zxy+7.0);
-    vec3 v = vRW - cameraPosition;
-    vec3 d = vec3(dot(v,vRT), v.y, -dot(v,vRN)); d = normalize(d); d.z = max(d.z, 0.02);
-    vec3 size = vec3(vRS.x*1.15, vRS.y*1.15, ${shop ? '4.5' : '3.2'});
-    vec3 p = vec3((vRU.x-0.5)*vRS.x, (vRU.y-0.5)*vRS.y, 0.0);
-    vec3 tt = (vec3(sign(d.x), sign(d.y), 1.0)*size*vec3(0.5,0.5,1.0) - p) / (d + vec3(1e-5));
-    float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
-    vec3 q = p + d*t; vec3 n = q/size;
-    vec3 wall = mix(vec3(0.62,0.42,0.24), vec3(0.3,0.42,0.42), step(0.55,id2));
-    float shade = 0.75;
-    if (n.y < -0.49) shade = 0.28; else if (n.y > 0.49) shade = 0.55 + 1.6*step(length(vec2(n.x, n.z-0.5)*vec2(3.0,1.6)), 0.28);
-    else if (abs(n.x) > 0.49) shade = 0.45;
-    else {
-      float cab = step(q.y, -size.y*0.12 + size.y*0.2*rh(vec3(floor(q.x*1.7), id*31.0, 1.0)));
-      shade = mix(0.85, 0.16, cab);
-      ${shop ? 'float shelf = step(0.86, fract(q.y*1.8)); float goods = step(0.45, rh(vec3(floor(q.x*5.0), floor(q.y*1.8), id*9.0))) * step(fract(q.y*1.8), 0.6); shade = 0.9 - 0.75*shelf - 0.55*goods;' : ''}
-    }
-    shade *= 1.0 - 0.45*clamp(t/8.0, 0.0, 1.0);
-    float lit = step(id, ${litShare.toFixed(2)});
-    float blind = step(1.0 - rh(vRC+3.0)*0.75, vRU.y) * step(0.45, rh(vRC+11.0));
-    float slat = 0.55 + 0.45*step(0.35, fract(vRU.y*vRS.y*11.0));
-    vec3 room = wall*shade*mix(0.012, ${shop ? '1.25' : '0.85'}*(0.45+rh(vRC+5.0)), lit);
-    room = mix(room, wall*mix(0.02, 0.4, lit)*slat, blind);
-    totalEmissiveRadiance += room;
-  }`);
+    sh.uniforms.tInterior = { value: coastTexture(shop ? 'shop' : 'room') };
+    sh.uniforms.uPaneNight = W.sky.mat.uniforms.uNight;
+    const vary = 'varying vec3 vPaneEye; varying vec2 vPaneUV, vPaneVariation;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      mat4 paneMatrix = modelMatrix * instanceMatrix;
+      vec3 bay = paneMatrix[3].xyz;
+      vec3 viewRay = cameraPosition - (paneMatrix * vec4(position, 1.0)).xyz;
+      vPaneEye = vec3(dot(viewRay, normalize(paneMatrix[0].xyz)),
+        dot(viewRay, normalize(paneMatrix[1].xyz)), dot(viewRay, normalize(paneMatrix[2].xyz)));
+      vPaneUV = uv;
+      vPaneVariation = fract(sin(vec2(dot(bay, vec3(12.9898, 63.37, 78.233)),
+        dot(bay, vec3(41.73, 7.11, 17.13)))) * 43758.5453);
+    `);
+    sh.fragmentShader = vary + 'uniform sampler2D tInterior; uniform float uPaneNight;\n' +
+      WINDOW_PHOTO_GLSL + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 paneRay = normalize(vPaneEye);
+      float face = clamp(paneRay.z, 0.0, 1.0);
+      vec2 interiorUV = vPaneUV * 0.65 + 0.175 - clamp(paneRay.xy / max(face, 0.25), -1.4, 1.4) * 0.15;
+      vec3 interior = windowPhoto(tInterior, interiorUV, vPaneVariation.x);
+      float lit = step(vPaneVariation.y, ${litShare.toFixed(2)});
+      float interiorLight = mix(${shop ? '0.085, 0.48' : '0.065, 0.38'}, lit);
+      interiorLight *= mix(0.42, 1.0, uPaneNight);
+      float reveal = smoothstep(0.13, 0.76, face);
+      totalEmissiveRadiance += interior * interiorLight * reveal;
+    `);
   };
-  m.customProgramCacheKey = () => 'room' + litShare + shop;
+  m.customProgramCacheKey = () => 'photographicPane' + litShare + shop;
   return m;
 }
 function boardTexture(k) { // horizontal shop boards, same invented glyphs

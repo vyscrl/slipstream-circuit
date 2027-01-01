@@ -328,30 +328,9 @@ function buildNycKit(scene, M) {
       brick: new THREE.MeshStandardMaterial({ map: maps.brick, roughness: 0.92 }),
       trim: new THREE.MeshStandardMaterial({ map: maps.trim, roughness: 0.82 }),
       store: new THREE.MeshStandardMaterial({ map: maps.trim, color: 0x929f97, roughness: 0.69 }),
-      glass: new THREE.MeshStandardMaterial({
-        color: 0x202a33, emissive: 0xe3cdb3, emissiveMap: coastTexture('room'),
-        emissiveIntensity: 0.27, roughness: 0.28, metalness: 0.3,
-      }),
-      storeGlass: new THREE.MeshStandardMaterial({
-        color: 0x343c40, emissiveMap: coastTexture('shop'), emissive: 0xf5dfc0,
-        emissiveIntensity: 0.65, metalness: 0.12, roughness: 0.32,
-      }),
+      glass: roomGlass(0.44, false),
+      storeGlass: roomGlass(0.65, true),
     };
-    for (const material of [materials.glass, materials.storeGlass]) {
-      material.onBeforeCompile = shader => {
-        const varying = 'varying float vWindowLight;\n';
-        shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
-          #include <begin_vertex>
-          vec3 bay = instanceMatrix[3].xyz;
-          float seed = fract(sin(dot(bay, vec3(12.9898, 63.37, 78.233))) * 43758.5453);
-          vWindowLight = 0.24 + 0.76 * smoothstep(0.12, 0.86, seed);
-        `);
-        shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-          #include <emissivemap_fragment>
-          totalEmissiveRadiance *= vWindowLight;
-        `);
-      };
-    }
     const makeGeometry = (pos, nor) => {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(decode(pos, Float32Array), 3));
