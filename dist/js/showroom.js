@@ -91,8 +91,41 @@ function dress(car, env) {
 }
 const carReady = car => !car.spec.model || car.ready;
 
+// A car seen for the first time has shaders to build, and drawing it before they are ready froze the menu for up to half a second.
+// So they are built behind the current car, and it only rolls in once the graphics driver reports them finished.
+function warmCar(car) {
+  if (car.warm === true) return true;
+  const R = SHOW.renderer, gl = R.getContext(), done = R.extensions.get('KHR_parallel_shader_compile');
+  if (!car.warm) {
+    const here = car.root.parent, at = car.root.position.clone(), textures = new Set();
+    dress(car, SHOW.env);
+    car.root.position.set(0, -400, 0); SHOW.scene.add(car.root);
+    R.setRenderTarget(post ? post.rt : null); R.compile(SHOW.scene, SHOW.cam); R.setRenderTarget(null);
+    if (here) here.add(car.root); else SHOW.scene.remove(car.root);
+    car.root.position.copy(at);
+    car.root.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (m[k] && m[k].image) textures.add(m[k]); });
+    car.warm = { textures: [...textures], programs: R.info.programs.slice(), since: performance.now() };
+  }
+  const w = car.warm;
+  for (const began = performance.now(); w.textures.length;) { R.initTexture(w.textures.pop()); if (performance.now() - began > 5) return false; } // a few uploads a frame
+  if (done && performance.now() - w.since < 2500 && !w.programs.every(p => !p.program || gl.getProgramParameter(p.program, done.COMPLETION_STATUS_KHR))) return false;
+  car.warm = true; return true;
+}
+// while the menu idles, get the next cars in the direction of travel ready, so the next press is instant
+function prefetchCars(dt) {
+  if (SHOW.t < 1 || SHOW.want !== SHOW.car || (SHOW.rest = (SHOW.rest || 0) + dt) < 0.12) return;
+  const group = groupOf(), at = group.indexOf(carIdx);
+  if (at < 0) return;
+  for (const step of [1, -1, 2]) {
+    const i = group[(at + step * SHOW.dir + group.length * 2) % group.length];
+    if (i === carIdx) continue;
+    const built = carsBuilt[i], car = getCar(i);
+    if (!built) { SHOW.rest = 0; return; } // building was this round's work
+    if (carReady(car) && car.warm !== true) warmCar(car);
+  }
+}
 function showroomSelect(car, dir) {
-  SHOW.want = car; SHOW.dir = dir || 1;
+  SHOW.want = car; SHOW.dir = dir || 1; SHOW.rest = 0;
 }
 function showroomLeave() {
   for (const c of [SHOW.car, SHOW.out, SHOW.want]) if (c) { SHOW.scene.remove(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.visible = true; if (W.envRT) dress(c, W.envRT.texture); }
@@ -101,15 +134,16 @@ function showroomLeave() {
 
 function updateShowroom(dt) {
   const cam = SHOW.cam;
+  prefetchCars(dt);
   // swap only once the next car has arrived, so the stage is never empty
-  if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want)) {
+  if (SHOW.want && SHOW.want !== SHOW.car && carReady(SHOW.want) && warmCar(SHOW.want)) {
     if (SHOW.out) SHOW.scene.remove(SHOW.out.root);
     SHOW.out = SHOW.car; SHOW.car = SHOW.want; SHOW.t = SHOW.out ? 0 : 0.75; SHOW.pulse = 1; SHOW.paint = -1;
     const c = SHOW.car, s = c.spec; hallName(makerOf(s), modelOf(s));
     const hall = HALL.find(h => h[0].test(s.name)); SHOW.goalA.setHex(hall[1]).convertSRGBToLinear(); SHOW.goalB.setHex(hall[2]).convertSRGBToLinear();
     c.root.position.set(0, 0, 40); c.root.rotation.set(0, 0, 0); c.root.visible = true; SHOW.scene.add(c.root); dress(c, SHOW.env);
   }
-  $('spin').classList.toggle('hide', !SHOW.want || carReady(SHOW.want));
+  $('spin').classList.toggle('hide', !SHOW.want || SHOW.want === SHOW.car || SHOW.want.warm === true);
   SHOW.t = Math.min(1, SHOW.t + dt / 0.36);
   if (!SHOW.held) SHOW.spin += (0.16 - SHOW.spin) * Math.min(1, dt * 1.5);
   SHOW.yaw += SHOW.spin * dt * (SHOW.held ? 0 : 1);

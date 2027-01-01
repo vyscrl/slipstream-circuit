@@ -21,6 +21,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 #loading i{width:min(300px,60vw);height:3px;background:var(--line);overflow:hidden}
 #loading i::after{content:"";display:block;height:100%;width:40%;background:linear-gradient(90deg,transparent,var(--hot),var(--amber));animation:sweep .9s linear infinite}
 @keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+#loadMap{font-size:15px;font-weight:900;font-style:italic;letter-spacing:.34em;text-transform:uppercase}#loadTip{font-size:11px;letter-spacing:.1em;color:var(--mute);max-width:420px;padding:0 20px}
 
 #menu{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(6,5,14,.72),rgba(6,5,14,.3) 26%,transparent 40%),linear-gradient(180deg,rgba(6,5,14,.72),transparent 24%,transparent 46%,rgba(6,5,14,.9))}
 #menu button,#menu .glass{pointer-events:auto}
@@ -144,7 +145,7 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 </head>
 <body>
 <canvas id="c"></canvas><div class="vig"></div>
-<div id="loading"><div class="wordmark"><b>Visceral's</b><span>RACE</span></div><i></i></div>
+<div id="loading"><div class="wordmark"><b>Visceral's</b><span>RACE</span></div><i></i><p id="loadMap"></p><p id="loadTip"></p></div>
 <div id="menu">
   <div class="logo wordmark"><b>Visceral's</b><span>RACE</span></div>
   <div class="sub"></div>
@@ -231,6 +232,9 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 <script defer src="js/route-picker.js"></script>
 <script defer src="js/holo.js"></script>
 <script defer src="js/vicenight.js"></script>
+<script defer src="js/options.js"></script>
 <script defer src="js/main.js"></script>
+<script defer src="js/hud.js"></script>
+<script defer src="js/menu-plus.js"></script>
 </body>
 </html>

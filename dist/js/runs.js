@@ -3,7 +3,7 @@
 const RUN = (() => {
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const HARD = 8, LEG = 3 * 1609.34; // closing speed (m/s) that counts as a crash; metres driven in each tour city
+  const HARD = 8, legLength = () => (OPT.leg || 3) * 1609.34; // closing speed (m/s) that counts as a crash; metres driven in each tour city
   const TOUR = ['rio', 'miami', 'nyc', 'london', 'paris', 'dubai', 'hongkong', 'tokyo', 'sydney', 'sf']; // eastward; cities without a map are skipped
   const KMH = 3.6, MPH = 2.23694, MILE = 1609.34;
   const GOALS = [
@@ -59,7 +59,7 @@ const RUN = (() => {
     if (crashed && (crashed += dt) > 1.6) { if (stuck()) recover(); if (crashed > 4) crashed = 0; }
     if (r.time - savedAt > 2 || r.time < savedAt) { savedAt = r.time; keep(); }
     if (R.mode === 'run') tickLap(dt);
-    if (R.mode === 'tour') { tour.legDist += d; tour.total += d; if (tour.legDist >= LEG) arrive(); }
+    if (R.mode === 'tour') { tour.legDist += d; tour.total += d; if (tour.legDist >= legLength()) arrive(); }
     else if (GOALS[goal % GOALS.length][1](r) >= 1) { toast('Goal complete: ' + GOALS[goal % GOALS.length][0]); goal++; save('visceralGoal', goal); r.fast = r.fastBest = r.faster = r.fasterBest = 0; }
     paint();
   };
@@ -108,8 +108,8 @@ const RUN = (() => {
     record = true; all[slot()] = Math.round(R.r.dist); save('visceralRuns', all);
   }
   function paint() {
-    const on = R.mode === 'tour', done = on ? tour.legDist / LEG : GOALS[goal % GOALS.length][1](R.r);
-    const text = on ? `${W.map.name.toUpperCase()}  ·  STOP ${tour.leg % cities().length + 1}/${cities().length}  ·  ${dist(Math.max(0, LEG - tour.legDist))} TO GO` : GOALS[goal % GOALS.length][0];
+    const on = R.mode === 'tour', done = on ? tour.legDist / legLength() : GOALS[goal % GOALS.length][1](R.r);
+    const text = on ? `${W.map.name.toUpperCase()}  ·  STOP ${tour.leg % cities().length + 1}/${cities().length}  ·  ${dist(Math.max(0, legLength() - tour.legDist))} TO GO` : GOALS[goal % GOALS.length][0];
     if (bar.firstChild.textContent !== text) bar.firstChild.textContent = text;
     bar.children[1].firstChild.style.width = Math.min(100, done * 100).toFixed(1) + '%';
     lapReadout.hidden = on;
@@ -147,7 +147,9 @@ const RUN = (() => {
     if (['Enter', 'Space'].includes(code)) travel();
     return true;
   };
-  function setMode(m) { R.mode = m; save('visceralMode', m); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
+  function setMode(m) { R.mode = m; save('visceralMode', m); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); R.onChange && R.onChange(); }
+  R.tourInfo = () => Object.assign({ cities: cities(), legLength: legLength() }, tour);
+  R.resetTour = () => { Object.assign(tour, { leg: 0, lap: 0, legDist: 0, total: 0 }); save('visceralTour', tour); };
 
   R.init = () => {
     const css = document.createElement('style');

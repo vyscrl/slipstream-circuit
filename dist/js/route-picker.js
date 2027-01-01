@@ -64,7 +64,10 @@ const ROUTE_CSS = `
 .rp-go{padding:13px;border-radius:8px;font-size:15px;font-weight:900;font-style:italic;letter-spacing:.24em;color:#1a0710;background:linear-gradient(100deg,#ff2f6d,#ffb02e)}
 .rp-go:hover{filter:brightness(1.12)}
 
-.rp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(118px,calc((100% - 30px)/4));gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:3px;scrollbar-width:none}
+.rp-side{display:flex;flex-direction:column;gap:10px;min-height:0}
+.rp-filters{display:flex;gap:6px;flex-wrap:wrap}.rp-filters button{padding:6px 12px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.18em;background:rgba(255,255,255,.07)}.rp-filters button.on{background:#f6f4ff;color:#100a18}
+.rp-card[hidden]{display:none}.rp-card u{position:absolute;right:8px;bottom:8px;z-index:1;text-decoration:none;font-size:9px;font-weight:800;letter-spacing:.12em;color:#7dffb0;text-shadow:0 1px 6px #000}
+.rp-grid{flex:1;align-content:start;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(118px,calc((100% - 30px)/4));gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:3px;scrollbar-width:none}
 .rp-card{position:relative;overflow:hidden;min-width:0;text-align:left;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:var(--art) center/cover;color:#fff;transition:border-color .12s,box-shadow .12s,transform .12s}
 .rp-card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,6,16,.15),transparent 35%,rgba(5,6,16,.92))}
 .rp-card span{position:absolute;left:11px;right:8px;bottom:8px;z-index:1;text-shadow:0 1px 6px #000}
@@ -94,7 +97,7 @@ const ROUTE_CSS = `
   .rp-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(84px,calc((100% - 12px)/3));gap:6px}
   .rp-card span{left:7px;right:5px;bottom:5px}
   .rp-card b{font-size:11.5px;white-space:normal;line-height:1.1}
-  .rp-card small,.rp-card em{display:none}
+  .rp-card small,.rp-card em,.rp-card u{display:none}
   .rp-card[aria-current]::before{content:"✓";right:5px;top:5px}
 }
 @media (max-height:640px){#menu .sub{display:none}.opts{z-index:3}.opts .track.route-launch{order:-1}#routeOpen i{display:none}#routeOpen span{padding:6px 10px;letter-spacing:.18em}#routeOpen strong{letter-spacing:.02em;font-size:13px}}
@@ -123,7 +126,7 @@ addEventListener('DOMContentLoaded', () => {
   picker.innerHTML = `<header><h2 id="routePickerTitle">SELECT ROUTE</h2><p>ARROWS TO BROWSE · ENTER TO PICK · ESC TO GO BACK</p><button id="routePickerClose" type="button">CLOSE</button></header>
     <section class="rp-hero" aria-live="polite"><div class="rp-shot"></div><div class="rp-info"><h3></h3><p class="rp-blurb"></p><div class="rp-chips"><span></span><span></span><span></span></div>
     <div class="rp-label">ON THE ROAD</div><ul class="rp-sights"></ul><div class="rp-meta"><canvas width="240" height="120" aria-hidden="true"></canvas><p></p></div><button class="rp-go" type="button"></button></div></section>
-    <div class="rp-grid"></div>`;
+    <div class="rp-side"><nav class="rp-filters"></nav><div class="rp-grid"></div></div>`;
   const $p = s => picker.querySelector(s);
   const shot = $p('.rp-shot'), title = $p('h3'), blurb = $p('.rp-blurb'), chips = picker.querySelectorAll('.rp-chips span'),
     sights = $p('.rp-sights'), outline = $p('canvas').getContext('2d'), meta = $p('.rp-meta p'), go = $p('.rp-go'), grid = $p('.rp-grid');
@@ -168,6 +171,8 @@ addEventListener('DOMContentLoaded', () => {
     text.append(el('b', '', m.name), el('small', '', m.blurb));
     card.append(el('em', '', f.weather === 'Dry' || f.time.includes(f.weather) ? f.time : f.time + ' · ' + f.weather), text);
     paintArt(card, i);
+    const best = bestRun(m.id);
+    if (best) card.append(el('u', '', 'BEST ' + distance(best)));
     card.addEventListener('pointerdown', e => { touchPreview = e.pointerType === 'touch' && i !== shown; });
     card.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && i !== shown) show(i); });
     card.addEventListener('focus', () => show(i));
@@ -177,6 +182,20 @@ addEventListener('DOMContentLoaded', () => {
     return card;
   });
   cards[chosen].setAttribute('aria-current', 'true');
+  const FILTERS = [['ALL ROUTES', () => true], ['NIGHT', f => (TODS.find(t => t.name === f.time) || {}).night >= 0.5], ['DAY & DUSK', f => (TODS.find(t => t.name === f.time) || {}).night < 0.5], ['WET', f => f.weather === 'Rain' || f.weather === 'Downpour'], ['NEVER DRIVEN', (f, i) => !bestRun(MAPS[i].id)]];
+  const filters = $p('.rp-filters');
+  FILTERS.forEach(([label, test], k) => {
+    const b = el('button', k ? '' : 'on', label);
+    b.type = 'button';
+    b.onclick = () => {
+      [...filters.children].forEach(c => c.classList.toggle('on', c === b));
+      cards.forEach((c, i) => { c.hidden = !test(facts[i], i); });
+      const first = cards.findIndex(c => !c.hidden);
+      if (first >= 0 && cards[shown].hidden) show(first);
+    };
+    filters.append(b);
+  });
+  const visible = () => cards.map((c, i) => i).filter(i => !cards[i].hidden);
 
   function show(i) {
     cards[shown].classList.remove('hl');
@@ -239,21 +258,26 @@ addEventListener('DOMContentLoaded', () => {
     const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -2, KeyW: -2, ArrowDown: 2, KeyS: 2 }[e.code];
     if (!step) return;
     e.preventDefault();
-    let next = shown;
-    if (Math.abs(step) === 1) next = (shown + step + cards.length) % cards.length;
+    const list = visible();
+    if (!list.length) return;
+    let at = list.indexOf(shown);
+    if (Math.abs(step) === 1) at = (at + step + list.length) % list.length;
     else {
-      const columns = cards.filter(c => c.offsetTop === cards[0].offsetTop).length || 1;
-      const to = shown + (step > 0 ? columns : -columns);
+      const columns = list.filter(i => cards[i].offsetTop === cards[list[0]].offsetTop).length || 1;
+      const to = at + (step > 0 ? columns : -columns);
       // the last row is short: going down from above the gap lands on the last map
-      if (to >= 0 && to < cards.length) next = to;
-      else if (step > 0 && Math.floor(shown / columns) < Math.floor((cards.length - 1) / columns)) next = cards.length - 1;
+      if (to >= 0 && to < list.length) at = to;
+      else if (step > 0 && Math.floor(at / columns) < Math.floor((list.length - 1) / columns)) at = list.length - 1;
     }
+    const next = list[Math.max(0, at)];
     cards[next].focus();
     show(next);
   });
   launch.addEventListener('keydown', e => e.stopPropagation());
 
   paintLaunch();
+  // fetch the pictures once the menu has settled, so the tile and the picker are never blank
+  setTimeout(() => (window.requestIdleCallback || setTimeout)(loadThumbs), 1500);
   track.classList.add('route-launch');
   track.replaceChildren(launch);
   document.body.append(picker);
