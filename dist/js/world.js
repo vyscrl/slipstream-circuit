@@ -618,10 +618,19 @@ function applyTod() {
   if (W.hills) W.hills.material.color.copy(t.fog).multiplyScalar(0.4).add(C(0x10141c)).lerp(C(W.map.hill), 0.35).multiplyScalar(0.55 + 0.45 * (1 - t.night));
 }
 function regenEnv() {
-  const sc = new THREE.Scene(), m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), W.sky.mat); m.scale.setScalar(50); sc.add(m);
-  (W.envExtras || []).forEach(o => sc.add(o));
-  const pm = new THREE.PMREMGenerator(W.renderer); const rt = (W.map.canyon && CY.envRT) || pm.fromScene(sc, 0.02); pm.dispose();
-  if (W.envRT && W.envRT !== rt) W.envRT.dispose();
+  // Reserve the photographed night environment for dark presets.
+  let rt = W.map.canyon && W.tod.night >= 0.72 ? CY.envRT : null;
+  if (!rt) {
+    const sc = new THREE.Scene();
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), W.sky.mat);
+    sc.add(sky);
+    (W.envExtras || []).forEach(o => sc.add(o));
+    const pm = new THREE.PMREMGenerator(W.renderer);
+    rt = pm.fromScene(sc, 0.02);
+    pm.dispose();
+    sky.geometry.dispose();
+  }
+  if (W.envRT && W.envRT !== rt && (!W.map.canyon || W.envRT !== CY.envRT)) W.envRT.dispose();
   W.envRT = rt; W.scene.environment = rt.texture;
   ENV_MATS.forEach(mt => { mt.envMap = rt.texture; mt.needsUpdate = true; });
   W.bMat.envMap = rt.texture; W.shopMat.envMap = rt.texture; W.waterMat.envMap = rt.texture; W.waterMat.needsUpdate = true;

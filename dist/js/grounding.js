@@ -11,12 +11,18 @@ function setupShadows(renderer, quality) {
   s.bias = -0.00015; s.normalBias = 0.05;
 }
 
-const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3(), SUN_FLOOR = 0.84;
+const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3();
+const sunShadowFloor = () => lerp(0.67, 0.84, sstep(0.35, 0.85, W.tod.night));
 // the shadow box sits ahead of the camera and moves in whole texels, so edges do not crawl
 function followSun(car) {
   const s = W.sun, d = _sd.copy(W.sunDir), e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, lead = GROUND.half * 0.6;
   // a street between towers only gets sun from fairly high up; a low light direction left every road in the dark
-  if (d.y < SUN_FLOOR) { const flat = Math.hypot(d.x, d.z) || 1, k = Math.sqrt(1 - SUN_FLOOR * SUN_FLOOR) / flat; d.set(d.x * k, SUN_FLOOR, d.z * k); }
+  const floor = sunShadowFloor();
+  if (d.y < floor) {
+    const flat = Math.hypot(d.x, d.z) || 1;
+    const k = Math.sqrt(1 - floor * floor) / flat;
+    d.set(d.x * k, floor, d.z * k);
+  }
   d.normalize();
   _sc.set(car.x - e[8] / l * lead, 0, car.z - e[10] / l * lead);
   _sr.set(d.z, 0, -d.x).normalize(); _su.crossVectors(d, _sr).normalize();
@@ -157,7 +163,7 @@ function tendGrass(view) {
 function finishGround(scene, renderer, quality) {
   setupShadows(renderer, quality);
   // open sky fills what the buildings shade. The colour is lifted, since weather.js rewrites the intensity every frame
-  if (W.map.canyon) applyTod = (base => function () { base(); const k = 1 + 1.3 * (1 - W.tod.night); W.hemi.color.multiplyScalar(k); W.hemi.groundColor.multiplyScalar(k); })(applyTod);
+  if (W.map.canyon) applyTod = (base => function () { base(); const k = 1 + 0.45 * (1 - W.tod.night); W.hemi.color.multiplyScalar(k); W.hemi.groundColor.multiplyScalar(k); })(applyTod);
   scene.traverse(o => { if (o.isMesh) castFrom(o); });
   if (!W.map.canyon) return;
   contactPatches();

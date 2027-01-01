@@ -35,7 +35,7 @@ function landmark(scene, M, s, lat) {
     m.position.set(x, y, z); m.rotation.y = ry; group.add(m); return m;
   };
   const done = () => {
-    for (const [name, list] of parts) { const m = new THREE.Mesh(mergeSurf(list, 1 / 26), M[name]); m.receiveShadow = true; group.add(m); }
+    for (const [name, list] of parts) { const m = new THREE.Mesh(mergeSurf(list, 1 / 26), M[name]); m.receiveShadow = true; m.castShadow = m.material.isMeshStandardMaterial; group.add(m); }
     scene.add(group); PLACES.groups.push({ g: group, x: q.x, z: q.z });
   };
   return { group, add, box, cyl, strut, panel, done, q };

@@ -317,7 +317,7 @@ function updatePedestrians(dt, view, ps) {
   const cast = clamp((W.tod.sunI - 1.3) / 1.4, 0, 1) * (1 - clamp(W.night * 1.6, 0, 1)) * (rain ? 0 : 1);
   casts.material.opacity = 0.68 * cast;
   // the same lifted sun as the real shadows (grounding.js), so people and posts throw matching lengths
-  const up = Math.max(sun.y, SUN_FLOOR), castLength = clamp(1.75 * Math.sqrt(1 - up * up) / up, 0.5, 3.4), castHeading = Math.atan2(-sun.x, -sun.z);
+  const up = Math.max(sun.y, sunShadowFloor()), castLength = clamp(1.75 * Math.sqrt(1 - up * up) / up, 0.5, 3.4), castHeading = Math.atan2(-sun.x, -sun.z);
   const lampOn = W.tod.lamp * 1.9, shopOn = clamp(W.tod.win, 0, 1.3) * 0.42;
   const ready = avatars.filter(Boolean);
   for (const a of ready) a.near.count = a.far.count = 0;

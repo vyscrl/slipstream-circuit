@@ -140,6 +140,12 @@ function brooklynBridge(scene, M, centre) {
       t.strut('dark', at(u, lat * 0.85, 1.2), at(u + 7, lat * 0.85, 1.2), 0.1);
       t.strut('dark', at(u, lat * 0.85, 0), at(u, lat * 0.85, 1.2), 0.1);
     }
+    for (let u = from; u < from + 70; u += 14) {
+      t.strut('dark', at(u, -12.6, 7.8), at(u, 12.6, 7.8), 0.21);
+      for (const side of [-1, 1]) {
+        t.strut('steel', at(u, side * 12.6, 6.1), at(u, side * 8, 7.8), 0.13);
+      }
+    }
     for (let u = from; u < from + 70; u += 14) for (const lat of [-11, 11]) t.add('lit', new THREE.SphereGeometry(0.22, 6, 4).translate(...at(u, lat, 3.2).toArray()));
     t.done();
   }
@@ -215,7 +221,13 @@ function decoHotel(t, k) { // pastel Art Deco: stacked eyebrow ledges, a central
   for (const x of [-w / 2, w / 2]) t.cyl(body, 1.6, 1.6, h, x * 0.9, h / 2, 2.3, 16);
   for (let f = 1; f <= floors; f++) {
     const y = f * 3.5 + 0.4;
-    t.box('white', w + 0.8, 0.22, 1.5, 0, y, 3); t.box(neon, w + 0.9, 0.09, 0.09, 0, y - 0.15, 3.8);
+    // The eyebrow and its neon follow the rounded corner bays.
+    t.box('white', w * 0.9, 0.22, 1.87, 0, y, 3.235);
+    t.box(neon, w * 0.9, 0.065, 0.07, 0, y - 0.11, 4.1);
+    for (const x of [-w * 0.45, w * 0.45]) {
+      t.cyl('white', 1.87, 1.87, 0.22, x, y, 2.3, 24);
+      t.cyl(neon, 1.81, 1.81, 0.065, x, y - 0.11, 2.3, 24);
+    }
   }
   t.box(body, 4.2, h + 5, 1.4, 0, (h + 5) / 2, 3.1);
   for (const x of [-2.2, 2.2]) t.box(neon, 0.12, h + 5, 0.12, x, (h + 5) / 2, 3.85);
