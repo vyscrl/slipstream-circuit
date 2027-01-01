@@ -9,12 +9,18 @@ function leafTex(kind) {
     const bloom = kind === 'sakura' || kind === 'jacaranda';
     // ragged sprays instead of one disc: several twigs, leaves gathered along them, sky showing between
     const sprays = [];
-    for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + r() * 0.5, d = 96 + r() * 112; sprays.push([256 + Math.cos(a) * d, 256 + Math.sin(a) * d * 0.92]); }
-    x.strokeStyle = 'rgba(62,44,30,.92)'; x.lineCap = 'round';
-    for (const [ex, ey] of sprays) { x.lineWidth = 4.5; x.beginPath(); x.moveTo(256, 268); x.quadraticCurveTo((256 + ex) / 2 + (r() - 0.5) * 70, (256 + ey) / 2 - 30, ex, ey); x.stroke(); }
+    for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + r() * 0.5, d = 96 + r() * (bloom ? 82 : 112); sprays.push([256 + Math.cos(a) * d, 256 + Math.sin(a) * d * 0.92]); }
+    x.strokeStyle = bloom ? 'rgba(108,62,65,.70)' : 'rgba(62,44,30,.92)'; x.lineCap = 'round';
+    for (const [ex, ey] of sprays) { x.lineWidth = bloom ? 2.8 : 4.5; x.beginPath(); x.moveTo(256, 268); x.quadraticCurveTo((256 + ex) / 2 + (r() - 0.5) * 70, (256 + ey) / 2 - 30, ex, ey); x.stroke(); }
     const leaf = (px, py, shade) => {
       const hue = base[0] + (r() - 0.5) * (bloom ? 16 : 30), sat = base[1] + (r() - 0.5) * 14, lum = base[2] + shade + (r() - 0.5) * (bloom ? 12 : 12) - (py - 256) * 0.028;
-      x.save(); x.translate(px, py); x.rotate(r() * TAU); x.fillStyle = `hsl(${hue},${sat}%,${lum}%)`;
+      x.save(); x.translate(px, py); x.rotate(r() * TAU);
+      if (bloom) {
+        const scale = (0.7 + 0.35 * r()) * (1 - 0.24 * sstep(120, 236, Math.hypot(px - 256, py - 256)));
+        x.scale(scale, scale);
+        x.globalAlpha = 0.77 + 0.23 * r();
+      }
+      x.fillStyle = `hsl(${hue},${sat}%,${lum}%)`;
       if (bloom) { for (let q = 0; q < 5; q++) { x.rotate(TAU / 5); x.beginPath(); x.ellipse(0, -6.5, 4.2, 7, 0, 0, TAU); x.fill(); } x.fillStyle = `hsl(${hue - 12},66%,${lum - 14}%)`; x.beginPath(); x.arc(0, 0, 2.2, 0, TAU); x.fill(); }
       else {
         const len = 11 + r() * 9, wid = len * (0.42 + r() * 0.14);
@@ -25,7 +31,9 @@ function leafTex(kind) {
     };
     // back layer in shadow, then the lit front: depth inside a single card
     for (const [count, shade, spread] of [[26, -13, 74], [22, -4, 62], [13, 7, 48]]) for (const [ex, ey] of sprays.concat([[256, 250], [220, 300], [300, 214]])) {
-      for (let i = 0; i < count; i++) { const a = r() * TAU, d = Math.sqrt(r()) * spread; leaf(clamp(ex + Math.cos(a) * d, 16, 496), clamp(ey + Math.sin(a) * d, 16, 496), shade); }
+      for (let i = 0; i < count; i++) { const a = r() * TAU, d = Math.sqrt(r()) * spread; const px = ex + Math.cos(a) * d, py = ey + Math.sin(a) * d;
+        if (bloom && Math.hypot(px - 256, py - 256) > 244) continue;
+        leaf(clamp(px, 16, 496), clamp(py, 16, 496), shade); }
     }
   }, { repeat: false, aniso: 4 });
 }
@@ -38,7 +46,7 @@ function frondTex(date) {
       const t = i / leaflets, px = 14 + t * 470, len = 122 * Math.pow(Math.sin(Math.PI * (0.06 + t * 0.9)), 0.6);
       for (const sg of [-1, 1]) {
         const l = len * (0.82 + r() * 0.22), rake = (date ? 46 : 62) * (0.55 + t * 0.7) + r() * 14, wide = 4.2;
-        x.fillStyle = date ? `hsl(${80 + r() * 18},${22 + r() * 12}%,${26 + r() * 15}%)` : r() < 0.05 ? `hsl(${32 + r() * 12},36%,${22 + r() * 10}%)` : `hsl(${92 + r() * 22},${30 + r() * 14}%,${14 + r() * 14}%)`;
+        x.fillStyle = date ? `hsl(${80 + r() * 18},${22 + r() * 12}%,${26 + r() * 15}%)` : r() < 0.05 ? `hsl(${32 + r() * 12},36%,${22 + r() * 10}%)` : `hsl(${92 + r() * 22},${30 + r() * 14}%,${23 + r() * 15}%)`;
         x.beginPath(); x.moveTo(px - wide, mid); x.quadraticCurveTo(px + rake * 0.25, mid + sg * l * 0.62, px + rake, mid + sg * l); x.quadraticCurveTo(px + rake * 0.45 + wide, mid + sg * l * 0.55, px + wide, mid); x.fill();
       }
     }
@@ -133,7 +141,12 @@ function broadleaf(seed, spec, far) {
     q.setFromEuler(e.set((r() - 0.5) * 2.4, r() * TAU, (r() - 0.5) * 2.4));
     const depth = clamp(at.clone().sub(centre).length() / spec.rx, 0, 1), up = clamp((at.y - spec.cy) / spec.ry * 0.5 + 0.55, 0, 1), ao = (0.3 + 0.42 * depth + 0.42 * up) * dim;
     const vs = corner.map(v => v.clone().multiplyScalar(size / 2).applyQuaternion(q).add(at));
-    for (const i of [0, 1, 2, 0, 2, 3]) { const p = vs[i]; leaf[0].push(p.x, p.y, p.z); leaf[1].push(n.x, n.y, n.z); leaf[2].push(...uvs[i]); leaf[3].push(ao * (1 + warm), ao, ao * (1 - warm)); }
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      const p = vs[i];
+      const normal = spec.leaf === 'sakura' ? n.clone().addScaledVector(p.clone().sub(at), 0.85 / size).normalize() : n;
+      leaf[0].push(p.x, p.y, p.z); leaf[1].push(normal.x, normal.y, normal.z);
+      leaf[2].push(...uvs[i]); leaf[3].push(ao * (1 + warm), ao, ao * (1 - warm));
+    }
   };
   const cards = Math.round(spec.cards * (far ? 0.28 : 0.72)), grow = far ? 1.55 : 1;
   for (const c of clumps) {
@@ -195,7 +208,7 @@ const TREE_KINDS = {
   lime: (s, far) => broadleaf(s, { leaf: 'lime', fork: 2.6, cy: 5.0, rx: 1.65, ry: 2.0, clump: 0.9, cards: 24, size: 0.95, droop: 0.3 }, far),
   deep: (s, far) => broadleaf(s, { leaf: 'deep', fork: 2.9, cy: 5.2, rx: 2.6, ry: 1.35, clump: 1.0, cards: 26, size: 1.1, droop: 0.7 }, far),
   maple: (s, far) => broadleaf(s, { leaf: 'maple', fork: 2.6, cy: 4.9, rx: 1.9, ry: 1.55, clump: 0.92, cards: 24, size: 0.96, droop: 0.3 }, far),
-  sakura: (s, far) => broadleaf(s, { leaf: 'sakura', fork: 2.3, cy: 4.7, rx: 2.55, ry: 1.25, clump: 0.95, cards: 28, size: 0.98, droop: 0.9 }, far),
+  sakura: (s, far) => broadleaf(s, { leaf: 'sakura', fork: 2.3, cy: 4.7, rx: 2.55, ry: 1.25, clump: 1.08, cards: 28, size: 0.91, droop: 0.9 }, far),
   jacaranda: (s, far) => broadleaf(s, { leaf: 'jacaranda', fork: 3.0, cy: 5.5, rx: 2.45, ry: 1.4, clump: 0.95, cards: 26, size: 1.02, droop: 0.6 }, far),
   palm: (s, far) => palmTree(s, false, far),
   date: (s, far) => palmTree(s, true, far),
@@ -223,7 +236,7 @@ function foliageMaterials() {
     M[k].userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide });
   }
   for (const [name, m] of Object.entries(M)) {
-    const leafy = !name.endsWith('bark');
+    const leafy = !name.endsWith('bark'), palm = name === 'frond', blossom = name === 'sakura';
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, TREE_U);
       sh.vertexShader = 'uniform float uTime; varying float vHigh;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -238,10 +251,16 @@ function foliageMaterials() {
         // both faces of a leaf card share the crown's outward normal
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
         // street lamps warm the underside of the crown at night
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * uUp * (1.0 - smoothstep(3.0, 7.5, vHigh));\n float through = pow(max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0), 3.0);\n totalEmissiveRadiance += diffuseColor.rgb * uSun * (0.12 + 0.75 * through) * (1.0 - uNight);');
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * uUp * (1.0 - smoothstep(3.0, 7.5, vHigh));\n float through = pow(max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0), 3.0);\n totalEmissiveRadiance += diffuseColor.rgb * uSun * (0.12 + 0.75 * through) * (1.0 - uNight);
+ ${palm ? `// High fronds still catch cool skylight and diffuse light reflected off the street.
+ vec3 fill = mix(vec3(0.27, 0.37, 0.56), vec3(0.67, 0.55, 0.32), abs(normal.y));
+ totalEmissiveRadiance += diffuseColor.rgb * fill * uNight * (0.14 + 0.84 * uUp);` : blossom ? `
+ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.36, 0.48) * uUp * (0.12 + rim * 0.62);` : ''}`);
     };
     m.extensions = { derivatives: true };
-    m.customProgramCacheKey = () => 'tree-' + leafy + !!m.map;
+    m.customProgramCacheKey = () => 'tree-' + leafy + !!m.map + palm + blossom;
   }
   return M;
 }
