@@ -19,7 +19,10 @@ const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (i
   const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
 let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, 1.1) : prMax; // Auto climbs from here: dropping from the top stutters the first seconds
 let post = null;
-function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+const UPSCALE = QS.get('upscale') !== '0';
+// The scene and the renderer stay at pr, so point sizes and reflections follow it; only the canvas is made finer
+// (up to 1.5) and the post chain upscales into it, which is far sharper than the browser stretching a pr canvas.
+function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) { post.size(innerWidth * pr, innerHeight * pr); const out = Math.min(window.devicePixelRatio || 1, 1.5); if (UPSCALE && out > pr * 1.04) { canvas.width = Math.floor(innerWidth * out); canvas.height = Math.floor(innerHeight * out); } } if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 initMats();
