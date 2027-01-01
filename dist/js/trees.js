@@ -33,11 +33,12 @@ function leafTex(kind) {
 function frondTex(date) {
   return canvasTex(512, 256, (x, w, h) => {
     const r = localRand(date ? 4141 : 4040), mid = h / 2;
-    for (let i = 0; i < 66; i++) {
-      const t = i / 66, px = 14 + t * 470, len = 122 * Math.pow(Math.sin(Math.PI * (0.06 + t * 0.9)), 0.6);
+    const leaflets = date ? 66 : 88;
+    for (let i = 0; i < leaflets; i++) {
+      const t = i / leaflets, px = 14 + t * 470, len = 122 * Math.pow(Math.sin(Math.PI * (0.06 + t * 0.9)), 0.6);
       for (const sg of [-1, 1]) {
-        const l = len * (0.82 + r() * 0.22), rake = (date ? 46 : 62) * (0.55 + t * 0.7) + r() * 14, wide = date ? 4.2 : 6.2;
-        x.fillStyle = date ? `hsl(${80 + r() * 18},${22 + r() * 12}%,${26 + r() * 15}%)` : `hsl(${88 + r() * 26},${44 + r() * 18}%,${20 + r() * 17}%)`;
+        const l = len * (0.82 + r() * 0.22), rake = (date ? 46 : 62) * (0.55 + t * 0.7) + r() * 14, wide = 4.2;
+        x.fillStyle = date ? `hsl(${80 + r() * 18},${22 + r() * 12}%,${26 + r() * 15}%)` : r() < 0.05 ? `hsl(${32 + r() * 12},36%,${22 + r() * 10}%)` : `hsl(${92 + r() * 22},${30 + r() * 14}%,${14 + r() * 14}%)`;
         x.beginPath(); x.moveTo(px - wide, mid); x.quadraticCurveTo(px + rake * 0.25, mid + sg * l * 0.62, px + rake, mid + sg * l); x.quadraticCurveTo(px + rake * 0.45 + wide, mid + sg * l * 0.55, px + wide, mid); x.fill();
       }
     }
@@ -53,18 +54,22 @@ function barkTex(kind) { // 'bark' furrowed, 'plane' patchy, 'palm' fine leaf-sc
     const blot = (n, col, a, rw, rh) => { for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${col},${a * (0.4 + r() * 0.6)})`; x.beginPath(); x.ellipse(r() * w, r() * h, rw * (0.4 + r()), rh * (0.4 + r()), 0, 0, TAU); x.fill(); } };
     if (kind === 'plane') { blot(46, '164,158,130', 0.65, 20, 34); blot(34, '92,84,66', 0.55, 17, 30); blot(20, '132,140,104', 0.5, 14, 22); }
     else blot(60, '30,22,16', 0.16, 12, 40);
-    if (kind === 'palm') for (let y = 0; y < h; y += 26) { // soft rings, broken and a little uneven
-      for (let px = 0; px < w; px += 16) { const j = Math.sin(px * 0.05 + y) * 3 + r() * 2; x.fillStyle = 'rgba(52,42,32,.34)'; x.fillRect(px, y + j, 17, 2.5); x.fillStyle = 'rgba(214,202,180,.22)'; x.fillRect(px, y + j + 3, 17, 4); }
+    if (kind === 'palm') for (let y = 6; y < h - 6; y += 16 + r() * 14) { // continuous wavy leaf-scar rings
+      for (const [dy, lw, style] of [[0, 3, 'rgba(52,42,32,.3)'], [2.5, 1.5, 'rgba(214,202,180,.28)']]) {
+        x.strokeStyle = style; x.lineWidth = lw; x.beginPath();
+        for (let px = 0; px <= w; px += 16) x[px ? 'lineTo' : 'moveTo'](px, y + dy + Math.sin(px * TAU / w * 2 + y) * 3);
+        x.stroke();
+      }
     }
     if (kind === 'date') for (let row = 0; row < 14; row++) for (let i = 0; i < 8; i++) { // stubs of old fronds
       const px = i * 32 + (row % 2) * 16, py = row * (h / 14);
       x.fillStyle = 'rgba(32,20,10,.6)'; x.beginPath(); x.moveTo(px - 17, py); x.lineTo(px, py + 30); x.lineTo(px + 17, py); x.lineTo(px, py + 17); x.fill();
       x.fillStyle = 'rgba(206,170,118,.4)'; x.beginPath(); x.moveTo(px - 14, py); x.lineTo(px, py + 16); x.lineTo(px + 14, py); x.lineTo(px, py + 8); x.fill();
     }
-    const furrows = kind === 'bark' ? 150 : 60;
+    const furrows = kind === 'bark' ? 150 : kind === 'palm' ? 900 : 60;
     for (let i = 0; i < furrows; i++) { // vertical grain
       let px = r() * w, py = r() * h; const len = 30 + r() * (kind === 'bark' ? 110 : 50);
-      x.strokeStyle = r() < 0.62 ? `rgba(22,15,10,${kind === 'bark' ? 0.55 : 0.22})` : 'rgba(198,182,160,.24)'; x.lineWidth = 1 + r() * (kind === 'bark' ? 3.5 : 1.5);
+      x.strokeStyle = r() < 0.62 ? `rgba(22,15,10,${kind === 'bark' ? 0.55 : 0.22})` : 'rgba(198,182,160,.24)'; x.lineWidth = kind === 'palm' ? 0.6 + r() * 0.8 : 1 + r() * (kind === 'bark' ? 3.5 : 1.5);
       x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (r() - 0.5) * 9; py += len / 4; x.lineTo(px, py); } x.stroke();
     }
     for (let i = 0; i < 2600; i++) { x.fillStyle = r() < 0.55 ? 'rgba(20,14,10,.3)' : 'rgba(210,196,172,.18)'; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 3); }
@@ -171,13 +176,13 @@ function palmTree(seed, date, far) {
       if (p.y < CLEAR_Y + 0.5 && Math.hypot(p.x, p.z) > 1.6) p.y = CLEAR_Y + 0.5 + (CLEAR_Y + 0.5 - p.y) * 0.06;
       spine.push(p);
     }
-    const dead = !date && f >= count - 3, shade = dead ? 0.62 : 1.18 - age * 0.5, width = date ? 0.56 : 0.82, twist = (r() - 0.5) * 0.3;
+    const dead = !date && f >= count - 3, shade = dead ? 0.62 : date ? 1.18 - age * 0.5 : 0.92 - age * 0.45, width = date ? 0.56 : 0.82, twist = (r() - 0.5) * 0.3;
     for (let k = 0; k < fs; k++) for (const sg of [-1, 1]) {
       // two halves hung from the spine: leaflets fall away from it, so the frond has volume from any side
-      const edge = i => spine[i].clone().addScaledVector(side, sg * width).add(V3(0, (date ? 0.14 : -0.36) - sg * twist * (i / fs), 0));
+      const edge = i => spine[i].clone().addScaledVector(side, sg * width).add(V3(0, (date ? 0.14 : -0.5) - sg * twist * (i / fs), 0));
       const quad = [[spine[k], k / fs, 0.5], [spine[k + 1], (k + 1) / fs, 0.5], [edge(k + 1), (k + 1) / fs, sg > 0 ? 1 : 0], [edge(k), k / fs, sg > 0 ? 1 : 0]];
       const n = V3(0, 1, 0).addScaledVector(side, sg * 0.6).addScaledVector(dir, 0.35).normalize();
-      for (const i of [0, 1, 2, 0, 2, 3]) { const [p, u, v] = quad[i]; leaf[0].push(p.x, p.y, p.z); leaf[1].push(n.x, n.y, n.z); leaf[2].push(u, v); if (dead) leaf[3].push(shade * 1.9, shade * 0.95, shade * 0.45); else leaf[3].push(shade, shade, shade * 0.96); }
+      for (const i of [0, 1, 2, 0, 2, 3]) { const [p, u, v] = quad[i], sh = !date && v === 0.5 ? shade * 0.65 : shade; leaf[0].push(p.x, p.y, p.z); leaf[1].push(n.x, n.y, n.z); leaf[2].push(u, v); if (dead) leaf[3].push(sh * 1.9, sh * 0.95, sh * 0.45); else leaf[3].push(sh, sh, sh * 0.96); }
     }
   }
   const out = [{ geo: geoFrom(...wood), mat: date ? 'datebark' : 'palmbark' }, { geo: geoFrom(...leaf), mat: date ? 'datefrond' : 'frond' }];

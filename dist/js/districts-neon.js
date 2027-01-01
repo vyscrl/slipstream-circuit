@@ -27,84 +27,23 @@ const NEON = (() => {
   }));
   const adCell = k => [(k % 2) * 0.5, (k / 2 | 0) * 0.25, 0.5, 0.25];
 
-  // Layered architectural holographic projections for Tokyo: HUD rings, katakana telemetry, refined koi, cyber-visor, lotus
-  const holoAtlas = () => atlas(1024, 512, x => {
-    x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 512); x.lineCap = x.lineJoin = 'round';
-    const line = (col, w, pts, close) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); if (close) x.closePath(); x.stroke(); };
-    const curve = (col, w, a, b, c, d) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(...a); x.bezierCurveTo(...b, ...c, ...d); x.stroke(); };
-    const hudFrame = (o, col, label, kana) => {
-      x.save(); x.globalAlpha = 0.45; x.strokeStyle = col; x.lineWidth = 2;
-      x.strokeRect(o + 12, 16, 232, 480);
-      x.setLineDash([6, 6]); x.beginPath(); x.arc(o + 128, 256, 104, 0, TAU); x.stroke(); x.setLineDash([]);
-      x.fillStyle = col; x.font = '700 11px sans-serif'; x.textAlign = 'left';
-      x.fillText(label, o + 20, 34);
-      x.textAlign = 'right'; x.fillText('LIVE · 4K', o + 236, 486);
-      x.globalAlpha = 0.55; x.font = '800 16px sans-serif'; x.textAlign = 'center';
-      for (let i = 0; i < kana.length; i++) x.fillText(kana[i], o + 26, 120 + i * 24);
-      x.restore();
-    };
-    // 0: luminous cyber koi with layered translucent gradient & fin trails
-    { const o = 0; hudFrame(o, '#4ce8ff', 'NEO-TOKYO 01', '東京未来市場');
-      const g = x.createRadialGradient(o + 128, 220, 12, o + 128, 240, 130);
-      g.addColorStop(0, 'rgba(255,140,210,0.85)'); g.addColorStop(0.55, 'rgba(255,48,140,0.38)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
-      const body = [[128, 56], [164, 108], [174, 186], [156, 274], [136, 344], [128, 376], [120, 344], [100, 274], [82, 186], [92, 108]];
-      x.fillStyle = 'rgba(255,80,170,0.52)'; x.beginPath(); body.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.closePath(); x.fill();
-      line('#ff76c2', 5, body, true); line('#fff0fa', 2, body, true);
-      for (let y = 132; y < 326; y += 22) for (let i = -2; i <= 2; i++) { x.strokeStyle = 'rgba(255,220,240,0.68)'; x.lineWidth = 2; x.beginPath(); x.arc(128 + i * 22 + (y / 22 % 2) * 11, y, 12, 0.25, Math.PI - 0.25); x.stroke(); }
-      for (const f of [-1, 1]) {
-        curve('#62f0ff', 5, [128 + f * 44, 160], [128 + f * 108, 168], [128 + f * 118, 224], [128 + f * 92, 260]);
-        curve('#62f0ff', 4, [128, 368], [128 + f * 32, 412], [128 + f * 102, 414], [128 + f * 78, 478]);
-        curve('#fff', 2.5, [128 + f * 14, 68], [128 + f * 36, 36], [128 + f * 66, 44], [128 + f * 82, 74]);
-      } }
-    // 1: high-tech visor silhouette with crisp HUD telemetry
-    { const o = 256; hudFrame(o, '#ff54b0', 'VISOR-OS 9.4', '電脳都市新宿');
-      const g = x.createRadialGradient(o + 128, 190, 12, o + 128, 220, 130);
-      g.addColorStop(0, 'rgba(70,224,255,0.65)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
-      const head = [[o + 128, 56], [o + 190, 92], [o + 206, 186], [o + 182, 286], [o + 128, 330], [o + 74, 286], [o + 50, 186], [o + 66, 92]];
-      x.fillStyle = 'rgba(28,175,255,0.34)'; x.beginPath(); head.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.closePath(); x.fill();
-      line('#50e0ff', 5, head, true); line('#e8fbff', 1.8, head, true);
-      // Sleek curved illuminated visor bar
-      x.fillStyle = '#e8fbff'; x.fillRect(o + 58, 158, 140, 32);
-      x.fillStyle = '#48d8ff'; x.fillRect(o + 66, 168, 124, 12);
-      for (let i = 0; i < 6; i++) { x.fillStyle = '#ff54b0'; x.fillRect(o + 74 + i * 20, 171, 10, 6); }
-      for (const f of [-1, 1]) {
-        x.strokeStyle = '#ff58b0'; x.lineWidth = 4; x.beginPath(); x.arc(o + 128 + f * 86, 174, 18, 0, TAU); x.stroke();
-        line('#50e0ff', 4, [[o + 128 + f * 30, 322], [o + 128 + f * 34, 378], [o + 128 + f * 106, 430], [o + 128 + f * 112, 480]]);
-      }
-      for (let y = 392; y < 480; y += 18) line('rgba(255,90,175,0.75)', 2, [[o + 88, y], [o + 168, y]]); }
-    // 2: orbital wave rings & dynamic dancer silhouette
-    { const o = 512; hudFrame(o, '#b87cff', 'SOUND LABS', '音楽波動渋谷');
-      const g = x.createRadialGradient(o + 128, 250, 16, o + 128, 250, 130);
-      g.addColorStop(0, 'rgba(186,96,255,0.68)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
-      for (let r = 34; r <= 104; r += 18) { x.strokeStyle = r % 36 ? 'rgba(80,224,255,0.75)' : 'rgba(255,96,200,0.75)'; x.lineWidth = 3; x.beginPath(); x.ellipse(o + 128, 260, r, r * 0.42, -0.25 + r * 0.004, 0, TAU); x.stroke(); }
-      x.fillStyle = '#ffe8ff'; x.beginPath(); x.arc(o + 128, 114, 24, 0, TAU); x.fill();
-      line('#ffe2ff', 9, [[o + 128, 142], [o + 124, 232]]);
-      curve('#ffe2ff', 6, [o + 126, 158], [o + 74, 168], [o + 46, 122], [o + 72, 74]);
-      curve('#ffe2ff', 6, [o + 130, 160], [o + 178, 184], [o + 214, 164], [o + 212, 114]);
-      for (let i = 0; i < 4; i++) curve('#60e8ff', 2.5, [o + 26, 290 + i * 32], [o + 92, 210 + i * 28], [o + 162, 344 + i * 18], [o + 230, 274 + i * 28]); }
-    // 3: radiant golden cyber-lotus with concentric energy discs
-    { const o = 768; hudFrame(o, '#ffc24a', 'SOLARIS SKY', '光輝蓮華銀座');
-      const g = x.createRadialGradient(o + 128, 270, 10, o + 128, 270, 126);
-      g.addColorStop(0, 'rgba(255,204,90,0.72)'); g.addColorStop(0.6, 'rgba(255,80,150,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
-      for (let k = -4; k <= 4; k++) {
-        const a = k * 0.34, cx = o + 128 + Math.sin(a) * 108, cy = 326 - Math.cos(a) * 180;
-        curve('#ffc858', 5, [o + 128, 326], [o + 128 + Math.sin(a - 0.45) * 116, 326 - Math.cos(a - 0.45) * 116], [cx - 18, cy + 38], [cx, cy]);
-        curve('#ffc858', 5, [o + 128, 326], [o + 128 + Math.sin(a + 0.45) * 116, 326 - Math.cos(a + 0.45) * 116], [cx + 18, cy + 38], [cx, cy]);
-        curve('#fff4d0', 1.8, [o + 128, 326], [o + 128 + Math.sin(a) * 86, 326 - Math.cos(a) * 110], [cx, cy + 28], [cx, cy]);
-      }
-      for (let i = 0; i < 4; i++) {
-        x.strokeStyle = i % 2 ? '#ff5ca8' : '#52e4ff'; x.lineWidth = 4;
-        x.beginPath(); x.ellipse(o + 128, 356 + i * 32, 108 - i * 20, 22 - i * 4, 0, 0, TAU); x.stroke();
-      } }
-    const soft = document.createElement('canvas'); soft.width = 128; soft.height = 64; soft.getContext('2d').drawImage(x.canvas, 0, 0, 128, 64);
-    x.globalCompositeOperation = 'lighter'; x.drawImage(soft, 0, 0, 1024, 512); x.globalCompositeOperation = 'source-over';
+  // soft additive glows (black adds nothing): 'spot' spills round a sign board, 'strip' wraps a neon tube run
+  const spotTex = () => atlas(128, 128, x => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128);
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#999'); g.addColorStop(0.75, '#333'); g.addColorStop(1, '#000');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   });
+  const stripTex = () => atlas(128, 64, x => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, 128, 64);
+    const g = x.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, '#000'); g.addColorStop(0.28, '#2a2a2a'); g.addColorStop(0.5, '#fff'); g.addColorStop(0.72, '#2a2a2a'); g.addColorStop(1, '#000');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 64);
+    for (let i = 0; i < 12; i++) { x.fillStyle = `rgba(0,0,0,${1 - i / 12})`; x.fillRect(i, 0, 1, 64); x.fillRect(127 - i, 0, 1, 64); }
+  });
+  const haloMat = map => new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 
-  // Hong Kong & Tokyo backlit acrylic lightbox street signs: weathered aluminum frames, bilingual badges, tube glow
+  // Hong Kong & Tokyo street signs: bent neon tubes on dark backing, with a few backlit acrylic lightboxes
   const signAtlas = () => atlas(1024, 1024, x => {
     const r = localRand(8521);
     const cols = ['#e8382e', '#28d886', '#f24b92', '#f2a830', '#38ccf2', '#df3228', '#a87cf0', '#30d484'];
@@ -117,22 +56,35 @@ const NEON = (() => {
       g.addColorStop(0, solid ? 'rgba(255,248,225,0.28)' : 'rgba(255,255,255,0.08)');
       g.addColorStop(1, 'rgba(0,0,0,0.42)');
       x.fillStyle = g; x.fillRect(px, py, w, h);
-      // Dark anodized aluminum outer housing + double inner neon piping
+      if (solid) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(px, py, w, h); }
+      // Dark anodized aluminum outer housing + rounded double neon tube
       x.strokeStyle = '#252a32'; x.lineWidth = 8; x.strokeRect(px + 2, py + 2, w - 4, h - 4);
-      x.strokeStyle = solid ? '#fff4d6' : base; x.lineWidth = 5; x.strokeRect(px + 9, py + 9, w - 18, h - 18);
-      x.strokeStyle = solid ? 'rgba(255,255,255,0.45)' : base; x.globalAlpha = 0.55; x.lineWidth = 2; x.strokeRect(px + 15, py + 15, w - 30, h - 30); x.globalAlpha = 1;
+      for (const [inset, width] of [[11, 5], [19, 3]]) {
+        const ring = () => {
+          const x0 = px + inset, y0 = py + inset, x1 = px + w - inset, y1 = py + h - inset, q = 12;
+          x.beginPath(); x.moveTo(x0 + q, y0); x.arcTo(x1, y0, x1, y1, q); x.arcTo(x1, y1, x0, y1, q); x.arcTo(x0, y1, x0, y0, q); x.arcTo(x0, y0, x1, y0, q); x.closePath();
+        };
+        x.shadowColor = base; x.shadowBlur = 16; x.strokeStyle = solid ? '#fff4d6' : base; x.lineWidth = width; ring(); x.stroke();
+        x.shadowBlur = 0; x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = width * 0.35; ring(); x.stroke();
+      }
       // Subtle vertical rain streaks & grime
       for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(0,0,0,${0.06 + r() * 0.1})`; x.fillRect(px + r() * w, py + r() * h * 0.4, 1 + r() * 2, 12 + r() * h * 0.4); }
     };
-    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = x.lineCap = 'round';
+    // one glyph run as a glass tube: coloured glow, then a near-white hot core
+    const neonText = (t, cx, cy, col, max) => {
+      x.shadowColor = col; x.shadowBlur = 24; x.strokeStyle = col; x.lineWidth = 7; x.strokeText(t, cx, cy, max);
+      x.shadowBlur = 0; x.strokeStyle = '#fff6f0'; x.lineWidth = 2.5; x.strokeText(t, cx, cy, max);
+    };
     tall.forEach(([t, sub], k) => {
       const px = k * 128, col = cols[k], solid = k % 3 === 0;
       tubeBg(px, 0, 128, 512, col, solid);
       x.fillStyle = solid ? '#fff8e2' : col;
       const n = t.length, step = 370 / n;
-      x.font = `900 ${Math.min(82, step * 0.84)}px sans-serif`;
+      x.font = `${solid ? 900 : 500} ${Math.min(82, step * 0.84)}px sans-serif`;
       for (let i = 0; i < n; i++) {
-        x.shadowColor = solid ? 'rgba(0,0,0,0.45)' : col; x.shadowBlur = solid ? 6 : 12;
+        if (!solid) { neonText(t[i], px + 64, 48 + step * (i + 0.5), col); continue; }
+        x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 6;
         x.fillText(t[i], px + 64, 48 + step * (i + 0.5));
       }
       x.shadowBlur = 0;
@@ -144,8 +96,9 @@ const NEON = (() => {
       const px = (k % 2) * 512, py = 512 + (k / 2 | 0) * 128, col = cols[(k + 3) % 8], solid = k % 3 === 1;
       tubeBg(px, py, 512, 128, col, solid);
       x.fillStyle = solid ? '#fff8e2' : col;
-      x.shadowColor = solid ? 'rgba(0,0,0,0.45)' : col; x.shadowBlur = solid ? 6 : 12;
-      x.font = '900 66px sans-serif'; x.fillText(t, px + 256, py + 52, 440);
+      x.font = `${solid ? 900 : 500} 66px sans-serif`;
+      if (solid) { x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 6; x.fillText(t, px + 256, py + 52, 440); }
+      else neonText(t, px + 256, py + 52, col, 440);
       x.shadowBlur = 0;
       x.fillStyle = solid ? 'rgba(255,248,225,0.88)' : '#dfe8f5';
       x.font = '700 18px sans-serif'; x.fillText(sub, px + 256, py + 98, 420);
@@ -160,21 +113,12 @@ const NEON = (() => {
     x.fillText('NASDAQ 21,484 ▲   ◆  S&P 500 6,128 ▲  ◆  BROADWAY 8PM  ◆', 10, 34, 1004);
   }));
 
-  const HOLO_VS = `varying vec2 vUv; varying vec3 vC; varying float vD; varying float vY;
-    void main(){ vUv=uv; vC=color; vec4 w=modelMatrix*vec4(position,1.0); vY=w.y; vec4 mv=viewMatrix*w; vD=length(mv.xyz); gl_Position=projectionMatrix*mv; }`;
-  const HOLO_FS = `uniform sampler2D map; uniform float uTime; varying vec2 vUv; varying vec3 vC; varying float vD; varying float vY;
-    void main(){ vec2 uv=vUv; uv.x+=step(0.985,fract(vY*0.11-uTime*0.7))*0.004; vec3 t=texture2D(map,uv).rgb;
-      float scan=0.62+0.38*step(0.4,fract(vY*2.4-uTime*1.6)); float breathe=0.9+0.1*sin(uTime*2.1+vY*0.21);
-      float fade=(1.0-smoothstep(230.0,380.0,vD))*smoothstep(4.0,22.0,vD);
-      gl_FragColor=vec4(t*vC*scan*breathe, smoothstep(0.03,0.55,max(t.r,max(t.g,t.b)))*0.92*fade); }`;
-
   function materials() {
     const basic = o => new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, o));
     return {
       solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.6, envMapIntensity: 1.1 }),
       glow: basic(),
       glass: basic({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }),
-      holoMat: map => new THREE.ShaderMaterial({ vertexShader: HOLO_VS, fragmentShader: HOLO_FS, uniforms: { map: { value: map }, uTime: { value: 0 } }, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     };
   }
 
@@ -281,36 +225,40 @@ const NEON = (() => {
   // a screen or sign facing the oncoming driver, turned `turn` radians toward the road
   const facing = (p, g, x, y, z, turn = 0) => p.place(g, x, y, z, 0, Math.PI + Math.sign(x || 1) * turn, 0);
 
-  return { uvCell, collector, maglev, adAtlas, adCell, holoAtlas, signAtlas, tallCell, wideCell, tickerTex, lin, flat, plane, facing, sites, busy, wrapD, rot, ADS };
+  return { uvCell, collector, maglev, adAtlas, adCell, spotTex, stripTex, haloMat, signAtlas, tallCell, wideCell, tickerTex, lin, flat, plane, facing, sites, busy, wrapD, rot, ADS };
 })();
 
-// ---------- Tokyo: neon torii, lantern runs, giant holograms, layered billboards, a maglev ----------
+// ---------- Tokyo: neon torii, lantern runs, LED screens, a maglev ----------
 defineDistrict('tokyo', api => {
   const { lin, flat, plane, facing, busy, wrapD } = NEON, col = NEON.collector(api), r = localRand(31415), L = W.L;
-  const holo = col.M.holoMat(NEON.holoAtlas()), signs = new THREE.MeshBasicMaterial({ map: NEON.signAtlas(), vertexColors: true }), ads = new THREE.MeshBasicMaterial({ map: NEON.adAtlas(), vertexColors: true });
+  const halo = NEON.haloMat(NEON.stripTex()), ads = new THREE.MeshBasicMaterial({ map: NEON.adAtlas(), vertexColors: true });
   const sites = NEON.sites();
   const overpassAt = [], kabuki = 0.21 * L;
   for (let s = 190; s < L; s += 260) if (Math.abs(wrapD(s - 0.21 * L)) > 60 && Math.abs(wrapD(s - 0.35 * L)) > 60) overpassAt.push(s);
   const taken = (s, pad) => busy(overpassAt, s, pad) || busy(sites, s, pad) || Math.abs(wrapD(s - kabuki)) < pad + 8 || goldenGate(s, pad);
 
   const PINK = flat(2.3, 0.12, 0.75), CYAN = flat(0.1, 1.5, 1.9), RED = flat(2.4, 0.16, 0.08), DARK = lin('#3a1418');
+  const PINK_CORE = flat(2.8, 1.1, 1.9), RED_CORE = flat(2.8, 0.9, 0.6);
+  // wet-air glow just behind a tube running from (x0,y0) to (x1,y1)
+  const aura = (p, c, x0, y0, x1, y1, z) => p.put('halo', p.place(plane(Math.hypot(x1 - x0, y1 - y0) + 0.5, 1.2), (x0 + x1) / 2, (y0 + y1) / 2, z, 0, Math.PI, -Math.atan2(y1 - y0, x1 - x0)), c.clone().multiplyScalar(0.18));
   // neon torii gates: posts on the pavements, everything across the road above 9 m
   const arches = [];
   for (let s = 105; s < L - 40; s += 150) {
     let at = s; for (let k = 0; k < 6 && taken(at, 16); k++) at += 14;
     if (taken(at, 16)) continue;
     arches.push(at);
-    for (const [dz, c] of [[0, RED], [7, PINK]]) {
+    for (const [dz, c, core] of [[0, RED, RED_CORE], [7, PINK, PINK_CORE]]) {
       const p = col.at(at + dz);
       for (const f of [-1, 1]) {
         p.post(f * 12.7, 0, 11.4, 0.38, DARK);
-        p.box('glow', c, 0.14, 10.6, 0.14, f * 12.25, 5.5, -0.1);
+        p.box('glow', core, 0.08, 10.6, 0.08, f * 12.25, 5.5, -0.1); aura(p, c, f * 12.25, 0.2, f * 12.25, 10.8, -0.05);
         // kasagi: the upswept top rail
         p.bar('solid', DARK, f * 0, 12.55, f * 8, 12.8, 0.75, 0, 1.0); p.bar('solid', DARK, f * 8, 12.8, f * 14.6, 13.9, 0.75, 0, 1.0);
-        p.bar('glow', c, f * 0, 13.0, f * 8, 13.25, 0.2, -0.52); p.bar('glow', c, f * 8, 13.25, f * 14.6, 14.35, 0.2, -0.52);
+        p.bar('glow', core, f * 0, 13.0, f * 8, 13.25, 0.09, -0.52); p.bar('glow', core, f * 8, 13.25, f * 14.6, 14.35, 0.09, -0.52);
+        aura(p, c, f * 0, 13.0, f * 8, 13.25, -0.51); aura(p, c, f * 8, 13.25, f * 14.6, 14.35, -0.51);
       }
-      p.box('solid', DARK, 25.6, 0.55, 0.6, 0, 10.4, 0); p.box('glow', c, 25.4, 0.16, 0.12, 0, 10.05, -0.34);
-      for (const x of [-4.2, 4.2]) p.box('glow', c, 0.16, 1.7, 0.16, x, 11.55, -0.2);
+      p.box('solid', DARK, 25.6, 0.55, 0.6, 0, 10.4, 0); p.box('glow', core, 25.4, 0.08, 0.08, 0, 10.05, -0.34); aura(p, c, -12.7, 10.05, 12.7, 10.05, -0.31);
+      for (const x of [-4.2, 4.2]) p.box('glow', core, 0.08, 1.7, 0.08, x, 11.55, -0.2);
     }
   }
   // lantern runs between the gates
@@ -328,20 +276,20 @@ defineDistrict('tokyo', api => {
       }
     }
   }
-  // hologram giants standing over the kerbs, alternating sides
+  // LED screens on posts beside the kerbs, alternating sides
   let k = 0;
   for (let s = 60; s < L; s += 86, k++) {
     const sg = k % 2 ? 1 : -1; let at = s; for (let i = 0; i < 4 && (busy(overpassAt, at, 26) || busy(arches, at, 18)); i++) at += 13;
     if (goldenGate(at, 20) || busy(overpassAt, at, 22)) continue;
-    const p = col.at(at), h = 12 + r() * 3, w = h / 2, y = 7.3 + h / 2, x = sg * 5.2; // low enough to sit in the chase camera's frame
-    p.put('holo', facing(p, NEON.uvCell(plane(w, h), [(k % 4) / 4, 0, 0.25, 1]), x, y, 0, 0.3), flat(1.2, 1.2, 1.2));
-    // projector rig it stands on
-    p.box('solid', lin('#232a38'), 3.4, 0.4, 2.2, sg * 12.4, 7.55, 0); p.box('glow', CYAN, 3.5, 0.08, 2.3, sg * 12.4, 7.32, 0);
+    const p = col.at(at), w = 6, h = 3, y = 13.1 + r() * 1.5, x = sg * 10.4, a = sg * 0.3; // bottom edge stays above the lantern runs
+    p.put('ads', facing(p, NEON.uvCell(plane(w, h), NEON.adCell(k % 8)), x - Math.sin(a) * 0.22, y, -Math.cos(a) * 0.22, 0.3), flat(1.35, 1.35, 1.35));
+    p.box('solid', lin('#151a22'), w + 0.3, h + 0.3, 0.35, x, y, 0, 0, a, 0);
+    p.box('glow', CYAN, w + 0.3, 0.06, 0.4, x, y - h / 2 - 0.19, 0, 0, a, 0);
+    p.post(sg * 12.7, 0.45 - Math.sin(0.3) * 2.3, y, 0.22, lin('#232a38'));
   }
-  col.finish({ holo, signs, ads });
+  col.finish({ ads, halo });
   const inExpressway = s => { const f = (((s / L) % 1) + 1) % 1; return (f > 0.44 && f < 0.56) || (f > 0.9 && f < 0.99); };
   NEON.maglev(api, { lat: -10.6, y: 20.8, accent: CYAN, window: flat(0.5, 1.9, 2.3), dir: -1, speed: 34, skip: inExpressway });
-  api.tick((dt, time) => { holo.uniforms.uTime.value = time; });
 });
 
 // ---------- New York: curved LED walls, glass skybridges, a gold-lit maglev, searchlights ----------
@@ -350,7 +298,7 @@ defineDistrict('nyc', api => {
   const ads = new THREE.MeshBasicMaterial({ map: NEON.adAtlas(), vertexColors: true });
   const tick = NEON.tickerTex(), ticker = new THREE.MeshBasicMaterial({ map: tick, vertexColors: true });
   const sites = NEON.sites();
-  const GOLD = flat(2.0, 1.25, 0.28), WHITE = flat(1.5, 1.6, 1.75), BLUE = flat(0.15, 0.55, 2.3), STEEL = lin('#2c3340');
+  const GOLD = flat(2.0, 1.25, 0.28), BLUE = flat(0.15, 0.55, 2.3), STEEL = lin('#2c3340');
 
   // glass skybridges: lit floor and roof edges, a clear tube between, people-height mullions
   for (let s = 150; s < L - 40; s += 205) {
@@ -359,14 +307,16 @@ defineDistrict('nyc', api => {
     const p = col.at(at), y = 12.4 + (s % 3) * 1.6;
     p.box('solid', STEEL, 27, 0.55, 5.2, 0, y, 0); p.box('solid', STEEL, 27, 0.35, 5.6, 0, y + 3.5, 0);
     p.box('glow', GOLD, 26.8, 0.18, 0.14, 0, y - 0.2, -2.66); p.box('glow', GOLD, 26.8, 0.18, 0.14, 0, y - 0.2, 2.66);
-    p.box('glow', WHITE, 26.8, 0.1, 0.12, 0, y + 3.5, -2.84);
+    p.box('glow', flat(0.75, 0.8, 0.88), 26.8, 0.1, 0.12, 0, y + 3.5, -2.84);
     for (const x of [-7, 0, 7]) p.box('glow', flat(1.6, 1.35, 0.95), 3.6, 0.05, 1.1, x, y - 0.3, 0);
-    p.box('glass', flat(0.55, 0.75, 1.0), 26.6, 2.9, 4.6, 0, y + 1.85, 0);
+    p.box('glass', flat(0.08, 0.13, 0.22), 26.6, 2.9, 4.6, 0, y + 1.85, 0);
+    // a few lit doorways and shopfronts inside the corridor
+    for (const [x, k] of [[-10.5, 1], [-4.5, 0.55], [1.5, 0.8], [10.5, 0.4]]) p.box('glow', flat(0.42 * k, 0.27 * k, 0.12 * k), 2.1, 1.7, 0.08, x, y + 1.65, 0);
     for (let x = -12; x <= 12.1; x += 3) for (const z of [-2.35, 2.35]) p.box('solid', lin('#aab6c4'), 0.09, 3.0, 0.09, x, y + 1.85, z);
     p.box('glow', flat(0.9, 0.72, 0.45), 26.4, 0.1, 0.1, 0, y + 3.2, 0);
     // Attach live scrolling LED market/news ticker ribbons on BOTH faces of every NYC glass skybridge!
-    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(1.15, 1.15, 1.15));
-    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02,  2.68, 0, 0, 0), flat(1.15, 1.15, 1.15));
+    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(0.6, 0.6, 0.6));
+    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02,  2.68, 0, 0, 0), flat(0.6, 0.6, 0.6));
     for (const f of [-1, 1]) p.box('solid', STEEL, 1.2, 5.4, 6.2, f * 13.6, y + 1.7, 0);
   }
   col.finish({ ads, ticker });
@@ -391,18 +341,20 @@ defineDistrict('nyc', api => {
 defineDistrict('hongkong', api => {
   const { lin, flat, plane, facing, busy, wrapD } = NEON, L = W.L, r = localRand(85200), col = NEON.collector(api);
   const signs = new THREE.MeshBasicMaterial({ map: NEON.signAtlas(), vertexColors: true });
+  const halo = NEON.haloMat(NEON.spotTex());
   const sites = NEON.sites(), IRON = lin('#20242a');
   const NEONS = [flat(2.4, 0.18, 0.12), flat(0.15, 2.0, 0.75), flat(2.3, 0.2, 1.0), flat(2.2, 1.2, 0.15), flat(0.2, 1.4, 2.2)];
   const overpasses = []; for (let s = 0.42 * L; s < 0.52 * L; s += 190) overpasses.push(s);
   const bridges = [];
   for (let s = 130; s < L - 40; s += 230) { let at = s; for (let k = 0; k < 5 && (busy(sites, at, 18) || busy(overpasses, at, 30)); k++) at += 15; if (!(placeClear(at, -1, 6) || placeClear(at, 1, 6) || goldenGate(at, 20) || busy(sites, at, 16) || busy(overpasses, at, 25))) bridges.push(at); }
-  const tint = flat(1.3, 1.3, 1.3);
-  // a two-faced board with a neon surround
+  const tint = flat(1.7, 1.7, 1.7);
+  // a two-faced board with a thin neon surround and its spill in the wet air
   function board(p, x, y, z, w, h, c, edge) {
     p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z - 0.2, 0, Math.PI, 0), tint);
     p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z + 0.2, 0, 0, 0), tint);
     p.box('solid', IRON, w + 0.12, h + 0.12, 0.3, x, y, z);
-    for (const f of [-1, 1]) { p.box('glow', edge, 0.11, h + 0.3, 0.46, x + f * (w / 2 + 0.11), y, z); p.box('glow', edge, w + 0.33, 0.11, 0.46, x, y + f * (h / 2 + 0.11), z); }
+    for (const f of [-1, 1]) { p.box('glow', edge, 0.05, h + 0.22, 0.05, x + f * (w / 2 + 0.09), y, z - 0.23); p.box('glow', edge, w + 0.23, 0.05, 0.05, x, y + f * (h / 2 + 0.09), z - 0.23); }
+    p.put('halo', p.place(plane(w * 2, h * (h > w ? 1.4 : 2)), x, y, z + 0.26, 0, Math.PI, 0), edge.clone().multiplyScalar(0.15));
   }
   let n = 0;
   for (let s = 24; s < L - 6; s += 13, n++) {
@@ -437,7 +389,7 @@ defineDistrict('hongkong', api => {
     p.put('signs', p.place(NEON.uvCell(plane(10, 2.5), NEON.wideCell(i % 8)), 0, y + 1.0, -2.3, 0, Math.PI, 0), tint);
     for (const f of [-1, 1]) p.box('solid', TILE, 1.4, 5, 5.4, f * 13.6, y + 1.6, 0);
   });
-  col.finish({ signs });
+  col.finish({ signs, halo });
 });
 
 // ---------- Rain Canyon: tunnels of amber and teal light ----------
@@ -452,8 +404,8 @@ defineDistrict('canyon', api => {
     for (let i = 0; i < PROFILE.length - 1; i++) {
       const [x0, y0] = PROFILE[i], [x1, y1] = PROFILE[i + 1];
       p.bar('solid', DARK, x0 * 1.035, y0 * 1.03, x1 * 1.035, y1 * 1.03, 0.8, 0.1, 0.9);
-      p.bar(key, one, x0 * 0.995, y0 * 0.99, x1 * 0.995, y1 * 0.99, 0.55, -0.36, 0.22);
-      p.bar(key, one, x0 * 1.02, y0 * 1.015, x1 * 1.02, y1 * 1.015, 0.16, -0.62, 0.12);
+      p.bar(key, one, x0 * 0.995, y0 * 0.99, x1 * 0.995, y1 * 0.99, 0.16, -0.36, 0.08);
+      p.bar(key, one, x0 * 1.02, y0 * 1.015, x1 * 1.02, y1 * 1.015, 0.06, -0.4, 0.06);
     }
     for (const f of [-1, 1]) { const q = posAt(s, f * 12.9); colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.4 }); }
   }
@@ -469,7 +421,7 @@ defineDistrict('canyon', api => {
       for (const [j, key] of [[2, 'teal'], [6, 'teal'], [4, 'amber']]) {
         const [x, y] = PROFILE[j], a = posAt(s, x * 0.98), b = posAt(s + gap, x * 0.98), p = col.at(s + gap / 2), q = p.q;
         const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.atan2(q.tx, q.tz);
-        p.box(key, one, 0.14, 0.14, Math.hypot(b.x - a.x, b.z - a.z), x * 0.98, y * 0.98, 0, 0, yaw, 0);
+        p.box(key, one, 0.09, 0.09, Math.hypot(b.x - a.x, b.z - a.z), x * 0.98, y * 0.98, 0, 0, yaw, 0);
       }
       if (i % 2 === 0) {
         for (const [j0, j1] of [[1, 2], [6, 7]]) {
@@ -482,6 +434,6 @@ defineDistrict('canyon', api => {
   col.finish({ amber, teal });
   api.tick((dt, time) => {
     const k = 0.5 + 0.5 * Math.sin(time * 2.8);
-    amber.color.setRGB(1.75 + k * 0.55, 0.85 + k * 0.28, 0.16); teal.color.setRGB(0.10, 1.15 + (1 - k) * 0.42, 1.18 + (1 - k) * 0.42);
+    amber.color.setRGB(1.22 + k * 0.38, 0.6 + k * 0.2, 0.11); teal.color.setRGB(0.07, 0.8 + (1 - k) * 0.3, 0.83 + (1 - k) * 0.3);
   });
 });

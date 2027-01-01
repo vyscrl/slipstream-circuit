@@ -132,7 +132,7 @@ void main(){
 
   // ---- lit windows: single rooms near, lit floors and wings far off ----
   float office=glassTower+corp;
-  float share=min(mix(0.06,0.44,uNight)*(0.32+1.25*s4*s4),0.44);
+  float share=min(mix(0.06,0.44,uNight)*(0.32+1.25*s4*s4),0.28);
   float wing=h21(vec2(floor(id.x/5.0),id.y)+seed*71.0), room=h21(id+seed*157.0), flr=h21(vec2(id.y,seed*91.0));
   float onNear=step(1.0-share,mix(room*0.55+wing*0.45,flr*0.6+wing*0.4,office));
   float onMid=clamp(share+(mix(wing,flr,office)-0.5)*share*2.6,0.0,1.0);
@@ -146,18 +146,21 @@ void main(){
   lights*=bay*1.32*(1.0-0.35*office)*(1.0-0.65*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
   vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
-  float keep=glassTower>0.5?min(0.32+1.55*share,0.85):share*1.9;
+  float keep=glassTower>0.5?min(0.15+1.2*share,0.55):share*1.2;
   float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.4*office));
   gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
   vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.72,0.44),vec3(0.84,0.93,1.0),step(1.0-0.12-0.32*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
-  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.7:2.1)*(1.0-roof)*(1.0-mech),uPhoto);
+  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.0:1.3)*(1.0-roof)*(1.0-mech),uPhoto);
+  // whole floor blocks go dark and no two towers burn alike
+  lights*=mix(0.25,1.15,step(0.35,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.55+0.7*s3);
   // illuminated waterfront podium lobby & shopfronts along the quay edge
   float lobby=(1.0-smoothstep(8.0,11.0,y))*(1.0-roof);
   lights+=vec3(1.0,0.74,0.44)*lobby*pulse(u/4.0,0.08,0.92,fwidth(u/4.0))*uNight*0.62*step(0.2,h21(vec2(floor(u/10.0),seed)));
 
   // ---- crown light, architectural edge fins, and media walls ----
-  float top=step(vFace.z-2.6,vFace.y)*step(towerH-4.5,y+2.5)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.38)*top*step(0.68,fract(seed*41.0))*uNight*1.25;
+  float crownH=mix(2.0,9.0,s3);
+  float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.4,y)*(1.0-roof);
+  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.38)*top*step(0.4,fract(seed*41.0))*pulse(u/3.0,0.2,0.8,fwidth(u/3.0))*uNight*1.25;
   // Subtle vertical LED corner accent fins on modern glass towers
   float fin=step(0.91,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,22.0,y);
   float finEdge=step(abs(vFace.x),1.2);
@@ -181,6 +184,8 @@ void main(){
     float g=vn(vW.xz*0.35+seed*11.0)*0.6+vn(vW.xz*1.7)*0.4;
     c=mix(wall*0.45,vec3(0.22,0.21,0.2),0.5)*(0.7+0.6*g)*(sunL*diff+amb); lights=vec3(0.0);
   }
+
+  c+=uGlow*uNight*0.25*step(vFace.z-0.8,vFace.y)*(1.0-roof); // faint roofline rim
 
   // ---- atmospheric scattering: height-thinned, blue extinguished first, warm toward the sun ----
   float d=length(cameraPosition-vW);

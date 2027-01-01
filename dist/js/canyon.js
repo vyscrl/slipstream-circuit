@@ -229,9 +229,19 @@ function pavingTex(id) {
       }
     };
     if (id === 'rio') { // Copacabana wave mosaic
-      x.fillStyle = '#d8d2c4'; x.fillRect(0, 0, w, h); x.strokeStyle = '#26221f'; x.lineWidth = 64;
+      x.fillStyle = '#b7b0a2'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3a3631'; x.lineWidth = 64;
       for (let k = -1; k < 5; k++) { x.beginPath(); for (let py = 0; py <= h; py += 8) x[py ? 'lineTo' : 'moveTo'](k * 128 + 40 + Math.sin(py / h * TAU * 2) * 38, py); x.stroke(); }
-      for (let i = 0; i < 5200; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.2)'; x.fillRect(r() * w, r() * h, 5, 5); }
+      const cell = w / 48; // hand-set tesserae: each stone its own tone, joints broken row by row
+      for (let j = 0; j < 48; j++) {
+        const y = j * cell, off = r() * cell;
+        x.fillStyle = 'rgba(60,50,40,.35)'; x.fillRect(0, y, w, 1.2);
+        for (let i = -1; i < 48; i++) {
+          const px = i * cell + off + (r() - 0.5) * 3;
+          x.fillStyle = r() < 0.5 ? `rgba(30,22,14,${r() * 0.2})` : `rgba(255,248,232,${r() * 0.18})`; x.fillRect(px, y + 1.2, cell, cell - 1.2);
+          x.fillStyle = 'rgba(60,50,40,.35)'; x.fillRect(px, y, 1.2, cell);
+        }
+      }
+      for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(70,56,40,${0.05 + r() * 0.07})`; x.beginPath(); x.ellipse(r() * w, r() * h, 20 + r() * 60, 14 + r() * 40, r() * TAU, 0, TAU); x.fill(); } // dirt and wear
     } else if (id === 'nyc') slabs(2, 2, 52, 3, 40, '#22201e');
     else if (id === 'tokyo') { slabs(8, 8, 46, 6, 220, '#1c1e24'); x.fillStyle = '#c8a018'; x.fillRect(96, 0, 58, h); x.fillStyle = 'rgba(60,44,0,.45)'; for (let k = 0; k < 4; k++) x.fillRect(102 + k * 13, 0, 5, h); }
     else if (id === 'london') slabs(3, 5, 55, 9, 38, '#2a2823', true);
@@ -591,7 +601,7 @@ function buildCanyon(scene) {
     b.put(s, 'core', q.x, y, q.z, a, 27.4, 3, 3.6);
     for (let u = -11.2; u <= 11.3; u += BW) for (const f of [-1, 1]) b.put(s, 'shopPane', q.x + rx(q) * u + q.tx * f * 1.83, y, q.z + rz(q) * u + q.tz * f * 1.83, a + (f < 0 ? Math.PI : 0), BW - 0.3, 2.3, 1);
   });
-  for (let s = 95; s < W.L - 40; s += 165) across(s, 0, (q, a) => { // signal gantries
+  for (let s = 95; s < W.L - 40 && W.map.city !== 'rio'; s += 165) across(s, 0, (q, a) => { // signal gantries
     for (const u of [-8.3, 8.3]) { b.put(s, 'metal', q.x + rx(q) * u, 4.1, q.z + rz(q) * u, a, 0.28, 8.2, 0.28); colliderAdd({ kind: 'circle', x: q.x + rx(q) * u, z: q.z + rz(q) * u, r: 0.2 }); }
     b.put(s, 'metal', q.x, 8.05, q.z, a, 17, 0.2, 0.25); b.put(s, 'metal', q.x, 8.65, q.z, a, 17, 0.1, 0.14);
     for (const u of [-5.25, -1.8, 1.8, 5.25]) { const x = q.x + rx(q) * u, z = q.z + rz(q) * u; b.put(s, 'metal', x, 7.5, z, a, 0.95, 0.95, 0.3); b.put(s, 'arrow', x - q.tx * 0.17, 7.5, z - q.tz * 0.17, a + Math.PI, 0.82, 0.82, 1); }

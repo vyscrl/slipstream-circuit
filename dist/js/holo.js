@@ -82,17 +82,8 @@ void main(){
     float d1=abs((vUv.x-0.65)+((1.0-vUv.y)*ang1));
     float d2=abs((vUv.x-0.35)-((1.0-vUv.y)*ang2));
     float beam=exp(-d1*d1*160.0)*0.22+exp(-d2*d2*190.0)*0.16;
-    c+=mix(vec3(1.0,0.88,0.68),uTint,0.38)*beam*(0.55+0.45*vUv.y);
-  } else if(mode<1.5){
-    // pulsing animated audio-spectrum equalizer strip along bottom-left corner
-    if(vUv.x>0.04 && vUv.x<0.44 && vUv.y>0.045 && vUv.y<0.19){
-      float idx=floor((vUv.x-0.04)*65.0);
-      float local=fract((vUv.x-0.04)*65.0);
-      float amp=0.25+0.75*abs(sin(uTime*(4.2+mod(idx,5.0)*0.55)+idx*0.9+uPhase*5.0));
-      float bar=step(local,0.62)*step(vUv.y-0.045,amp*0.13);
-      c=mix(c,uTint*1.25+vec3(0.35),bar*0.85);
-    }
-  } else if(mode<2.5){
+    c+=mix(vec3(1.0,0.88,0.68),uTint,0.38)*beam*(0.55+0.45*vUv.y)*smoothstep(0.5,0.65,vUv.x); // off the type column
+  } else if(mode>1.5 && mode<2.5){
     // rising luminous bokeh / sparkling droplets drifting upward
     for(int i=0;i<3;i++){
       float fi=float(i);
@@ -108,20 +99,13 @@ void main(){
     float fx=fract(uTime*0.22+uPhase*0.5)*1.2-0.1;
     float streak=exp(-pow((vUv.y-fy)*38.0,2.0))*exp(-pow((vUv.x-fx)*4.2,2.0));
     float core=exp(-dot((vUv-vec2(fx,fy))*vec2(18.0,22.0),(vUv-vec2(fx,fy))*vec2(18.0,22.0)));
-    c+=mix(vec3(0.85,0.93,1.0),uTint,0.3)*(streak*0.28+core*0.45);
+    c+=mix(vec3(0.85,0.93,1.0),uTint,0.3)*(streak*0.14+core*0.22)*smoothstep(0.5,0.65,vUv.x);
   }
 
   // soft diagonal glass sheen sweep
   float sweepPos=fract(uTime*0.16+uPhase*0.7);
   float sweep=exp(-pow((vUv.x*0.75+vUv.y*0.25-sweepPos*1.4+0.2)*12.0,2.0));
   c+=c*(0.20*sweep)+vec3(0.05,0.06,0.08)*sweep*(0.4+0.6*uPower);
-
-  // crisp animated progress/live ticker strip along bottom bezel
-  if(vUv.y<0.032){
-    float tick=step(0.5,fract(vUv.x*22.0-uTime*1.3+uPhase*5.0));
-    float bar=smoothstep(k+0.015,k,vUv.x);
-    c=mix(c*0.22,uTint*(0.5+0.75*tick),0.48+0.4*bar);
-  }
 
   // close-up RGB SMD LED pitch (prevents moire at distance)
   float near=1.0-smoothstep(10.0,36.0,vD);
@@ -142,11 +126,11 @@ void main(){
   #include <tonemapping_fragment>
   #include <encodings_fragment>
 }`;
-// tight soft optical glow around LED cabinets — zero blown-out neon stickers
+// one soft falloff of the face's own colour into the air around the cabinet
 const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; uniform vec2 uHalf,uSize; varying vec2 vUv; varying float vD;
 void main(){ vec2 p=(vUv-0.5)*uSize; vec2 q=abs(p)-uHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
-  float a=d<=0.0?0.0:exp(-d*3.4)*0.18+exp(-d*1.4)*0.05;
-  a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,0.9,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
+  float a=d<=0.0?0.0:exp(-d*1.1)*0.16;
+  a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,1.6,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
   gl_FragColor=vec4(uTint*a,1.0); }`;
 
 function holoMaterials() {
@@ -163,9 +147,24 @@ function holoMaterials() {
     const shared = { uTime: HOLO.time, uPower: HOLO.power, uTint: { value: tint.convertSRGBToLinear() }, uPhase: { value: phase }, uMode: { value: i % 4 } };
     const idxA = order[i % order.length] % n, idxB = order[(i + 5) % order.length] % n;
     const screen = new THREE.ShaderMaterial({ vertexShader: BB_VS, fragmentShader: BB_FS, uniforms: Object.assign({ uA: { value: HOLO.art[idxA] }, uB: { value: HOLO.art[idxB] }, uFog: HOLO.fogColor, uFogD: HOLO.fogDensity }, shared) });
-    HOLO.mats.push({ screen, shared, tint });
+    HOLO.mats.push({ screen, shared, tint, faces: [HOLO.art[idxA], HOLO.art[idxB]], rate: 0.11 + 0.024 * (i % 4 % 3) });
   }
   return HOLO;
+}
+
+// LED ticker: its own copy of the marquee (districts-neon scrolls the original), bright enough to bloom
+function tickerMaterial() {
+  if (HOLO.tickerMat) return HOLO.tickerMat;
+  const tk = HOLO.tickerTex = makeTickerTex().clone(); tk.needsUpdate = true;
+  HOLO.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.8, 1.8, 1.8) });
+  HOLO.tickerMat.userData.lit = true; // signs.js would clamp it under the bloom threshold
+  return HOLO.tickerMat;
+}
+// repeat the 16:1 marquee to suit each band so the lettering is never stretched
+function tickerGeo(base, aspect) {
+  const g = base.clone(), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * aspect / 16);
+  return g;
 }
 
 function holoBoard(scene, s, lat, w, y, k) {
@@ -193,18 +192,13 @@ function holoBoard(scene, s, lat, w, y, k) {
   part(H.plane, m.screen, w, h, 1, 0, y + h / 2, 0.01);
   // Crisp scrolling live LED ticker band along the bottom of hero spectaculars
   if (w >= 10.5 && typeof makeTickerTex === 'function') {
-    if (!H.tickerMat) {
-      const tk = makeTickerTex();
-      H.tickerTex = tk;
-      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
-    }
-    part(H.plane, H.tickerMat, w + 0.16, 0.92, 1, 0, y - 0.78, 0.06);
+    part(tickerGeo(H.plane, (w + 0.16) / 0.92), tickerMaterial(), w + 0.16, 0.92, 1, 0, y - 0.78, 0.06);
     part(box, H.steel, w + 0.36, 1.08, 0.28, 0, y - 0.78, -0.1);
   }
-  const size = new THREE.Vector2(w + 2.2, h + 2.2);
+  const size = new THREE.Vector2(w + 4.5, h + 4.5);
   const halo = new THREE.ShaderMaterial({ vertexShader: BB_VS, fragmentShader: BB_HALO_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uHalf: { value: new THREE.Vector2(w / 2, h / 2) }, uSize: { value: size } }, m.shared) });
   part(H.plane, halo, size.x, size.y, 1, 0, y + h / 2, 0.05);
-  const spill = part(H.plane, H.spill[k % HOLO_TINTS.length], w * 1.35, 6.2, 1, 0, 0.19, 2.0); spill.rotation.x = -Math.PI / 2;
+  const spill = part(H.plane, H.spill[k % H.mats.length], w * 1.35, 6.2, 1, 0, 0.19, 2.0); spill.rotation.x = -Math.PI / 2;
   scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.35 });
   (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
@@ -233,12 +227,9 @@ function holoGantry(scene, s, k) {
   part(H.plane, mB.screen, 10.6, HGT - 0.2, 1, -5.6, Y, -0.66).rotation.y = Math.PI;
   part(H.plane, mA.screen, 10.6, HGT - 0.2, 1,  5.6, Y, -0.66).rotation.y = Math.PI;
   if (typeof makeTickerTex === 'function') {
-    if (!H.tickerMat) {
-      const tk = makeTickerTex(); H.tickerTex = tk;
-      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
-    }
-    part(H.plane, H.tickerMat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, 0.66);
-    part(H.plane, H.tickerMat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, -0.66).rotation.y = Math.PI;
+    const mat = tickerMaterial(), band = tickerGeo(H.plane, (SPAN - 1.2) / 0.85);
+    part(band, mat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, 0.66);
+    part(band, mat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, -0.66).rotation.y = Math.PI;
   }
   scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
 }
@@ -259,11 +250,7 @@ function holoCurved(scene, s, lat, rad, h, y, k) {
     cap.position.y = ry; g.add(cap);
   }
   if (typeof makeTickerTex === 'function') {
-    if (!H.tickerMat) {
-      const tk = makeTickerTex(); H.tickerTex = tk;
-      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
-    }
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), H.tickerMat);
+    const band = new THREE.Mesh(tickerGeo(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), (rad + 0.08) * arc / 0.95), tickerMaterial());
     band.position.y = y - 0.85; g.add(band);
   }
   // Support columns under the curved corner cabinet
@@ -302,7 +289,7 @@ function holoTower(scene, s, lat, w, h, y, k) {
 buildBillboards = function (scene) {
   const H = holoMaterials(), r = localRand(8086);
   const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
-  H.spill = HOLO_TINTS.map(hex => new THREE.MeshBasicMaterial({ map: soft, color: C(hex), transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+  H.spill = H.mats.map(m => { const o = new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }); o.color = m.tint; return o; }); // pavement takes the colour on the screen
   let k = 0;
   const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo';
   if (nyc) {
@@ -341,7 +328,13 @@ updateBillboards = function (dt) {
   HOLO.time.value += dt;
   const night = W.tod ? W.tod.night : 1;
   HOLO.power.value = 0.62 + 0.38 * sstep(0.1, 0.8, night);
-  if (HOLO.tickerTex) HOLO.tickerTex.offset.x = (HOLO.time.value * 0.055) % 1;
+  if (HOLO.tickerTex) { HOLO.tickerTex.offset.x = (HOLO.time.value * 0.055) % 1; HOLO.tickerMat.color.setScalar(0.8 + sstep(0.1, 0.8, night)); }
+  // halo, pavement spill and car flanks follow whichever face is on screen (same parity as BB_FS)
+  const ease = Math.min(1, dt * 4);
+  for (const m of HOLO.mats) {
+    const face = m.faces[Math.floor(HOLO.time.value * m.rate + m.shared.uPhase.value + 0.1) & 1];
+    if (face.userData && face.userData.avg) m.tint.lerp(face.userData.avg, ease);
+  }
   if (W.scene && W.scene.fog) { HOLO.fogColor.value.copy(W.scene.fog.color); HOLO.fogDensity.value = W.scene.fog.density; }
   if (HOLO.spill) for (const m of HOLO.spill) m.opacity = 0.03 + 0.18 * night;
 };

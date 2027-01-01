@@ -123,9 +123,7 @@ function makeTickerTex() {
   if (_tickerTex) return _tickerTex;
   _tickerTex = canvasTex(2048, 128, (x, w, h) => {
     x.fillStyle = '#07090f'; x.fillRect(0, 0, w, h);
-    // Subtle dark LED row lines
-    x.fillStyle = 'rgba(255,255,255,.04)'; for (let y = 0; y < h; y += 6) x.fillRect(0, y, w, 1);
-    x.fillStyle = '#ffd15c'; x.fillRect(0, 0, w, 5); x.fillRect(0, h - 5, w, 5);
+    const lit = (text, col, px) => { x.fillStyle = x.shadowColor = col; x.shadowBlur = 8; x.fillText(text, px, h * 0.48); x.shadowBlur = 0; };
     const items = [
       ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890'],
       ['S&P 500', '6,128.45', '▲ +0.84%', '#38e890'],
@@ -137,11 +135,15 @@ function makeTickerTex() {
     x.textBaseline = 'middle'; x.textAlign = 'left';
     let px = 28;
     for (const [k, v, d, col] of items) {
-      x.font = `900 32px ${AD_FONT}`; x.fillStyle = '#ffffff'; x.fillText(k, px, h * 0.48); px += x.measureText(k).width + 16;
-      x.font = `700 30px ${AD_FONT}`; x.fillStyle = '#ffe5a8'; x.fillText(v, px, h * 0.48); px += x.measureText(v).width + 14;
-      x.font = `800 26px ${AD_FONT}`; x.fillStyle = col; x.fillText(d, px, h * 0.48); px += x.measureText(d).width + 26;
+      x.font = `900 32px ${AD_FONT}`; lit(k, '#ffffff', px); px += x.measureText(k).width + 16;
+      x.font = `700 30px ${AD_FONT}`; lit(v, '#ffe5a8', px); px += x.measureText(v).width + 14;
+      x.font = `800 26px ${AD_FONT}`; lit(d, col, px); px += x.measureText(d).width + 26;
       x.fillStyle = 'rgba(255,209,92,.45)'; x.fillRect(px, 28, 3, h - 56); px += 28;
     }
+    // LED pitch: dark gaps between the diodes
+    x.fillStyle = 'rgba(0,0,0,.72)';
+    for (let i = 0; i < w; i += 5) x.fillRect(i, 0, 2, h);
+    for (let i = 0; i < h; i += 5) x.fillRect(0, i, w, 2);
   }, { repeat: true, aniso: 16 });
   return _tickerTex;
 }
@@ -161,16 +163,31 @@ function paintAd(t, draw, isVinyl = false) { // clean LED face (no faux brown vi
     x.fillStyle = 'rgba(0,0,0,.14)'; for (let px = AD_W / 4; px < AD_W; px += AD_W / 4) x.fillRect(px, 0, 1.5, AD_H);
     for (let i = 0; i < 1600; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.05)'; x.fillRect(r() * AD_W, r() * AD_H, 2, 2); }
   }
+  faceColour(t);
   t.needsUpdate = true;
+}
+// the light a lit face throws: its saturated colours, averaged once per repaint (linear, brightest channel 1)
+let _avgCtx = null;
+function faceColour(t) {
+  if (!_avgCtx) { const c = document.createElement('canvas'); c.width = 32; c.height = 16; _avgCtx = c.getContext('2d', { willReadFrequently: true }); }
+  _avgCtx.drawImage(t.image, 0, 0, 32, 16);
+  const d = _avgCtx.getImageData(0, 0, 32, 16).data;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const hi = Math.max(d[i], d[i + 1], d[i + 2]), w = (hi - Math.min(d[i], d[i + 1], d[i + 2])) * hi / 65025 + 0.02;
+    r += d[i] * w; g += d[i + 1] * w; b += d[i + 2] * w;
+  }
+  const floor = Math.min(r, g, b) * 0.6, span = Math.max(r, g, b) - floor || 1;
+  (t.userData || (t.userData = {})).avg = new THREE.Color((r - floor) / span, (g - floor) / span, (b - floor) / span).convertSRGBToLinear();
 }
 
 // ten faces: four car campaigns (finished once the renders arrive) and six products,
 // upgraded with photorealistic campaign photography from adboards.js as soon as it loads.
 const PHOTO_AD_SPECS = [
   ['cola',       '#2a0308', [['ICE COLD.', 102, 212, '900', 0, '#fff'], ['ZERO GRAVITY.', 62, 290, '300', 0, '#ffd8c8'], ['NOVA COLA  ·  ZERO SUGAR  ·  330 ML', 22, 428, '600', 4, 'rgba(255,235,230,.88)']]],
-  ['watch',      '#06101c', [['AURELIAN', 74, 218, '300', 11, '#f3ebd8'], ['Time, engineered.', 38, 282, '300', 0, '#c8d6e8'], ['GENEVA  ·  AUTOMATIC  ·  300 M', 20, 424, '600', 5, 'rgba(220,210,185,.85)']]],
-  ['headphones', '#120d08', [['HEAR', 124, 206, '900', 0, '#fff6e4'], ['NOTHING ELSE.', 54, 276, '800', 0, '#f4c56a'], ['SONARA QX-9  ·  60 H STUDIO', 22, 426, '600', 4, 'rgba(245,220,175,.85)']]],
-  ['perfume',    '#120618', [['after', 102, 214, 'italic 200', 0, '#fff0e0'], ['midnight', 102, 304, 'italic 200', 0, '#f3c68e'], ['LUME  ·  EAU DE PARFUM  ·  PARIS', 20, 426, '500', 5, 'rgba(248,225,205,.84)']]],
+  ['watch',      '#06101c', [['AURELIAN', 74, 218, '300', 11, '#f3ebd8'], ['Time, engineered.', 38, 282, '300', 0, '#c8d6e8'], ['GENEVA  ·  AUTOMATIC  ·  300 M', 20, 424, '600', 5, 'rgba(220,210,185,.85)']], '60,130,255'],
+  ['headphones', '#120d08', [['HEAR', 124, 206, '900', 0, '#fff6e4'], ['NOTHING ELSE.', 54, 276, '800', 0, '#f4c56a'], ['SONARA QX-9  ·  60 H STUDIO', 22, 426, '600', 4, 'rgba(245,220,175,.85)']], '255,160,50'],
+  ['perfume',    '#120618', [['after', 102, 214, 'italic 200', 0, '#fff0e0'], ['midnight', 102, 304, 'italic 200', 0, '#f3c68e'], ['LUME  ·  EAU DE PARFUM  ·  PARIS', 20, 426, '500', 5, 'rgba(248,225,205,.84)']], '230,60,190'],
   ['airline',    '#071b3d', [['MERIDIAN', 82, 168, '800', 6, '#ffffff'], ['Tomorrow, today.', 42, 232, '300', 0, '#ffd8b0'], ['RIO · TOKYO · NEW YORK · MIAMI · SYDNEY', 20, 444, '600', 2, 'rgba(255,244,230,.9)']]],
   ['ramen',      '#0a0807', [['一番ラーメン', 76, 198, '900', 0, '#ffe8bf'], ['ICHIBAN RAMEN', 48, 268, '800', 2, '#ffffff'], ['OPEN ALL NIGHT  ·  24時間営業', 24, 424, '600', 2, 'rgba(255,220,170,.88)']]],
   ['broadway',   '#090b1a', [['BROADWAY', 76, 198, '800', 6, '#ffe5a8'], ['THE GILDED HOUR', 42, 262, '300', 4, '#ffffff'], ['MUSIC BOX THEATRE  ·  TONIGHT 8 PM', 20, 426, '600', 4, 'rgba(255,225,165,.88)']]],
@@ -193,29 +210,40 @@ function loadAdBoards(cb) {
   tag.onerror = () => { AD_BOARD_LOADING = false; };
   document.head.appendChild(tag);
 }
-function paintPhotoAd(tex, img, tint, lines) {
+function paintPhotoAd(tex, img, tint, lines, backlight) {
   const x = tex.image.getContext('2d');
   x.clearRect(0, 0, AD_W, AD_H);
   // Cover-fit 1024x512 cleanly
   const scale = Math.max(AD_W / img.width, AD_H / img.height);
   const dw = img.width * scale, dh = img.height * scale;
   x.drawImage(img, (AD_W - dw) / 2, (AD_H - dh) / 2, dw, dh);
+  // expose it as a backlit face: screen the photo over itself, then a coloured key behind dark product shots
+  x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.55;
+  x.drawImage(img, (AD_W - dw) / 2, (AD_H - dh) / 2, dw, dh);
+  if (backlight) {
+    x.globalAlpha = 1;
+    const glow = x.createRadialGradient(AD_W * 0.7, AD_H * 0.5, 0, AD_W * 0.7, AD_H * 0.5, AD_W * 0.48);
+    glow.addColorStop(0, `rgba(${backlight},.55)`); glow.addColorStop(0.5, `rgba(${backlight},.3)`); glow.addColorStop(1, `rgba(${backlight},0)`);
+    x.fillStyle = glow; x.fillRect(0, 0, AD_W, AD_H);
+  }
+  x.restore();
   // Subtle left-side scrim for razor-sharp typography without darkening the hero subject
-  const scrim = x.createLinearGradient(0, 0, AD_W * 0.62, 0);
-  scrim.addColorStop(0, tint + 'dc');
-  scrim.addColorStop(0.55, tint + '88');
+  const scrim = x.createLinearGradient(0, 0, AD_W * 0.5, 0);
+  scrim.addColorStop(0, tint + 'a0');
+  scrim.addColorStop(0.55, tint + '40');
   scrim.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = scrim; x.fillRect(0, 0, AD_W, AD_H);
   // Subtle vignette along top & bottom edges
   const tb = x.createLinearGradient(0, 0, 0, AD_H);
   tb.addColorStop(0, 'rgba(0,0,0,.22)'); tb.addColorStop(0.18, 'rgba(0,0,0,0)');
-  tb.addColorStop(0.82, 'rgba(0,0,0,0)'); tb.addColorStop(1, 'rgba(0,0,0,.38)');
+  tb.addColorStop(0.82, 'rgba(0,0,0,0)'); tb.addColorStop(1, 'rgba(0,0,0,.15)');
   x.fillStyle = tb; x.fillRect(0, 0, AD_W, AD_H);
   // Thin hairline accent bar above metadata
   x.fillStyle = 'rgba(255,255,255,.38)'; x.fillRect(56, 386, 120, 2);
   x.save(); x.shadowColor = 'rgba(0,0,0,.65)'; x.shadowBlur = 14;
   for (const [text, size, y, weight, track, color] of lines) adType(x, [[text, size, y, weight, track]], 56, color);
   x.restore();
+  faceColour(tex);
   tex.needsUpdate = true;
 }
 function adArt() {
@@ -245,11 +273,11 @@ function adArt() {
   // Swap all product & editorial faces to crisp generated photography as soon as adboards.js decodes
   const targetTex = [goods[0], goods[1], goods[2], goods[3], goods[4], goods[5], extras[0], extras[1]];
   loadAdBoards(data => {
-    PHOTO_AD_SPECS.forEach(([key, tint, lines], idx) => {
+    PHOTO_AD_SPECS.forEach(([key, tint, lines, backlight], idx) => {
       const uri = data[key];
       if (!uri || !targetTex[idx]) return;
       const img = new Image();
-      img.onload = () => paintPhotoAd(targetTex[idx], img, tint, lines);
+      img.onload = () => paintPhotoAd(targetTex[idx], img, tint, lines, backlight);
       img.src = uri;
     });
   });
