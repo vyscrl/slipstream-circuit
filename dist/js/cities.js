@@ -134,17 +134,22 @@ function skylineAcross(put, fractions, side, dist) {
         for (let z = 54; z <= 84; z += 7.5) for (const dx of [-3, 3]) t.cyl('trunk', 0.35, 0.35, 4.6, px + dx, 0.4, z, 6);
         t.cyl('dark', 0.12, 0.16, 4, px, 4.4, 84, 5); t.box('amber', 0.5, 0.5, 0.5, px, 6.5, 84);
       }
-      // Moored illuminated harbour vessels (ferries/cruisers) anchored between the quay and road
+      // Moored illuminated harbour vessels (ferries/cruisers) with angled bows, funnels & deck nav lights
       for (const [bx, bz, bl, ry] of [[-96, 86, 28, 0.12], [6, 98, 36, -0.08], [94, 82, 24, 0.18]]) {
-        const bw = bl * 0.28;
+        const bw = bl * 0.28, cx = Math.cos(ry), sn = Math.sin(ry);
         t.box('dark', bl, 2.8, bw, bx, 0.9, bz, ry);
-        t.box('white', bl * 0.62, 2.6, bw * 0.78, bx, 3.5, bz, ry);
-        t.box('lit', bl * 0.50, 0.75, bw * 0.82, bx, 3.6, bz, ry);
-        t.box('white', bl * 0.34, 2.1, bw * 0.62, bx, 5.7, bz, ry);
-        t.cyl('steel', 0.14, 0.2, 7.5, bx + Math.sin(ry) * 2, 9.6, bz, 5);
-        t.box('lit', 0.45, 0.45, 0.45, bx + Math.sin(ry) * 2, 13.5, bz);
-        t.box('red', 0.35, 0.35, 0.35, bx - bl * 0.46, 2.6, bz + bw * 0.45);
-        t.box('coolLit', 0.35, 0.35, 0.35, bx + bl * 0.46, 2.6, bz + bw * 0.45);
+        // Tapered bow wedge
+        t.box('dark', bl * 0.24, 2.6, bw * 0.64, bx + cx * bl * 0.56, 0.95, bz - sn * bl * 0.56, ry);
+        t.box('white', bl * 0.64, 2.6, bw * 0.78, bx, 3.5, bz, ry);
+        t.box('lit', bl * 0.52, 0.72, bw * 0.82, bx, 3.6, bz, ry);
+        t.box('white', bl * 0.36, 2.0, bw * 0.62, bx, 5.7, bz, ry);
+        t.box('amber', bl * 0.28, 0.45, bw * 0.65, bx, 5.85, bz, ry);
+        // Smokestack funnel + masthead & port/starboard navigation beacons
+        t.cyl('dark', bw * 0.16, bw * 0.22, 3.4, bx - cx * bl * 0.14, 7.6, bz + sn * bl * 0.14, 8);
+        t.cyl('steel', 0.14, 0.2, 7.8, bx + cx * bl * 0.08, 9.8, bz - sn * bl * 0.08, 5);
+        t.box('lit', 0.45, 0.45, 0.45, bx + cx * bl * 0.08, 13.8, bz - sn * bl * 0.08);
+        t.box('red', 0.38, 0.38, 0.38, bx - cx * bl * 0.46, 2.6, bz + sn * bl * 0.46 + bw * 0.42);
+        t.box('coolLit', 0.38, 0.38, 0.38, bx + cx * bl * 0.46, 2.6, bz - sn * bl * 0.46 + bw * 0.42);
       }
     }, f, side * dist);
   });
@@ -251,8 +256,10 @@ function beach(scene, M, from, to, side) { // Copacabana/Ocean Drive promenade w
   const i0 = Math.floor(from / W.ds), i1 = Math.ceil(to / W.ds);
   const strip = (a, b, y, uTiles, vMeters, mat) => scene.add(new THREE.Mesh(ribbon(side > 0 ? a : -b, side > 0 ? b : -a, y, y, 0, uTiles, vMeters, false, i0, i1), mat));
   strip(WALK + 0.6, WALK + 9, 0.12, 1, 8.4, new THREE.MeshStandardMaterial({ map: wave, roughness: 0.62, color: C(0x9a9690) }));
+  // Dark basalt edging curb separating the promenade mosaic from the beach sand
+  strip(WALK + 8.9, WALK + 9.25, 0.16, 1, 6, new THREE.MeshStandardMaterial({ color: C(0x3a3834), roughness: 0.85 }));
   // Fix 37m sand stretch: tile ~4x across width (every 9.25m) to match 9.25m lengthwise tiling
-  strip(WALK + 9, WALK + 46, 0.02, 4, 9.25, new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0xa69478) }));
+  strip(WALK + 9.25, WALK + 46, 0.02, 4, 9.25, new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0xa69478) }));
   waterRibbon(scene, from, to, side, WALK + 46);
 }
 

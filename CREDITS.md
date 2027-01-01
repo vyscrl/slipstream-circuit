@@ -108,6 +108,7 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 | Semi tractor (cab and chassis) | [Scania truck](https://sketchfab.com/3d-models/59889032d0ad457c81d7e058c79eedf8) | PAndras | CC BY 4.0 |
 | Fuel tanker trailer | [Gas Tanker](https://sketchfab.com/3d-models/055c6431cdaa440f85e2ac588c4a5ea8) | Unknown Canadian | CC BY 4.0 |
 | Pickup truck | [Low Poly Car - Chevrolet C10 Pickup 1963](https://sketchfab.com/3d-models/679354c151984747bb74310ec5af8995) | ROH3D | CC BY 4.0 |
+| Stretch limousine (stretched, badges removed) | [2003 Lincoln Town Car](https://sketchfab.com/3d-models/29e962affe704611ae0ae614fd5a1794) | David_Holiday | CC BY 4.0 |
 | Ambulance & cargo van | [Ambulance](https://sketchfab.com/3d-models/1061168f9ec345db81cffb81c17f3649) | RCC Design | CC BY 4.0 |
 | Helicopter | [Bell 429 Helicopter](https://sketchfab.com/3d-models/8dda855f3ab343b7b69ca7adcbf24f03) | agreene | CC BY 4.0 |
 

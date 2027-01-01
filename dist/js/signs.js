@@ -192,12 +192,28 @@ function buildRoadFurniture(scene) {
   buildLanePaint(scene);
 }
 
-// worn thermoplastic: direction arrows in each lane, now and then SLOW
+// worn thermoplastic: crisp 256×512 direction arrows and SLOW legends with tyre-track abrasion & chips
 function paintTex(draw) {
-  return canvasTex(128, 512, (x, w, h) => {
-    draw(x, w, h);
-    const r = localRand(77); x.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 1700; i++) { x.fillStyle = `rgba(0,0,0,${0.2 + r() * 0.6})`; x.fillRect(r() * w, r() * h, 1 + r() * 4, 1 + r() * 7); }
+  return canvasTex(256, 512, (x, w, h) => {
+    x.save(); x.scale(2, 1); draw(x, 128, h); x.restore();
+    // Subtle reflective glass-bead speckle on top before chipping
+    const r = localRand(77);
+    x.globalCompositeOperation = 'source-atop';
+    for (let i = 0; i < 650; i++) {
+      x.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,18,0.1)';
+      x.fillRect(r() * w, r() * h, 2, 2);
+    }
+    // Tyre wear strips + random edge chipping
+    x.globalCompositeOperation = 'destination-out';
+    const wear = x.createLinearGradient(0, 0, w, 0);
+    wear.addColorStop(0, 'rgba(0,0,0,0)'); wear.addColorStop(0.28, 'rgba(0,0,0,0.22)');
+    wear.addColorStop(0.5, 'rgba(0,0,0,0.06)'); wear.addColorStop(0.72, 'rgba(0,0,0,0.22)');
+    wear.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = wear; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2400; i++) {
+      x.fillStyle = `rgba(0,0,0,${0.18 + r() * 0.62})`;
+      x.fillRect(r() * w, r() * h, 1 + r() * 4, 1 + r() * 8);
+    }
   }, { repeat: false, aniso: 16 });
 }
 function buildLanePaint(scene) {

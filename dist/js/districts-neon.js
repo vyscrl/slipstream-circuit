@@ -314,9 +314,10 @@ defineDistrict('nyc', api => {
     for (const [x, k] of [[-10.5, 1], [-4.5, 0.55], [1.5, 0.8], [10.5, 0.4]]) p.box('glow', flat(0.42 * k, 0.27 * k, 0.12 * k), 2.1, 1.7, 0.08, x, y + 1.65, 0);
     for (let x = -12; x <= 12.1; x += 3) for (const z of [-2.35, 2.35]) p.box('solid', lin('#aab6c4'), 0.09, 3.0, 0.09, x, y + 1.85, z);
     p.box('glow', flat(0.9, 0.72, 0.45), 26.4, 0.1, 0.1, 0, y + 3.2, 0);
-    // Attach live scrolling LED market/news ticker ribbons on BOTH faces of every NYC glass skybridge!
-    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(0.6, 0.6, 0.6));
-    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02,  2.68, 0, 0, 0), flat(0.6, 0.6, 0.6));
+    // Attach live scrolling LED market/news ticker ribbons on BOTH faces of every NYC glass skybridge (isotropic 16:1 aspect!)
+    const tkGeo = () => { const g = plane(25.2, 0.92), u = g.attributes.uv, rep = (25.2 / 0.92) / 16; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * rep); return g; };
+    p.put('ticker', p.place(tkGeo(), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(0.85, 0.85, 0.85));
+    p.put('ticker', p.place(tkGeo(), 0, y + 0.02,  2.68, 0, 0, 0), flat(0.85, 0.85, 0.85));
     for (const f of [-1, 1]) p.box('solid', STEEL, 1.2, 5.4, 6.2, f * 13.6, y + 1.7, 0);
   }
   col.finish({ ads, ticker });
