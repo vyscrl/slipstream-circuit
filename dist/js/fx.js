@@ -334,30 +334,6 @@ class Post {
           c+=(h(vUv*vec2(1731.0,977.0))-0.5)*grain*(0.6+0.8*night);
           gl_FragColor=vec4(c,1.0);
         }` });
-      // upscale, used only when the canvas is finer than the scene: bicubic rebuild, smoothed along edges, then a sharpen
-      // that never leaves the range of its neighbours (after AMD's FSR 1). Works on the finished, gamma-encoded picture
-      this.mScale = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, size: { value: new THREE.Vector2() }, grain: { value: 0 }, time: { value: 0 } }, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 size; uniform float grain, time;
-        void main(){
-          vec2 px=1.0/size;
-          vec3 n=texture2D(t,vUv+vec2(0.0,px.y)).rgb, s=texture2D(t,vUv-vec2(0.0,px.y)).rgb, ea=texture2D(t,vUv+vec2(px.x,0.0)).rgb, we=texture2D(t,vUv-vec2(px.x,0.0)).rgb, c=texture2D(t,vUv).rgb;
-          vec3 mn=min(c,min(min(n,s),min(ea,we))), mx=max(c,max(max(n,s),max(ea,we)));
-          if(mx.g-mn.g>0.025){ // flat ground is most of the frame and a plain stretch is already right there
-            vec2 at=vUv*size, base=floor(at-0.5)+0.5, f=at-base;
-            vec2 w0=f*(-0.5+f*(1.0-0.5*f)), w1=1.0+f*f*(-2.5+1.5*f), w2=f*(0.5+f*(2.0-1.5*f)), w3=f*f*(-0.5+0.5*f), w12=w1+w2; // Catmull-Rom in five taps
-            vec2 p0=(base-1.0)*px, p12=(base+w2/w12)*px, p3=(base+2.0)*px;
-            float a=w12.x*w0.y, b=w0.x*w12.y, m=w12.x*w12.y, d=w3.x*w12.y, e=w12.x*w3.y;
-            c=(texture2D(t,vec2(p12.x,p0.y)).rgb*a+texture2D(t,vec2(p0.x,p12.y)).rgb*b+texture2D(t,p12).rgb*m+texture2D(t,vec2(p3.x,p12.y)).rgb*d+texture2D(t,vec2(p12.x,p3.y)).rgb*e)/(a+b+m+d+e);
-            c=clamp(c,mn,mx);
-            vec2 g=vec2(ea.g-we.g, n.g-s.g); float gl=length(g);
-            float edge=smoothstep(0.06,0.3,gl)*smoothstep(0.15,0.6,gl/max(mx.g-mn.g,0.001)); // a clear, one-way step
-            if(edge>0.0){ vec2 along=vec2(-g.y,g.x)/gl*px*0.7; c=mix(c,(texture2D(t,vUv+along).rgb+texture2D(t,vUv-along).rgb)*0.25+c*0.5,edge); }
-            vec3 amp=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(1e-3)),0.0,1.0));
-            float k=-amp.g*0.13*(1.0-0.6*edge); // edges are already crisp: sharpening them brings the stairs back
-            c=clamp((c+(n+s+ea+we)*k)/(1.0+4.0*k),mn,mx);
-          }
-          c+=(fract(sin(dot(vUv*vec2(1731.0,977.0),vec2(12.9898,78.233))+time)*43758.5453)-0.5)*grain; // film grain at screen size, not stretched
-          gl_FragColor=vec4(c,1.0);
-        }` });
       this.w = 0; this.h = 0; this.samples = 2; this.ok = true;
     } catch (e) { this.ok = false; }
   }
@@ -366,7 +342,7 @@ class Post {
   size(w, h) {
     if (!this.ok) return; w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
     const gl2 = this.r.capabilities.isWebGL2;
-    ['rt', 'bA', 'bB', 'stA', 'stB', 'atm', 'ldr'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
+    ['rt', 'bA', 'bB', 'stA', 'stB', 'atm'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
     // the stencil bit is unused: asking for it is how r128 gives 24-bit depth instead of 16, which z-fought anything a few cm apart past 20 m
     const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: true };
     // the same 24 bits, readable: the contact shade works from them
@@ -441,14 +417,6 @@ class Post {
     u.street.value = street; u.streetAmt.value = street ? 0.95 : 0; u.bloom.value = p.bloom * look; u.grade.value *= u.grade.value; // below full strength the amber and teal drop away fast
     if (street) { const e = camera.projectionMatrix.elements; u.proj.value.set(e[0], e[5]); u.airSun.value.copy(W.sunDir).transformDirection(camera.matrixWorldInverse); u.airCol.value.copy(k.sun).multiplyScalar(k.sunI * 0.07 * (1 - W.night)); }
     u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
-    const cv = r.domElement, finer = cv.width > this.w, grain = 0.035;
-    u.sharp.value = finer ? 0.3 : 0.75; u.grain.value = finer ? 0 : grain; // upscaling sharpens and grains at the end
-    if (!finer) return this.pass(this.mComp, null);
-    if (!this.ldr || this.ldr.width !== this.w || this.ldr.height !== this.h) { if (this.ldr) this.ldr.dispose(); this.ldr = new THREE.WebGLRenderTarget(this.w, this.h, { depthBuffer: false, stencilBuffer: false }); }
-    this.pass(this.mComp, this.ldr);
-    const s = this.mScale.uniforms; s.t.value = this.ldr.texture; s.size.value.set(this.w, this.h); s.grain.value = grain * (0.6 + 0.8 * p.night); s.time.value = time;
-    // the renderer's own pixel ratio stays at the scene's, so the view of the finer canvas is set by hand
-    const view = r.getViewport(this.view || (this.view = new THREE.Vector4())), ratio = r.getPixelRatio();
-    r.setViewport(0, 0, (cv.width + 0.5) / ratio, (cv.height + 0.5) / ratio); this.pass(this.mScale, null); r.setViewport(view);
+    this.pass(this.mComp, null);
   }
 }
