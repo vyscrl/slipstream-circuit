@@ -11,8 +11,8 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     compile(sh);
     sh.uniforms.uDamp = DAMP;
     sh.fragmentShader = 'uniform float uDamp;\n' + sh.fragmentShader
-      // water darkens asphalt: blacker road, so the lights on it stand out
-      .replace('#include <lights_physical_fragment>', 'diffuseColor.rgb *= 1.0 - 0.28 * uDamp;\n#include <lights_physical_fragment>')
+      // water darkens asphalt a little, so the lights on it stand out; lane paint is lifted instead, or it drowns in the black
+      .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\ndiffuseColor.rgb *= 1.0 + mix(-0.14, 0.6, lane) * uDamp;\n#include <lights_physical_fragment>')
       .replace('#include <tonemapping_fragment>', `if (uDamp > 0.01 && vRefl.w > 0.0) {
     // broad damp patches, broken along the road by the stones in the surface
     float patchy = smoothstep(0.24, 0.72, vnz(vRW.xz * 0.11 + 7.3) * 0.7 + vnz(vRW.xz * 0.47) * 0.3);
@@ -31,7 +31,7 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     float dcos = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
     float sheen = 0.16 + 0.84 * pow(1.0 - dcos, 3.0);
     float side = smoothstep(0.0, 0.06, min(duv.x, 1.0 - duv.x));
-    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.8 + 0.45 * stone);
+    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.8 + 0.45 * stone) * (1.0 - 0.65 * lane);
   }
 #include <tonemapping_fragment>`);
   };

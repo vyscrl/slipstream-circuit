@@ -317,7 +317,7 @@ class Post {
           if(nk>0.0){ // night film stock: teal in the shadows, amber in the highlights, richer colour where there is little, blacks lifted a hair
             c=max(c,0.0); float l=dot(c,vec3(0.2126,0.7152,0.0722));
             c*=mix(vec3(1.0),mix(vec3(0.66,1.08,1.22),vec3(1.14,1.0,0.82),smoothstep(0.012,0.3,l)),nk*0.9);
-            c*=1.0-0.2*nk*(1.0-smoothstep(0.0,0.07,l)); // deeper blacks under the teal
+            c*=1.0-0.08*nk*(1.0-smoothstep(0.0,0.07,l)); // deeper blacks under the teal
             c+=vec3(0.0,0.00045,0.0008)*nk*(1.0-smoothstep(0.0,0.08,l));
             float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)); l=dot(c,vec3(0.2126,0.7152,0.0722));
             c=max(mix(vec3(l),c,1.0+nk*(0.06+0.22*(1.0-(mx-mn)/max(mx,1e-4)))),0.0);

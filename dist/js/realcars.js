@@ -407,7 +407,7 @@ function attachModel(car, S) {
             if (!m.map) { m.color = C(0x5c0205); m.metalness = 0.2; m.roughness = 0.1; }
             m.transparent = false; m.opacity = 1; m.depthWrite = true; m.envMapIntensity = 0.5;
           }
-          m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff0a04 : 0xdfeaff); m.emissiveIntensity = tail ? 1.1 : 0.25;
+          m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff0a04 : 0xdfeaff); m.emissiveIntensity = tail ? 0.6 : 0.25; // while driving, the brake lights set their own
           (tail ? car.modelTail : car.modelHead).push(m);
         }
         else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; }

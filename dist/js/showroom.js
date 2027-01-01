@@ -97,7 +97,7 @@ function dress(car, env) {
   car.root.traverse(o => {
     for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial && m.envMap !== env) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; }
   });
-  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 1.35 - 0.75 * Math.min(1, (m.color.r + m.color.g + m.color.b) / 2.2); // pale paint needs far less
+  if (env === SHOW.env) for (const m of car.modelPaint || []) m.envMapIntensity = 1.15 - 0.6 * Math.min(1, (m.color.r + m.color.g + m.color.b) / 2.2); // pale paint needs far less
 }
 const carReady = car => !car.spec.model || car.ready;
 // the floor's reflection: the car again, upside down, sharing every mesh and material
