@@ -12,6 +12,7 @@ Reads downloaded GLBs in <source-dir>:
   679354c1.glb  1963 Chevrolet C10 pickup (pickup)
   152f6280.glb  Mercedes-Benz Sprinter cargo van (van)
   1061168f.glb  Emergency ambulance (ambulance)
+  29e962af.glb  2003 Town Car, stretched (limo)
   8dda855f.glb  Bell 429 civilian helicopter (dist/models/heli.js)
 
 Keeps existing bus, decker and bike (with Rocketbox rider) from dist/models/heavy.js.
@@ -817,6 +818,229 @@ def bake_tanker():
     )
 
 
+# source materials of the Town Car (29e962af): the model is fully separated, so kind follows material
+LIMO_PAINT = ('material_0', 'material_6', 'material_12')
+LIMO_DROP = (  # roof light bar, badge lettering, hood ornament and the cabin behind the opaque glass
+    'material_33 material_40 material_43 material_37 material_36 material_42 material_39 material_35 material_41 '
+    'material_38 material_45 material_46 material_44 material_47 material_32 material_34 material_31 '
+    'material_20 material_21 material_30 material_28 material_29 '
+    'material_8 material_22 material_25 material_26 material_9 material_23 material_13 material_14 material_24 '
+    'material_15 material_16').split()
+LIMO_KIND = {
+    'material': (METAL, (0.80, 0.82, 0.85)),          # window surrounds, mouldings, handles, grille, rims
+    'material_0': (PAINT, (0.94, 0.94, 0.94)), 'material_6': (PAINT, (0.94, 0.94, 0.94)),
+    'material_12': (PAINT, (0.94, 0.94, 0.94)),
+    'material_1': (TRIM, (0.04, 0.04, 0.05)), 'material_2': (TRIM, (0.05, 0.05, 0.06)),
+    'material_3': (TRIM, (0.07, 0.07, 0.08)), 'material_17': (TRIM, (0.18, 0.18, 0.19)),
+    'material_27': (TRIM, (0.06, 0.06, 0.07)),
+    'material_10': (GLASS, (0.05, 0.07, 0.09)),
+    'material_4': (PLAIN, (0.70, 0.72, 0.75)),         # blank number plates
+    'material_5': (HEAD, (0.90, 0.93, 0.97)),
+    'material_7': (TAIL, (0.62, 0.02, 0.02)),
+    'material_11': (METAL, (0.66, 0.68, 0.70)),
+    'material_18': (PLAIN, (0.90, 0.52, 0.08)), 'material_19': (PLAIN, (0.90, 0.52, 0.08)),
+}
+
+
+LIMO_KEEP = {'material_0': 0.6, 'material_6': 0.6, 'material_12': 0.7, 'material_1': 0.45, 'material_2': 0.45,
+             'material_17': 0.5, 'material_4': 0.6, 'material': 0.65}  # collapse share per source material
+
+
+def limo_simplify(soup, angle=2.0, ratio=1.0):
+    """Weld one material's triangles, merge the flat SketchUp facets, optionally collapse."""
+    bm = bmesh.new()
+    verts = {}
+    for tri in soup:
+        vs = []
+        for p in tri:
+            key = (round(p.x * 500), round(p.y * 500), round(p.z * 500))
+            if key not in verts:
+                verts[key] = bm.verts.new(p)
+            vs.append(verts[key])
+        if len(set(vs)) == 3 and not bm.faces.get(vs):
+            bm.faces.new(vs)
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle), verts=list(bm.verts), edges=list(bm.edges))
+    bmesh.ops.triangulate(bm, faces=list(bm.faces))
+    mesh = bpy.data.meshes.new('limo_part')
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new('limo_part', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    if ratio < 1.0 and len(mesh.polygons) > 60:
+        mod = obj.modifiers.new('Dec', 'DECIMATE')
+        mod.ratio = max(ratio, 60 / len(mesh.polygons))
+        mod.use_collapse_triangulate = True
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    mesh.calc_loop_triangles()
+    out = [tuple(mesh.vertices[i].co.copy() for i in t.vertices) for t in mesh.loop_triangles]
+    bpy.data.objects.remove(obj)
+    return out
+
+
+def limo_stretch(tris, cut, extra):
+    """Insert `extra` metres at y = cut by extruding the cross section: long passenger windows split by
+    slim black pillars, with matching door shut lines. The wheels are untouched."""
+    # (length in metres, mode): 'pillar' blacks out the glass, and draws a shut line on the paint below it
+    plan = [(0.06, ''), (0.11, 'pillar'), (0.93, ''), (0.12, 'pillar'), (0.93, ''), (0.11, 'pillar'), (0.04, '')]
+    scale = extra / sum(n for n, _ in plan)
+    out = []
+
+    def emit(poly, t, shift):
+        pts = [p + Vector((0, shift, 0)) for p in poly]
+        for i in range(1, len(pts) - 1):
+            out.append(Tri((pts[0], pts[i], pts[i + 1]), t.kind, t.rgb, t.uv))
+
+    for t in tris:
+        front, rear, edge = [], [], []
+        for i in range(3):
+            a, b = t.p[i], t.p[(i + 1) % 3]
+            (front if a.y <= cut else rear).append(a)
+            if (a.y <= cut) != (b.y <= cut):
+                hit = a.lerp(b, (cut - a.y) / (b.y - a.y))
+                front.append(hit)
+                rear.append(hit)
+                edge.append((hit, a.y <= cut))
+        if len(front) > 2:
+            emit(front, t, 0.0)
+        if len(rear) > 2:
+            emit(rear, t, extra)
+        if len(edge) != 2:
+            continue
+        # orient the section edge so the extruded quad keeps the source winding
+        p, q = (edge[0][0], edge[1][0]) if edge[0][1] else (edge[1][0], edge[0][0])
+        y = cut
+        for length, mode in plan:
+            length *= scale
+            parts = [(length, None)]
+            if mode == 'pillar':
+                parts = [(0.012, 'seam'), (length - 0.024, None), (0.012, 'seam')]
+            for span, seam in parts:
+                kind, rgb = t.kind, t.rgb
+                if mode == 'pillar' and kind == GLASS:
+                    kind, rgb = TRIM, (0.025, 0.027, 0.032)
+                elif seam and kind == PAINT and max(p.z, q.z) < 0.98:
+                    kind, rgb = TRIM, (0.03, 0.03, 0.035)
+                a, b = Vector((p.x, y, p.z)), Vector((q.x, y, q.z))
+                c, d = Vector((q.x, y + span, q.z)), Vector((p.x, y + span, p.z))
+                out.append(Tri((a, b, c), kind, rgb, t.uv))
+                out.append(Tri((a, c, d), kind, rgb, t.uv))
+                y += span
+    return out
+
+
+def bake_limo():
+    """Stretch limousine built from a 2003 Town Car (29e962af.glb, CC BY 4.0, David_Holiday): the sedan is cut
+    through the rear door and lengthened to sim.js's 7.6 m. Badges and the light bar are removed."""
+    print('=== BAKING limo (stretched executive sedan) ===', flush=True)
+    objs = load_glb('29e962af')
+    bpy.context.view_layer.update()
+    raw = []
+    for o in objs:
+        o.data.calc_loop_triangles()
+        for lt in o.data.loop_triangles:
+            name = o.data.materials[lt.material_index].name
+            if name in LIMO_KIND:
+                raw.append((name, tuple(o.matrix_world @ o.data.vertices[i].co for i in lt.vertices)))
+    # source axes: x = length (nose at low x), y = width, z = up, about 30 mm per unit
+    SC, MID_Y = 0.0299, -267.5
+    xs = [p.x for _, pts in raw for p in pts]
+    mid_x, length = (min(xs) + max(xs)) / 2, (max(xs) - min(xs)) * SC
+    wheel_x, wheel_y, wheel_r = (87.8, 186.3), 20.0, 12.15
+
+    parts, wheel, seen = {}, {}, set()
+    # SketchUp exports most faces twice (front and back material): keep the one that faces out of the car
+    def facing(r):
+        a, b, c = r[1]
+        n, m = (b - a).cross(c - a).normalized(), (a + b + c) / 3.0
+        return n.dot(Vector((max(m.x - 205.0, 0) + min(m.x - 80.0, 0), m.y - MID_Y, (m.z - 22.0) * 1.3)).normalized())
+
+    for name, pts in sorted(raw, key=lambda r: (-round(facing(r), 1), r[0] == 'material')):
+        c = (pts[0] + pts[1] + pts[2]) / 3.0
+        dx, dy = c.x, abs(c.y - MID_Y)
+        if name == 'material' and c.z > 47.0 and 130 < dx < 192 and dy < 9:
+            continue  # light bar base
+        if name == 'material' and dx > 216 and 10 < dy < 19 and 20.8 < c.z < 24.2:
+            continue  # boot-lid lettering
+        if name != 'material_0' and 180 < dx < 193 and 32 < c.z < 35.5 and dy > 24:
+            continue  # roof pillar script
+        if name not in ('material', 'material_0', 'material_2') and dx < 66 and dy < 2.6 and 23 < c.z < 34:
+            continue  # grille badge
+        key = tuple(sorted((round(p.x * 20), round(p.y * 20), round(p.z * 20)) for p in pts))
+        if key in seen:
+            continue
+        seen.add(key)
+        hub = next((wx for wx in wheel_x if all(math.hypot(p.x - wx, p.z - 12.0) <= wheel_r and
+                                                 abs(p.y - MID_Y) > wheel_y for p in pts)), None)
+        # rotate a quarter turn: source x -> Blender +y (nose to -Y), source y -> Blender -x
+        to = [Vector((-(p.y - MID_Y) * SC, (p.x - mid_x) * SC, p.z * SC)) for p in pts]
+        if hub is None:
+            if name == 'material_5' and dx > 140:
+                name = 'reverse'
+            parts.setdefault(name, []).append(to)
+        elif hub == wheel_x[0] and to[0].x > 0:  # one wheel, outer face towards +X
+            wheel.setdefault(name, []).append(to)
+
+    cut = (158.0 - mid_x) * SC
+    extra = 7.6 - length
+    white = np.ones((32, 32, 3), np.float32)
+    uv = ((0.5, 0.5),) * 3
+
+    def body(ratio, angle, drop=()):
+        tris = []
+        for name, soup in parts.items():
+            if name in drop:
+                continue
+            kind, rgb = LIMO_KIND.get(name, (PLAIN, (0.86, 0.88, 0.90)))
+            got = limo_simplify(soup, angle, ratio * LIMO_KEEP.get(name, 1.0))
+            print(f'    {name} {len(soup)} -> {len(got)}')
+            for p in got:
+                if name == 'material':  # chrome sits on top of the paint: lift it clear to stop flicker
+                    lift = (p[1] - p[0]).cross(p[2] - p[0]).normalized() * 0.004
+                    p = tuple(v + lift for v in p)
+                tris.append(Tri(p, kind, rgb, uv))
+        # blank number plates over the source plates, which carry the real model name
+        plates = [v for soup in parts['material_4'] for v in soup]
+        for end in (min, max):
+            y = end(v.y for v in plates)
+            face = [v for v in plates if abs(v.y - y) < 0.09]
+            z = (min(v.z for v in face) + max(v.z for v in face)) / 2
+            y += 0.006 if end is min else -0.006
+            tris += box_tris(0, y, z, 0.40, 0.03, 0.15, PLAIN, (0.80, 0.82, 0.84))
+        tris = limo_stretch(tris, cut, extra)
+        return [Tri(tuple(p - Vector((0, extra / 2, 0)) for p in t.p), t.kind, t.rgb, t.uv) for t in tris]
+
+    near_tris = body(1.0, 1.5)
+    far_tris = body(0.22, 6.0, drop=('material_17', 'material_11', 'material_27', 'material_3'))
+
+    # the model's own wheel, normalised to radius 1 and width 1 for road-traffic.js
+    pts = [p for soup in wheel.values() for tri in soup for p in tri]
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    centre, radius, width = (lo + hi) / 2, (hi.z - lo.z) / 2, hi.x - lo.x
+    wheel_look = {'material': (METAL, (0.78, 0.80, 0.83)), 'material_2': (RUBBER, (0.07, 0.07, 0.08))}
+    wheel_tris = []
+    for name, soup in wheel.items():
+        kind, rgb = wheel_look.get(name, (TRIM, (0.10, 0.10, 0.11)))
+        for p in limo_simplify(soup, 1.5, 0.6):
+            wheel_tris.append(Tri(tuple(Vector(((v.x - centre.x) / width, (v.y - centre.y) / radius,
+                                                (v.z - centre.z) / radius)) for v in p), kind, rgb, uv))
+    axles = []
+    for wx in wheel_x:
+        y = (wx - mid_x) * SC + (extra / 2 if wx > 158 else -extra / 2)
+        axles.append([round(abs(centre.x), 3), round(-y, 3), round(radius, 3), round(width, 3)])
+
+    print(f'  limo length {length:.2f}+{extra:.2f} near={len(near_tris)} far={len(far_tris)} '
+          f'wheel={len(wheel_tris)} axles={axles}', flush=True)
+    return dict(
+        near=pack_tris(near_tris, 1000, crease_deg=38),
+        far=pack_tris(far_tris, 1000, crease_deg=38),
+        wheel=pack_tris(wheel_tris, 10000),
+        wheelFar=pack_tris(make_wheel_tris(1.0, 1.0, uv[0], uv[0], segs=12), 10000),
+        axles=axles,
+        tex=arr_to_jpeg_uri(white, quality=80),
+    )
+
+
 def bake_pickup():
     """1963 Chevy C10 Pickup (679354c1.glb), recolorable paint, real wheels."""
     print('=== BAKING pickup (Chevy C10) ===', flush=True)
@@ -1002,7 +1226,7 @@ def main():
     print('Preserving existing keys:', [k for k in fleet if k in ('bus', 'decker', 'bike')], flush=True)
     only = set(ARGS[ARGS.index('--only') + 1].split(',')) if '--only' in ARGS else None
     keep = dict(fleet) if only else {k: fleet[k] for k in ('bus', 'decker', 'bike') if k in fleet}
-    bakers = dict(truck=bake_truck, semi=bake_semi, tanker=bake_tanker, pickup=bake_pickup, van=bake_van, ambulance=bake_ambulance)
+    bakers = dict(truck=bake_truck, semi=bake_semi, tanker=bake_tanker, pickup=bake_pickup, van=bake_van, ambulance=bake_ambulance, limo=bake_limo)
     for k, fn in bakers.items():
         if not only or k in only:
             keep[k] = fn()

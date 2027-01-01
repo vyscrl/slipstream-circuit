@@ -95,7 +95,7 @@ const heavyDrawn = new Set(); // traffic types whose fallback shape Fleet must n
 // roughness, metalness, lamp, paint mask: paint, glass, trim, metal, tail, head, plain, rubber
 const HEAVY_SURFACES = [[0.28, 0.5, 0, 1], [0.06, 0.9, 0, 0], [0.55, 0.15, 0, 0], [0.3, 0.8, 0, 0],
   [0.18, 0.2, 1, 0], [0.12, 0.5, -1, 0], [0.45, 0.1, 0, 0], [0.85, 0, 0, 0]];
-const HEAVY_TYPE_MAP = { boxtruck: 'truck', bike: 'bike', semi: 'semi', tanker: 'tanker', pickup: 'pickup', van: 'van', ambulance: 'ambulance' };
+const HEAVY_TYPE_MAP = { boxtruck: 'truck', bike: 'bike', semi: 'semi', tanker: 'tanker', pickup: 'pickup', van: 'van', ambulance: 'ambulance', limo: 'limo' };
 const heavyName = type => HEAVY_TYPE_MAP[type] || (W.map.city === 'london' || W.map.city === 'hongkong' ? 'decker' : 'bus');
 
 function heavyGeometry([count, data], capacity, unit) {
