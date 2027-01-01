@@ -431,7 +431,10 @@ function dressFront(put, has, o) {
   if (has.has('cafe') && r() < 0.65) { const n = Math.min(3, Math.floor(width / 3.6)); for (let i = 0; i < n; i++) prop('cafe', (i - (n - 1) / 2) * 3.6, 0.15, 0.85, 0, 1, 0.85); } // parasols, umbrellas and kiosk roofs sit below the awnings
   if (has.has('morris') && r() < 0.22) prop('morris', along(), 0.15, kerb - 0.35);
   if (has.has('flowers') && r() < 0.2) prop('flowers', along(), 0.15, 0.65);
-  if (has.has('arcade') && r() < 0.75) run('arcade', 3.2, 0.95, 0.1);
+  if (has.has('arcade') && r() < 0.42) { // a colonnade on some frontages, each to its own height, not one run down the whole street
+    const [x, z] = at(0, 0), v = localRand((Math.abs(x * 13 + z * 7) | 0) + 31), tall = 0.82 + 0.4 * v(), n = Math.floor(width / 3.2);
+    for (let i = 0; i < n; i++) prop('arcade', (i - (n - 1) / 2) * 3.2, 0.1, 0.95, 0, 1, tall);
+  }
   if (has.has('bollard')) for (let u = -width / 2 + 1; u < width / 2; u += 3.4) prop('bollard', u, 0.15, kerb + 0.3);
   if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0.2, 0.62);
   if (has.has('stall') && r() < 0.45) prop('stall', along(), 0.15, 0.8);
