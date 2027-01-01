@@ -95,8 +95,8 @@ const heavyDrawn = new Set(); // traffic types whose fallback shape Fleet must n
 // roughness, metalness, lamp, paint mask: paint, glass, trim, metal, tail, head, plain, rubber
 const HEAVY_SURFACES = [[0.28, 0.5, 0, 1], [0.06, 0.9, 0, 0], [0.55, 0.15, 0, 0], [0.3, 0.8, 0, 0],
   [0.18, 0.2, 1, 0], [0.12, 0.5, -1, 0], [0.45, 0.1, 0, 0], [0.85, 0, 0, 0]];
-const heavyName = type => type === 'boxtruck' ? 'truck' : type === 'bike' ? 'bike'
-  : W.map.city === 'london' || W.map.city === 'hongkong' ? 'decker' : 'bus';
+const HEAVY_TYPE_MAP = { boxtruck: 'truck', bike: 'bike', semi: 'semi', tanker: 'tanker', pickup: 'pickup', van: 'van', ambulance: 'ambulance' };
+const heavyName = type => HEAVY_TYPE_MAP[type] || (W.map.city === 'london' || W.map.city === 'hongkong' ? 'decker' : 'bus');
 
 function heavyGeometry([count, data], capacity, unit) {
   const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
@@ -209,7 +209,7 @@ class RoadFleet {
       new THREE.TextureLoader().load(data.tex, map => {
         map.flipY = false;
         map.encoding = THREE.sRGBEncoding;
-        map.anisotropy = 4;
+        map.anisotropy = 8;
         const paint = roadBodyMaterial(name === 'bus' || name === 'decker');
         paint.map = map;
         paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
@@ -220,10 +220,11 @@ class RoadFleet {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
           return mesh;
         });
-        set.wheels = [data.wheel, data.wheelFar].map((level, i) => batch(heavyGeometry(level, 0, 10000), rim, capacity * 4, i === 0));
+        const maxWheels = Math.max(4, data.axles.length * 2);
+        set.wheels = data.wheel[0] > 0 ? [data.wheel, data.wheelFar].map((level, i) => batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0)) : [];
         if (name === 'truck') heavyDrawn.add('boxtruck');
-        else if (name === 'bike') heavyDrawn.add('bike');
-        else if (name === heavyName('bus')) heavyDrawn.add('bus'); // keyed by traffic type, not model name
+        else if (name === 'bus' || name === 'decker') { if (name === heavyName('bus')) heavyDrawn.add('bus'); }
+        else heavyDrawn.add(name);
       });
     }
     delete window.HEAVY_BODIES;
@@ -238,7 +239,7 @@ class RoadFleet {
     const heavy = heavyDrawn.has(type.name) && this.heavy[heavyName(type.name)];
     if (choices || heavy) {
       const id = choices && choices[variant % choices.length], data = heavy || TRAFFIC_BODIES[id];
-      const body = (heavy ? heavy.bodies : this.bodies[id])[d2 < 52 * 52 ? 0 : 1];
+      const body = (heavy ? heavy.bodies : this.bodies[id])[d2 < 42 * 42 ? 0 : 1];
       const i = body.count++;
       if (!heavy) lengthScale = type.len / data.length;
       else wheelSet = heavy.wheels;
@@ -252,8 +253,8 @@ class RoadFleet {
         parked ? 0 : heavy ? (c.flash > 0 ? 2.2 : 0.15 + night * 0.85) : c.flash > 0 ? 7 : 0.35 + night * 2.3);
       axles = data.axles;
     }
-    const wheels = wheelSet[d2 < 38 * 38 ? 0 : 1];
-    for (const [x, z, radius, width] of axles) {
+    const wheels = wheelSet.length ? wheelSet[d2 < 34 * 34 ? 0 : 1] : null;
+    if (wheels && axles.length) for (const [x, z, radius, width] of axles) {
       for (let side = -1; side <= 1; side += 2) {
         if (!x && side < 0) continue;
         local.position.set(side * x, radius, z * lengthScale);

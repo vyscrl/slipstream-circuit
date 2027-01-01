@@ -374,7 +374,7 @@ function updateCar(dt) {
   { const e = c.spec.eye; tmpV.set(e[0] * 0.55, e[1] + 0.07, e[2] + 0.2); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 0.75 + W.night * 0.25 : 0; }
   // lights
   const night = W.night, hl = lightsOn ? 1 : 0;
-  c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = hl ? (0.35 + night * 3.4) * dim : 0; // the fall-off keeps white lorries down the road from glowing
+  c.matHead.emissiveIntensity = hl ? 1.0 + night * 3 : 0.05; const dim = c.spec.hover ? 0.55 : 1; headL.intensity = hl ? (0.2 + night * 0.62) * dim : 0; // the beams on the road are drawn in headbeams.js; any stronger and a white lorry's doors burn out
   c.matTail.emissiveIntensity = v.brk > 0.15 ? 3.2 : (hl ? 0.9 + night * 0.8 : 0.25);
   for (const m of c.modelHead || []) m.emissiveIntensity = c.matHead.emissiveIntensity * 0.65;
   for (const m of c.modelTail || []) m.emissiveIntensity = c.matTail.emissiveIntensity;
@@ -488,8 +488,9 @@ function drawHud(dt) {
   if (fpsOn) { $('fps').textContent = `${fpsAvg.toFixed(0)} fps · ${(pr).toFixed(2)}x · ${renderer.info.render.calls} calls`; $('fps').classList.remove('hide'); } else $('fps').classList.add('hide');
 }
 // minimap
-const mm = $('mini').getContext('2d');
+const mm = $('mini') && $('mini').getContext('2d');
 function drawMini() {
+  if (!mm) return;
   const w = 160, c = mm; c.clearRect(0, 0, w, w); c.save(); c.translate(w / 2, w / 2); c.beginPath(); c.arc(0, 0, w / 2 - 2, 0, TAU); c.clip(); c.fillStyle = 'rgba(8,12,24,.72)'; c.fillRect(-w / 2, -w / 2, w, w);
   c.rotate(veh.yaw); const sc = 0.14; c.lineWidth = 7; c.strokeStyle = 'rgba(210,225,255,.7)'; c.lineJoin = 'round'; c.beginPath();
   const i0 = roadHint >= 0 ? roadHint : 0; let first = true;
@@ -498,6 +499,7 @@ function drawMini() {
   c.stroke(); c.restore();
 }
 function drawMiniFixed() {
+  if (!mm) return;
   const w = 160, c = mm; c.clearRect(0, 0, w, w); c.save(); c.translate(w / 2, w / 2); c.beginPath(); c.arc(0, 0, w / 2 - 2, 0, TAU); c.clip(); c.fillStyle = 'rgba(8,12,24,.72)'; c.fillRect(-w / 2, -w / 2, w, w);
   const sc = 0.16, cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw), i0 = roadHint >= 0 ? roadHint : 0;
   const map = (px, pz) => { const dx = px - veh.x, dz = pz - veh.z; return [(dx * cs - dz * sn) * sc, -(dx * sn + dz * cs) * sc]; };
@@ -560,7 +562,7 @@ function frame(now) {
   updateTheme(state === 'drive' || state === 'menu' ? dt : 0);
   if (precip && W.map.canyon) { precip.mat.opacity = CY.rain; precip.mesh.visible = CY.rain > 0.01; }
   updateCar(dt); updateCamera(dt); updateCockpitLight(dt);
-  if (state === 'drive') { updateFx(dt); snd.update(veh, cur.spec, camMode); drawHud(dt); if ((clusterT += dt) > 0.04) { clusterT = 0; drawMiniFixed(); } }
+  if (state === 'drive') { updateFx(dt); snd.update(veh, cur.spec, camMode); drawHud(dt); }
   cur.interior.group.visible = !cur.donor && (!cur.holder || !!cur.spec.model.own || (camMode === 0 && state === 'drive'));
   if (camMode === 0 && state === 'drive') {
     gearLabel = veh.reverse ? 'R' : String(veh.gear);

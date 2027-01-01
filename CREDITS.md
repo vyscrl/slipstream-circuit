@@ -105,6 +105,11 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 | City bus, double-decker | [Окончательно+3](https://sketchfab.com/3d-models/c42b7bae122e421fb0c080a49178e498) (a MAZ 203 bus) | fedorovpavel396 | CC BY 4.0 |
 | Box truck (cab and chassis) | [Isuzu FFR](https://sketchfab.com/3d-models/29931659dfe84909a226a625cf5a8f75) | mekanismo | CC BY 4.0 |
 | Motorcycle | [Motorcycle](https://sketchfab.com/3d-models/693e83d86e1e4e5b95e4314dbdd95d40) | Silas6 | CC BY 4.0 |
+| Semi tractor (cab and chassis) | [Scania truck](https://sketchfab.com/3d-models/59889032d0ad457c81d7e058c79eedf8) | PAndras | CC BY 4.0 |
+| Fuel tanker trailer | [Gas Tanker](https://sketchfab.com/3d-models/055c6431cdaa440f85e2ac588c4a5ea8) | Unknown Canadian | CC BY 4.0 |
+| Pickup truck | [Low Poly Car - Chevrolet C10 Pickup 1963](https://sketchfab.com/3d-models/679354c151984747bb74310ec5af8995) | ROH3D | CC BY 4.0 |
+| Ambulance & cargo van | [Ambulance](https://sketchfab.com/3d-models/1061168f9ec345db81cffb81c17f3649) | RCC Design | CC BY 4.0 |
+| Helicopter | [Bell 429 Helicopter](https://sketchfab.com/3d-models/8dda855f3ab343b7b69ca7adcbf24f03) | agreene | CC BY 4.0 |
 
 ## Central Park South city kit
 

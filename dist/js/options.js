@@ -1,7 +1,7 @@
 'use strict';
 // ---------- saved settings: read by main.js and runs.js before anything is built ----------
 const OPT = (() => {
-  const values = { units: 'mph', camera: 'auto', quality: 'auto', time: 'route', leg: 3, volume: 1, map: true, trip: true, alerts: true, fps: false };
+  const values = { units: 'mph', camera: 'auto', quality: 'auto', time: 'route', leg: 3, volume: 1, trip: true, alerts: true, fps: false };
   try { Object.assign(values, JSON.parse(localStorage.getItem('visceralOptions')) || {}); } catch (e) {}
   values.save = () => { try { localStorage.setItem('visceralOptions', JSON.stringify(values)); } catch (e) {} };
   // the pinned time of day as a TODS index, or null for the route's own

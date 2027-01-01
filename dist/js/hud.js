@@ -7,8 +7,7 @@ const HUD = (() => {
   css.textContent = `
 #speedo,#nitro,#tod,#asst{display:none!important}
 #dial{position:absolute;right:18px;bottom:10px;width:290px;height:290px}
-#mini{width:190px;height:190px;left:20px;bottom:20px;border-radius:22px;border:1px solid rgba(79,230,255,.3)}
-#mapName{position:absolute;left:20px;bottom:218px;font-size:11px;font-weight:800;letter-spacing:.28em;text-transform:uppercase}
+#mapName{position:absolute;left:20px;bottom:20px;font-size:11px;font-weight:800;letter-spacing:.28em;text-transform:uppercase}
 #mapName b{display:block;color:var(--amber);font-size:10px;margin-top:3px}
 #trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:10px 26px;padding:12px 18px 12px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,8,20,.6),rgba(8,8,20,0));font-size:9px;font-weight:800;letter-spacing:.28em;color:var(--mute)}
 #trip b{display:block;margin-top:2px;font-size:19px;font-style:italic;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -22,9 +21,9 @@ const HUD = (() => {
 #ahead.on{opacity:1}
 body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.fp #trip,body.fp #mapName{display:none}
-#fps{left:230px}
-@media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#mini{width:96px;height:96px;left:12px;bottom:calc(136px + env(safe-area-inset-bottom))}#mapName,#trip{display:none}#fps{left:12px}}
-@media (max-width:760px),(max-height:600px){#dial{width:190px;height:190px}#mini{width:120px;height:120px}#mapName{display:none}#trip{top:56px;gap:6px 14px;padding:8px 12px}#trip b{font-size:14px}}
+#fps{left:20px;bottom:58px}
+@media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#mapName,#trip{display:none}#fps{left:12px}}
+@media (max-width:760px),(max-height:600px){#dial{width:190px;height:190px}#mapName{display:none}#trip{top:56px;gap:6px 14px;padding:8px 12px}#trip b{font-size:14px}}
 `;
   document.head.append(css);
   const hud = $('hud');
@@ -34,7 +33,6 @@ body.fp #trip,body.fp #mapName{display:none}
   const warnL = add('div', 'warnL'), warnR = add('div', 'warnR'), ahead = add('div', 'ahead');
   warnL.className = warnR.className = 'side-warn'; ahead.textContent = 'BRAKE';
   const tripB = [...trip.querySelectorAll('b')];
-  const mini = $('mini');
 
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   let run = { time: 0, dist: 0, top: 0 }, shownAt = 0, dialKey = '', best0 = null;
@@ -110,7 +108,6 @@ body.fp #trip,body.fp #mapName{display:none}
     drawDial(v);
     warnings();
     trip.classList.toggle('hide', !OPT.trip);
-    mini.classList.toggle('hide', !OPT.map); mapName.classList.toggle('hide', !OPT.map);
     const now = performance.now();
     if (now - shownAt > 250) {
       shownAt = now;
@@ -124,40 +121,9 @@ body.fp #trip,body.fp #mapName{display:none}
     if (showFps) text($('fps'), `${fpsAvg.toFixed(0)} fps · ${pr.toFixed(2)}x`);
   }
 
-  // route map: heading up, with the whole loop in the corner
-  let loop = null;
-  function loopPath() {
-    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
-    for (const [px, pz] of W.P) { a = Math.min(a, px); b = Math.max(b, px); c = Math.min(c, pz); d = Math.max(d, pz); }
-    const k = 44 / Math.max(b - a, d - c), path = new Path2D();
-    const at = (px, pz) => [190 - 36 - (px - (a + b) / 2) * k, 36 - (pz - (c + d) / 2) * k]; // x flips so the loop is not mirrored
-    for (let i = 0; i < W.N; i += 6) { const q = at(W.P[i][0], W.P[i][1]); i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]); }
-    path.closePath();
-    return { path, at };
-  }
-  function drawMap() {
-    if (!OPT.map) return;
-    const x = size(mini, 190), i0 = roadHint >= 0 ? roadHint : 0;
-    loop = loop || loopPath();
-    x.clearRect(0, 0, 190, 190); x.fillStyle = 'rgba(8,12,26,.72)'; x.fillRect(0, 0, 190, 190);
-    const k = 0.62, cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw), cx = 95, cy = 128;
-    const map = (px, pz) => { const dx = px - veh.x, dz = pz - veh.z; return [cx + (dz * sn - dx * cs) * k, cy - (dx * sn + dz * cs) * k]; };
-    x.lineJoin = 'round'; x.beginPath();
-    for (let n = -30; n <= 130; n += 3) { const i = wrapI(i0 + Math.round(n / W.ds)), p = map(W.P[i][0], W.P[i][1]); n === -30 ? x.moveTo(p[0], p[1]) : x.lineTo(p[0], p[1]); }
-    x.strokeStyle = 'rgba(79,230,255,.18)'; x.lineWidth = 17 * k + 7; x.stroke();
-    x.strokeStyle = 'rgba(150,170,220,.5)'; x.lineWidth = 15.2 * k; x.stroke();
-    x.fillStyle = '#ff9a3c';
-    for (const t of traffic.cars) {
-      if (t.out || Math.abs(t.x - veh.x) > 180 || Math.abs(t.z - veh.z) > 180) continue;
-      const p = map(t.x, t.z); x.fillRect(p[0] - 1.6, p[1] - t.type.len * k / 2, 3.2, Math.max(4, t.type.len * k));
-    }
-    x.fillStyle = '#4fe6ff'; x.beginPath(); x.moveTo(cx, cy - 8); x.lineTo(cx + 5, cy + 6); x.lineTo(cx - 5, cy + 6); x.closePath(); x.fill();
-    x.fillStyle = 'rgba(8,8,22,.8)'; x.fillRect(128, 6, 56, 60);
-    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2; x.stroke(loop.path);
-    const me = loop.at(veh.x, veh.z); x.fillStyle = '#ff2f6d'; x.beginPath(); x.arc(me[0], me[1], 3.5, 0, TAU); x.fill();
-  }
+  function drawMap() {}
 
-  { const start = RUN.start; RUN.start = function () { reset(); loop = null; dialKey = ''; return start.apply(this, arguments); }; }
+  { const start = RUN.start; RUN.start = function () { reset(); dialKey = ''; return start.apply(this, arguments); }; }
   return { draw, drawMap, reset };
 })();
 drawHud = HUD.draw;

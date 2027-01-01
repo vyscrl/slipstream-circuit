@@ -286,12 +286,21 @@ function buildInterior(car, S) {
   bx(0.34, 0.2, fz - rz - 0.1, mDash, 0, 0.36, (fz + rz) / 2 - 0.1);
   bx(0.36, 0.03, 0.55, mAcc, 0, 0.47, I.shifterZ);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), mAlu); knob.position.set(0, 0.52, I.shifterZ); g.add(knob);
-  // centre stack with screen
-  const screen = canvasTex(256, 128, (x, w, h) => {
-    x.fillStyle = '#071018'; x.fillRect(0, 0, w, h);
-    x.strokeStyle = '#1e5a7a'; x.lineWidth = 2; for (let i = 0; i < 8; i++) { x.beginPath(); x.moveTo(rnd() * w, 0); x.bezierCurveTo(rnd() * w, h * .4, rnd() * w, h * .7, rnd() * w, h); x.stroke(); }
-    x.fillStyle = '#ff4fa0'; x.beginPath(); x.arc(w * .55, h * .55, 6, 0, TAU); x.fill();
-    x.fillStyle = '#9fe'; x.font = '12px sans-serif'; x.fillText('SUNSET COAST FM', 10, 16);
+  // centre stack with dark navigation / media screen
+  const screen = canvasTex(512, 256, (x, w, h) => {
+    x.fillStyle = '#090d14'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#111824'; x.fillRect(0, 0, w, 36);
+    x.fillStyle = '#9aa8ba'; x.font = '600 18px sans-serif'; x.fillText('22:14', 18, 25); x.textAlign = 'right'; x.fillText('NAV · AUDIO', w - 18, 25); x.textAlign = 'left';
+    x.strokeStyle = '#1d2b3f'; x.lineWidth = 1.5;
+    for (let gx = 40; gx < w * 0.62; gx += 46) { x.beginPath(); x.moveTo(gx, 48); x.lineTo(gx, h - 18); x.stroke(); }
+    for (let gy = 64; gy < h - 16; gy += 42) { x.beginPath(); x.moveTo(16, gy); x.lineTo(w * 0.62, gy); x.stroke(); }
+    x.strokeStyle = '#4aa0d8'; x.lineWidth = 4; x.beginPath(); x.moveTo(96, h - 22); x.lineTo(132, 146); x.lineTo(222, 118); x.lineTo(248, 62); x.stroke();
+    x.fillStyle = '#e8eef6'; x.beginPath(); x.arc(132, 146, 6, 0, TAU); x.fill();
+    x.fillStyle = '#131b28'; x.fillRect(w * 0.65, 52, w * 0.31, h - 68);
+    x.fillStyle = '#e2e7ee'; x.font = '600 20px sans-serif'; x.fillText('COAST FM', w * 0.68, 92);
+    x.fillStyle = '#73859c'; x.font = '400 15px sans-serif'; x.fillText('98.4 MHz · STEREO', w * 0.68, 118);
+    x.fillStyle = '#253247'; x.fillRect(w * 0.68, 144, w * 0.25, 6);
+    x.fillStyle = '#4aa0d8'; x.fillRect(w * 0.68, 144, w * 0.14, 6);
   }, { repeat: false });
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1), new THREE.MeshBasicMaterial({ map: screen })); sc.position.set(0, dTop - 0.07, fz - 0.45); sc.rotation.x = -0.35; sc.rotation.y = 0; sc.rotateY(Math.PI); g.add(sc); sc.material.side = THREE.DoubleSide;
   // seats

@@ -26,34 +26,82 @@ function buildSteam(scene, vents) {
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; scene.add(mesh);
 }
 
-// New York's orange-and-white stacks over the steam mains
+// New York's weathered orange-and-white steam stacks: ribbed base flange, clamp collars and upper hood ring
 function buildStacks(scene, vents) {
-  const map = canvasTex(16, 128, x => { for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? '#e8e4da' : '#d8641c'; x.fillRect(0, i * 25.6, 16, 25.6); } }, { repeat: false });
-  const geo = new THREE.CylinderGeometry(0.17, 0.24, 1.5, 12, 1, true); geo.translate(0, 0.75, 0);
-  const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.6, side: THREE.DoubleSide }), vents.length), d = new THREE.Object3D();
+  const map = canvasTex(64, 256, (x, w, h) => {
+    const r = localRand(412);
+    for (let i = 0; i < 6; i++) {
+      x.fillStyle = i % 2 ? '#dbd5c8' : '#cf5818';
+      x.fillRect(0, i * (h / 6), w, h / 6 + 1);
+    }
+    // vertical seam, grime around base, soot near top vent
+    const base = x.createLinearGradient(0, h, 0, h * 0.65);
+    base.addColorStop(0, 'rgba(20,16,12,0.58)'); base.addColorStop(1, 'rgba(20,16,12,0)');
+    x.fillStyle = base; x.fillRect(0, h * 0.65, w, h * 0.35);
+    const soot = x.createLinearGradient(0, 0, 0, h * 0.25);
+    soot.addColorStop(0, 'rgba(26,22,18,0.48)'); soot.addColorStop(1, 'rgba(26,22,18,0)');
+    x.fillStyle = soot; x.fillRect(0, 0, w, h * 0.25);
+    for (let i = 0; i < 90; i++) {
+      x.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(18,14,10,0.16)';
+      x.fillRect(r() * w, r() * h, 1 + r() * 4, 2 + r() * 14);
+    }
+    x.fillStyle = 'rgba(24,20,18,0.4)'; x.fillRect(0, 0, 2, h);
+  }, { repeat: false, aniso: 4 });
+  const parts = [
+    new THREE.CylinderGeometry(0.16, 0.22, 1.48, 16, 1, true).translate(0, 0.78, 0),
+    new THREE.CylinderGeometry(0.28, 0.31, 0.1, 16).translate(0, 0.05, 0),
+    new THREE.CylinderGeometry(0.225, 0.225, 0.055, 16).translate(0, 0.52, 0),
+    new THREE.CylinderGeometry(0.195, 0.195, 0.05, 16).translate(0, 1.05, 0),
+    new THREE.TorusGeometry(0.168, 0.022, 8, 16).rotateX(Math.PI / 2).translate(0, 1.52, 0),
+  ];
+  const geo = mergeGeos(parts);
+  const mat = new THREE.MeshStandardMaterial({
+    map, roughness: 0.62, metalness: 0.28, normalMap: photoTex('metal', 'nor', 2), normalScale: new THREE.Vector2(0.22, 0.22), side: THREE.DoubleSide,
+  });
+  const m = new THREE.InstancedMesh(geo, mat, vents.length), d = new THREE.Object3D();
   vents.forEach((v, i) => { d.position.set(v.x, 0.15, v.z); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
-  m.frustumCulled = false; scene.add(m);
+  m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
 }
 
 function buildHeli(scene) {
   const g = new THREE.Group(), dark = new THREE.MeshBasicMaterial({ color: 0x07080c, fog: false });
   const part = (geo, x, y, z, mat = dark) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  part(new THREE.SphereGeometry(1.5, 12, 8), 0, 0, 0).scale.set(1, 0.85, 1.7);
-  part(new THREE.BoxGeometry(0.35, 0.35, 5.2), 0, 0.2, -4.2);
-  part(new THREE.BoxGeometry(0.12, 1.5, 0.6), 0, 0.8, -6.6);
-  const rotor = part(new THREE.BoxGeometry(11, 0.05, 0.28), 0, 1.45, 0);
+  // Minimal silhouette placeholder until models/heli.js (Bell 429, CC BY 4.0) finishes loading
+  const placeholder = new THREE.Group();
+  const pp = (geo, x, y, z) => { const m = new THREE.Mesh(geo, dark); m.position.set(x, y, z); placeholder.add(m); return m; };
+  pp(new THREE.SphereGeometry(1.4, 12, 8), 0, 0, 0).scale.set(0.95, 0.85, 1.8);
+  pp(new THREE.BoxGeometry(0.3, 0.3, 5.2), 0, 0.2, -4.2);
+  pp(new THREE.BoxGeometry(0.12, 1.4, 0.6), 0, 0.8, -6.6);
+  g.add(placeholder);
+  const rotor = part(new THREE.BoxGeometry(10.8, 0.04, 0.24), 0, 1.45, 0);
   rotor.add(new THREE.Mesh(rotor.geometry, dark)); rotor.children[0].rotation.y = Math.PI / 2;
   const lamp = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
-  const red = part(new THREE.SphereGeometry(0.28, 6, 5), 0, -1.35, -0.8, lamp(0xff2818));
-  const white = part(new THREE.SphereGeometry(0.22, 6, 5), 0, 1.6, -6.6, lamp(0xffffff));
-  // the beam: a long soft cone, brightest at the lamp
+  const red = part(new THREE.SphereGeometry(0.24, 6, 5), 0, -1.25, -0.8, lamp(0xff2818));
+  const white = part(new THREE.SphereGeometry(0.2, 6, 5), 0, 1.55, -6.2, lamp(0xffffff));
   const cone = new THREE.CylinderGeometry(0.4, 13, 120, 24, 1, true); cone.translate(0, -60, 0);
   const beam = new THREE.Mesh(cone, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `varying float vY; varying vec3 vN, vV; void main(){ vY=-position.y/120.0; vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `varying float vY; varying vec3 vN, vV; void main(){ float soft=pow(abs(dot(normalize(vN),normalize(vV))),2.0); gl_FragColor=vec4(vec3(0.75,0.83,1.0)*soft*(1.0-vY)*(1.0-vY)*0.16,1.0); }` }));
   beam.position.set(0, -1, 1.6); g.add(beam);
-  g.scale.setScalar(1.5); scene.add(g);
+  g.scale.setScalar(1.35); scene.add(g);
   LIFE.heli = { g, rotor, beam, red, white };
+  if (typeof heavyGeometry === 'function') {
+    const s = document.createElement('script');
+    s.src = 'models/heli.js';
+    s.onload = () => {
+      if (!window.HELI_MODEL) return;
+      const d = window.HELI_MODEL; delete window.HELI_MODEL;
+      new THREE.TextureLoader().load(d.tex, map => {
+        map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
+        const geo = heavyGeometry(d.body, 0, 1000);
+        const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.42, metalness: 0.45, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        g.remove(placeholder); g.add(mesh);
+        rotor.position.y = 1.62;
+      });
+    };
+    document.head.appendChild(s);
+  }
 }
 
 function buildBirds(scene) {
@@ -149,10 +197,11 @@ function greenLots(scene) {
     for (let i = 0; i < 2600; i++) { x.fillStyle = `hsl(${28 + r() * 18},${8 + r() * 16}%,${30 + r() * 38}%)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
     x.fillStyle = 'rgba(30,24,16,0.35)'; x.fillRect(0, 0, 5, 128); x.fillRect(123, 0, 5, 128);
   }, { aniso: 8 });
-  const gravel = new THREE.MeshLambertMaterial({ map: gravelTex, side: THREE.DoubleSide });
-  const stone = new THREE.MeshLambertMaterial({ color: C(0x8d877b), side: THREE.DoubleSide });
+  const gravel = photoMat('concrete', { color: C(0x9e9482), roughness: 0.96, side: THREE.DoubleSide, envMapIntensity: 0.28 });
+  gravel.map = photoTex('concrete', 'map', 2); gravel.normalMap = photoTex('concrete', 'nor', 4);
+  const stone = photoMat('concrete', { color: C(0x9b9589), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.35 });
   const benches = [], beds = [];
-  // lambert: a low sun must not turn the grass into a glaring sheet
+  // lambert: a low sun must not turn the grass into a glaring sheet; PHOTO_GRASS is swapped in by grounding.js
   const lawn = new THREE.MeshLambertMaterial({ map: lawnTex, emissive: C(0xffffff), emissiveMap: lawnTex, emissiveIntensity: 0, side: THREE.DoubleSide });
   const lamps = [];
   const plan = CITY_TREES[W.map.theme] || CITY_TREES.rain, STEP = 10;
@@ -199,22 +248,62 @@ function greenLots(scene) {
   for (const y of [0.64, 0.8]) part(1.7, 0.12, 0.035, 0, y, -0.25 - (y - 0.64) * 0.15, wood, -0.14);
   for (const x of [-0.74, 0.74]) { part(0.07, 0.45, 0.06, x, 0.22, 0.2, iron); part(0.07, 0.86, 0.06, x, 0.43, -0.23, iron, -0.1); part(0.08, 0.05, 0.5, x, 0.61, 0, iron); }
   many(mergeGeos(slats, paint), new THREE.MeshLambertMaterial({ vertexColors: true }), benches, 0.2);
-  // low flowering clumps
-  const leaf = new THREE.IcosahedronGeometry(0.34, 0).scale(1, 0.55, 1).translate(0, 0.13, 0), buds = [leaf], hues = [C(0x2c4220)];
-  for (let i = 0; i < 16; i++) { const a = i * 2.4, rad = 0.07 + 0.017 * i; buds.push(new THREE.TetrahedronGeometry(0.065).translate(Math.cos(a) * rad, 0.35 - rad * 0.42, Math.sin(a) * rad)); hues.push(C(0xffffff)); }
-  const petals = ['#b8404a', '#d8a030', '#c8c4b4', '#8a5ab0', '#d06890'].map(h => C(h));
-  const bloom = new THREE.MeshLambertMaterial({ vertexColors: true });
-  // only the buds take each clump's colour; the leaves keep their own green
-  bloom.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = color; if (color.r > 0.9) vColor *= instanceColor;'); };
-  many(mergeGeos(buds, hues), bloom, beds, 0.19, q => petals[q.c * petals.length | 0]);
+  // botanical shrub & bloom sprays: alpha-cutout crossed foliage cards (replaces icosahedron blobs)
+  const shrubTex = canvasTex(256, 256, (x, w, h) => {
+    const q = localRand(928);
+    x.clearRect(0, 0, w, h);
+    for (let i = 0; i < 64; i++) {
+      const a = q() * TAU, rad = Math.pow(q(), 0.7) * 92;
+      const lx = 128 + Math.cos(a) * rad, ly = 138 + Math.sin(a) * rad * 0.72;
+      x.save(); x.translate(lx, ly); x.rotate(q() * TAU);
+      x.fillStyle = `hsl(${88 + q() * 34},${32 + q() * 20}%,${18 + q() * 18}%)`;
+      x.beginPath(); x.ellipse(0, 0, 14 + q() * 10, 6 + q() * 4, 0, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(180,210,130,0.28)'; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(-11, 0); x.lineTo(11, 0); x.stroke();
+      x.restore();
+    }
+  }, { repeat: false, aniso: 4 });
+  const shrubP = [], shrubN = [], shrubU = [], shrubC = [], sq = localRand(929);
+  const corners = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
+  for (let i = 0; i < 7; i++) {
+    const yaw = i / 7 * Math.PI + (sq() - 0.5) * 0.3, cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const ox = (sq() - 0.5) * 0.24, oz = (sq() - 0.5) * 0.24, sw = 0.34 + sq() * 0.14, sh = 0.42 + sq() * 0.16;
+    for (const [u, v] of corners) {
+      shrubP.push(ox + cs * u * sw, v * sh, oz + sn * u * sw);
+      shrubN.push(-sn * 0.4, 0.88, cs * 0.4);
+      shrubU.push(u * 0.5 + 0.5, 1 - v);
+      const t = 0.72 + v * 0.28; shrubC.push(t, t, t);
+    }
+  }
+  const shrubGeo = new THREE.BufferGeometry();
+  shrubGeo.setAttribute('position', new THREE.Float32BufferAttribute(shrubP, 3));
+  shrubGeo.setAttribute('normal', new THREE.Float32BufferAttribute(shrubN, 3));
+  shrubGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shrubU, 2));
+  shrubGeo.setAttribute('color', new THREE.Float32BufferAttribute(shrubC, 3));
+  many(shrubGeo, new THREE.MeshLambertMaterial({ map: shrubTex, alphaTest: 0.35, side: THREE.DoubleSide, vertexColors: true }), beds, 0.18);
+  // small blossom dots scattered slightly above the leafy sprays
+  const petals = ['#b8404a', '#d8a030', '#dad4c6', '#8a5ab0', '#d06890'].map(h => C(h));
+  const petalParts = [];
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, rad = 0.08 + 0.025 * i; petalParts.push(new THREE.OctahedronGeometry(0.036, 0).scale(1.15, 0.7, 1.15).translate(Math.cos(a) * rad, 0.26 + (i % 3) * 0.06, Math.sin(a) * rad)); }
+  many(mergeGeos(petalParts), new THREE.MeshLambertMaterial({ color: 0xffffff }), beds, 0.19, q => petals[q.c * petals.length | 0]);
   if (!lamps.length) return;
   const place = (geo, mat, y) => {
     const m = new THREE.InstancedMesh(geo, mat, lamps.length);
     lamps.forEach((q, k) => { d.position.set(q.x, y, q.z); d.updateMatrix(); m.setMatrixAt(k, d.matrix); });
     m.frustumCulled = false; scene.add(m); return m;
   };
-  place(new THREE.CylinderGeometry(0.07, 0.1, 3.6, 6), new THREE.MeshLambertMaterial({ color: 0x1c1f24 }), 1.8);
-  const bulb = place(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8d8a82 }), 3.7);
+  // cast-iron boulevard park lamp: octagonal flared plinth, collared shaft, lantern cage and finial
+  const lampIron = mergeGeos([
+    new THREE.CylinderGeometry(0.14, 0.22, 0.62, 8).translate(0, 0.31, 0),
+    new THREE.CylinderGeometry(0.11, 0.14, 0.16, 10).translate(0, 0.7, 0),
+    new THREE.CylinderGeometry(0.055, 0.085, 2.55, 10).translate(0, 2.04, 0),
+    new THREE.CylinderGeometry(0.14, 0.075, 0.16, 10).translate(0, 3.36, 0),
+    new THREE.CylinderGeometry(0.05, 0.25, 0.18, 8).translate(0, 3.98, 0),
+    new THREE.CylinderGeometry(0.015, 0.04, 0.16, 6).translate(0, 4.12, 0),
+  ]);
+  const postMesh = place(lampIron, new THREE.MeshStandardMaterial({ color: C(0x1b2024), roughness: 0.45, metalness: 0.78 }), 0);
+  postMesh.castShadow = true;
+  const bulb = place(new THREE.CylinderGeometry(0.19, 0.13, 0.44, 8), new THREE.MeshBasicMaterial({ color: 0x8d8a82 }), 3.66);
   const glow = canvasTex(64, 64, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,196,120,.8)'); g.addColorStop(1, 'rgba(255,196,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }, { repeat: false });
   const pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2);
   const pools = place(pool, new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }), 0.32);

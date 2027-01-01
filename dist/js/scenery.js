@@ -48,20 +48,58 @@ function buildScenery(scene) {
   const b = kitBuilder(scene), r = localRand(91177), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0];
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o), lit = (x, y, z) => basic({ color: new THREE.Color(x, y, z) });
   const box = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1);
-  const dark = std({ color: C(0x1b1f24), roughness: 0.45, metalness: 0.75 });
+  const dark = std({ color: C(0x1b1f24), roughness: 0.42, metalness: 0.8, normalMap: photoTex('metal', 'nor', 2), normalScale: new THREE.Vector2(0.25, 0.25) });
   b.def('post', box, dark, { fx: true });
-  b.def('wood', box, std({ color: C(0x4a3424), roughness: 0.75 }), { fx: true });
-  b.def('glowStrip', box, lit(3.2, 1.9, 0.8), { fx: true });
-  b.def('canopy', new THREE.CylinderGeometry(0.62, 0.72, 0.28, 4, 1).rotateY(Math.PI / 4).scale(1.3, 1, 1), std({ color: 0xffffff, roughness: 0.6 }), { fx: true });
-  const menu = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#2a1205'; x.fillRect(0, 0, w, h); const q = localRand(44); x.fillStyle = '#ffd9a0'; for (let j = 0; j < 4; j++) { x.fillRect(16, 16 + j * 28, 60 + q() * 90, 9); x.fillRect(w - 56, 16 + j * 28, 36, 9); } }, { repeat: false });
-  b.def('menu', plane, basic({ map: menu, color: new THREE.Color(2.2, 2.0, 1.6), side: THREE.DoubleSide }), { fx: true });
-  const ad = canvasTex(128, 192, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ff5fa2'); g.addColorStop(1, '#3a1a9a'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.beginPath(); x.arc(64, 70, 34, 0, TAU); x.fill(); x.font = 'italic 900 26px sans-serif'; x.textAlign = 'center'; x.fillText('NOVA', 64, 146); x.fillText('COLA', 64, 174); }, { repeat: false });
+  b.def('wood', box, std({ color: C(0x6b4b32), roughness: 0.82, normalMap: photoTex('concrete', 'nor', 2), normalScale: new THREE.Vector2(0.3, 0.3) }), { fx: true });
+  b.def('glowStrip', box, lit(2.6, 1.65, 0.78), { fx: true });
+  b.def('canopy', new THREE.CylinderGeometry(0.62, 0.72, 0.28, 4, 1).rotateY(Math.PI / 4).scale(1.3, 1, 1), std({ color: 0xffffff, roughness: 0.78 }), { fx: true });
+  const menu = canvasTex(512, 160, (x, w, h) => {
+    const q = localRand(44);
+    x.fillStyle = '#181412'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#d4b483'; x.lineWidth = 4; x.strokeRect(8, 8, w - 16, h - 16);
+    x.fillStyle = '#f2dec0'; x.font = '700 26px Georgia, serif'; x.fillText('STREET KITCHEN', 28, 42);
+    x.fillStyle = '#d4a35a'; x.fillRect(28, 52, w - 56, 2);
+    const items = [['RAMEN BOWL', '14'], ['YAKITORI', '11'], ['GYOZA', '9'], ['MATCHA LATTE', '6']];
+    x.font = '600 18px ui-sans-serif, system-ui, sans-serif';
+    items.forEach(([nm, pr], j) => {
+      const col = j % 2, row = j >> 1, lx = 28 + col * 232, ly = 86 + row * 38;
+      x.fillStyle = '#e8dfd0'; x.fillText(nm, lx, ly);
+      x.fillStyle = '#e8b464'; x.fillText('$' + pr, lx + 178, ly);
+      void q;
+    });
+  }, { repeat: false, aniso: 4 });
+  b.def('menu', plane, basic({ map: menu, color: new THREE.Color(1.45, 1.4, 1.3), side: THREE.DoubleSide }), { fx: true });
+  const ad = canvasTex(256, 384, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0f1624'); g.addColorStop(0.55, '#1d2d44'); g.addColorStop(1, '#0c1018');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const glow = x.createRadialGradient(w * 0.5, h * 0.42, 8, w * 0.5, h * 0.42, 118);
+    glow.addColorStop(0, 'rgba(235,140,70,0.62)'); glow.addColorStop(0.5, 'rgba(90,150,210,0.22)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = glow; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(255,255,255,0.22)'; x.lineWidth = 3; x.strokeRect(14, 14, w - 28, h - 28);
+    x.fillStyle = '#f4f0e8'; x.textAlign = 'center';
+    x.font = '800 18px ui-sans-serif, system-ui, sans-serif'; x.fillText('METRO ARTS SERIES', w / 2, 54);
+    x.fillStyle = '#e69f56'; x.fillRect(68, 68, w - 136, 3);
+    x.fillStyle = '#ffffff'; x.font = '900 44px "Avenir Next", sans-serif'; x.fillText('NIGHT', w / 2, 238); x.fillText('DRIVE', w / 2, 286);
+    x.fillStyle = 'rgba(220,230,242,0.82)'; x.font = '600 16px ui-sans-serif, system-ui, sans-serif'; x.fillText('GALLERY 14  ·  OPEN LATE', w / 2, 336);
+  }, { repeat: false, aniso: 4 });
   // two faces back to back, so the lettering reads from either side
-  b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.5, 1.5, 1.5) }), { fx: true });
-  b.def('pot', new THREE.CylinderGeometry(0.5, 0.38, 1, 8), std({ color: C(0x55534d), roughness: 0.8 }), { fx: true });
+  b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.25, 1.25, 1.25) }), { fx: true });
+  b.def('pot', mergeSurf([new THREE.CylinderGeometry(0.5, 0.38, 0.9, 12), new THREE.CylinderGeometry(0.55, 0.52, 0.12, 12).translate(0, 0.44, 0)]), photoMat('concrete', { color: C(0x7c7870), roughness: 0.88 }), { fx: true });
   b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
-  b.def('hydrant', mergeSurf([cylY(0.13, 0.16, 0.6, 0, 0.3, 0, 10), new THREE.SphereGeometry(0.14, 10, 6).translate(0, 0.6, 0), cylZ(0.06, 0.06, 0.42, 0, 0.38, 0, 8)]), std({ color: C(0xb8281c), roughness: 0.4, metalness: 0.4 }), { fx: true });
-  b.def('bin', new THREE.CylinderGeometry(0.28, 0.24, 0.9, 10), std({ color: C(0x233a30), roughness: 0.5, metalness: 0.5 }), { fx: true });
+  b.def('hydrant', mergeSurf([
+    cylY(0.18, 0.21, 0.08, 0, 0.04, 0, 12),
+    cylY(0.125, 0.145, 0.52, 0, 0.34, 0, 12),
+    cylY(0.16, 0.155, 0.06, 0, 0.61, 0, 12),
+    new THREE.SphereGeometry(0.135, 12, 8).scale(1, 0.72, 1).translate(0, 0.66, 0),
+    cylY(0.04, 0.04, 0.08, 0, 0.76, 0, 6),
+    cylZ(0.058, 0.058, 0.42, 0, 0.42, 0, 8),
+    cylZ(0.042, 0.042, 0.22, 0, 0.38, 0, 8).rotateY(Math.PI / 2),
+  ]), std({ color: C(0xb4241a), roughness: 0.36, metalness: 0.45, normalMap: photoTex('metal', 'nor', 2), normalScale: new THREE.Vector2(0.18, 0.18) }), { fx: true });
+  b.def('bin', mergeSurf([
+    new THREE.CylinderGeometry(0.28, 0.24, 0.82, 12),
+    new THREE.TorusGeometry(0.275, 0.025, 6, 12).rotateX(Math.PI / 2).translate(0, 0.41, 0),
+    new THREE.CylinderGeometry(0.22, 0.29, 0.14, 12).translate(0, 0.48, 0),
+  ]), std({ color: C(0x233830), roughness: 0.46, metalness: 0.55 }), { fx: true });
   const lantern = new THREE.SphereGeometry(0.5, 10, 8).scale(1, 1.25, 1);
   b.def('lampRed', lantern, lit(3.6, 0.5, 0.25)); b.def('lampGold', lantern, lit(3.8, 2.1, 0.55));
   b.def('string', tube([[-13.4, 0, 0], [-7, -0.8, 0], [0, -1.1, 0], [7, -0.8, 0], [13.4, 0, 0]], 0.018, 20), std({ color: C(0x0a0a0b), roughness: 0.8 }), { fx: true });
@@ -124,23 +162,73 @@ function buildScenery(scene) {
   // ---------- moving things ----------
   buildPedestrians(scene);
 
-  // monorail trains: four cars with lit windows
-  const shell = std({ color: C(0xc9ced6), roughness: 0.3, metalness: 0.8, envMapIntensity: 1.6 }), glass = lit(1.9, 1.75, 1.35), stripe = lit(0.2, 2.6, 3.4);
+  // monorail trains: sculpted aerodynamic shells with segmented lit windows, bogie skirts and roof AC pods
+  const shell = std({ color: C(0xcbd1da), roughness: 0.28, metalness: 0.72, envMapIntensity: 1.5 });
+  const trainDark = std({ color: C(0x1e242c), roughness: 0.5, metalness: 0.6 });
+  const glass = lit(1.75, 1.62, 1.32), stripe = lit(0.24, 1.85, 2.45);
+  const carGeo = mergeSurf([
+    rbox(2.06, 1.78, 10.2, 0, 0.12, 0),
+    rbox(1.94, 0.62, 10.45, 0, -0.82, 0), // straddle skirt over rail
+    rbox(1.38, 0.24, 2.6, 0, 1.08, -2.1),  // AC unit 1
+    rbox(1.38, 0.24, 2.6, 0, 1.08, 2.1),   // AC unit 2
+  ]);
   for (let t = 0; t < 4; t++) {
-    const cars = [0, 1, 2, 3].map(() => {
-      const g = new THREE.Group(), add = (w, h, d, y, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = y; g.add(m); };
-      add(2.0, 2.2, 10.5, 0, shell); add(2.04, 0.7, 9.4, 0.25, glass); add(2.06, 0.12, 10.4, -0.55, stripe); scene.add(g); return g;
+    const cars = [0, 1, 2, 3].map(ci => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(carGeo, shell));
+      const band = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.66, 9.2), glass); band.position.y = 0.28; g.add(band);
+      for (let wz = -3.8; wz <= 3.8; wz += 1.9) { const mull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.72, 0.18), trainDark); mull.position.set(0, 0.28, wz); g.add(mull); }
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(2.09, 0.1, 10.1), stripe); trim.position.y = -0.34; g.add(trim);
+      if (ci === 0) { const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.0, 1.55, 12).rotateX(Math.PI / 2).scale(1.0, 0.9, 1.0), shell); nose.position.set(0, 0.05, 5.45); g.add(nose); const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.08), lit(2.6, 2.5, 2.2)); head.position.set(0, -0.15, 6.2); g.add(head); }
+      scene.add(g); return g;
     });
     SC.trains.push({ cars, s: W.L * t / 4, v: t % 2 ? 24 : 31 });
   }
-  // blimps with lit flanks
-  const hull = std({ color: C(0x6a7078), roughness: 0.45, metalness: 0.55, envMapIntensity: 1.4 });
+  // airships with sculpted teardrop envelopes, swept fins, nacelles and curved side banners
+  const blimpPts = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, z = (t - 0.5) * 28;
+    const u = t < 0.58 ? t / 0.58 : 1 - (t - 0.58) / 0.42;
+    const r = Math.max(0.02, 4.9 * Math.sin(Math.pow(Math.max(0, Math.min(1, u)), 0.76) * Math.PI * 0.5));
+    blimpPts.push(new THREE.Vector2(r, z));
+  }
+  const blimpGeo = new THREE.LatheGeometry(blimpPts, 28).rotateX(Math.PI / 2);
+  const blimpTex = canvasTex(512, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#c8cfd6'); g.addColorStop(0.55, '#9ea7b2'); g.addColorStop(1, '#68717c');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(30,36,44,0.22)'; x.lineWidth = 1.5;
+    for (let u = 0; u < w; u += w / 16) { x.beginPath(); x.moveTo(u, 0); x.lineTo(u, h); x.stroke(); }
+    for (let v = 0; v < h; v += h / 6) { x.beginPath(); x.moveTo(0, v); x.lineTo(w, v); x.stroke(); }
+  }, { repeat: false });
+  const hull = std({ map: blimpTex, color: C(0xd0d6dd), roughness: 0.42, metalness: 0.28, envMapIntensity: 1.25 });
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0, 0); finShape.lineTo(5.6, 0); finShape.lineTo(4.0, 3.6); finShape.lineTo(0.8, 3.1); finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.22, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.11, 0, 0);
+  const gondolaGeo = mergeSurf([
+    new THREE.BoxGeometry(1.9, 1.15, 5.4).translate(0, 0, 0),
+    new THREE.CylinderGeometry(0.95, 0.95, 1.15, 12).scale(1, 1, 0.72).translate(0, 0, 2.7),
+    new THREE.CylinderGeometry(0.95, 0.95, 1.15, 12).scale(0.85, 1, 0.7).translate(0, 0, -2.7),
+  ]);
+  const nacelleGeo = new THREE.CylinderGeometry(0.32, 0.38, 1.8, 10).rotateX(Math.PI / 2);
   for (let k = 0; k < 4 && !W.map.landmarks; k++) {
-    const g = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), hull); body.scale.set(5, 5, 14); g.add(body);
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(blimpGeo, hull));
     const tex = advertTexture(k % 2);
-    for (const sg of [-1, 1]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(16, 5), basic({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) })); s.position.x = sg * 5.15; s.rotation.y = sg * Math.PI / 2; g.add(s); }
-    for (const [x, y] of [[0, 4], [0, -4], [4, 0], [-4, 0]]) { const fin = new THREE.Mesh(new THREE.BoxGeometry(x ? 3 : 0.2, x ? 0.2 : 3, 4), hull); fin.position.set(x, y, -12); g.add(fin); }
-    const gondola = new THREE.Mesh(new THREE.BoxGeometry(2, 1.2, 5), glass); gondola.position.y = -5.4; g.add(gondola);
+    for (const sg of [-1, 1]) {
+      const arc = new THREE.CylinderGeometry(5.02, 5.02, 13.5, 18, 1, true, sg * Math.PI * 0.5 - 0.52, 1.04).rotateX(Math.PI / 2);
+      const s = new THREE.Mesh(arc, basic({ map: tex, color: new THREE.Color(1.15, 1.15, 1.15), side: THREE.DoubleSide }));
+      g.add(s);
+      const finH = new THREE.Mesh(finGeo, hull); finH.position.set(sg * 2.1, 0, -10.8); finH.rotation.z = -sg * Math.PI / 2; g.add(finH);
+      const nac = new THREE.Mesh(nacelleGeo, trainDark); nac.position.set(sg * 1.45, -5.0, -0.8); g.add(nac);
+      const nav = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), sg < 0 ? lit(4.5, 0.3, 0.2) : lit(0.2, 4.2, 0.5));
+      nav.position.set(sg * 5.6, 0, -10.2); g.add(nav);
+    }
+    for (const sy of [-1, 1]) {
+      const finV = new THREE.Mesh(finGeo, hull); finV.position.set(0, sy * 2.1, -10.8); if (sy < 0) finV.rotation.z = Math.PI; g.add(finV);
+    }
+    const tailLed = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), lit(4.2, 4.0, 3.6)); tailLed.position.set(0, 0, -14.1); g.add(tailLed);
+    const gondola = new THREE.Mesh(gondolaGeo, trainDark); gondola.position.y = -5.15; g.add(gondola);
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.44, 4.6), glass); cabGlass.position.set(0, -4.98, 0.6); g.add(cabGlass);
     scene.add(g); SC.blimps.push({ g, s: W.L * (k + 0.15) / 4, y: 46 + k * 4 });
   }
   // searchlights sweeping from the rooftops
