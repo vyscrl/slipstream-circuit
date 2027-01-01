@@ -3,8 +3,13 @@
 const TRIM = { // seat/dash leather, second leather, accent, badge
   m: [0x14161c, 0x1b1f2a, 0x2f7dff, 'M'], amg: [0x141112, 0x3a0d10, 0xff3040, 'AMG'], gr: [0x151516, 0x2a0e10, 0xff4438, 'GR'],
   vette: [0x1a1512, 0x3a2416, 0xff9a2e, 'C8'], mclaren: [0x131314, 0x22150c, 0xff7a10, 'McL'], lambo: [0x121212, 0x2a2406, 0xffd21e, 'LP'],
-  ferrari: [0x5a0b0e, 0x1a1a1c, 0xffd21e, 'F'], porsche: [0x3a2415, 0x1c1410, 0xffb45a, 'PORSCHE'], other: [0x16161a, 0x24242a, 0x4fe6ff, ''] };
-const trimOf = S => TRIM[/Ferrari/.test(S.name) ? 'ferrari' : /Porsche/.test(S.name) ? 'porsche' : TRIM[S.brand] ? S.brand : 'other'];
+  ferrari: [0x5a0b0e, 0x1a1a1c, 0xffd21e, 'F'], porsche: [0x3a2415, 0x1c1410, 0xffb45a, 'PORSCHE'],
+  nissan: [0x121318, 0x181c26, 0xff4a3a, 'NISMO'], mazda: [0x17110e, 0x2a1a10, 0xff7b45, 'MAZDA'], ford: [0x101218, 0x182034, 0x3d8bff, 'GT'],
+  dodge: [0x100f10, 0x3a0a0c, 0xff2a2a, 'SRT'], chevy: [0x4a2a14, 0x17120f, 0xffc36b, 'SS'], aston: [0x0e2a22, 0x4a3218, 0x5fe0a8, 'AM'],
+  audi: [0x1a1b1f, 0x2b2d33, 0xff2d55, 'RS'], other: [0x16161a, 0x24242a, 0x4fe6ff, ''] };
+const MARQUE = [['ferrari', /Ferrari/], ['porsche', /Porsche/], ['nissan', /Nissan/], ['mazda', /Mazda/], ['ford', /Ford/], ['dodge', /Dodge/], ['chevy', /Camaro/], ['aston', /Aston/], ['audi', /Audi/]];
+const marqueOf = S => S.marque || (S.marque = (MARQUE.find(m => m[1].test(S.name)) || [TRIM[S.brand] ? S.brand : 'other'])[0]); // cached: the cluster asks every redraw
+const trimOf = S => TRIM[marqueOf(S)];
 
 // cross-section of the modelled rim at twelve o'clock, in rim space
 function rimTop(rim, wheel) {
@@ -422,7 +427,7 @@ function drawConceptCluster(I, s) {
   I.clusterTex.needsUpdate = true;
 }
 
-function drawTrackCluster(x, s, acc) {
+function drawTrackCluster(x, s, acc, hex) {
   const [k, unitLbl] = spdUnit(), spd = s.mph * k;
   const rpm = Math.round(s.rpm), ratio = clamp(rpm / s.redline, 0, 1), red = ratio >= 0.92;
   // Carbon weave backing tint + crisp divider rails
@@ -444,7 +449,9 @@ function drawTrackCluster(x, s, acc) {
   }
   // Boxed gear pill with redline flash
   if (red) { x.fillStyle = 'rgba(255,47,85,.28)'; x.fillRect(50, 72, 92, 68); }
-  x.strokeStyle = red ? '#ff2f55' : acc; x.lineWidth = 2; x.strokeRect(50, 72, 92, 68);
+  x.strokeStyle = red ? '#ff2f55' : acc; x.lineWidth = hex ? 4 : 2;
+  if (hex) { x.beginPath(); x.moveTo(42, 106); x.lineTo(66, 70); x.lineTo(126, 70); x.lineTo(150, 106); x.lineTo(126, 142); x.lineTo(66, 142); x.closePath(); x.stroke(); }
+  else x.strokeRect(50, 72, 92, 68);
   x.fillStyle = red ? '#ff4a68' : acc;
   x.font = 'italic 900 62px "Avenir Next", sans-serif'; x.fillText(s.gearLabel, 96, 108);
   // Central hero speed
@@ -453,17 +460,44 @@ function drawTrackCluster(x, s, acc) {
   // Right RPM + Nitro
   x.fillStyle = red ? '#ff4a68' : '#f0f5fc';
   x.font = 'italic 800 30px "Avenir Next", sans-serif'; x.fillText(rpm, 422, 94);
-  x.fillStyle = '#9bb0c4'; x.font = '700 13px "Avenir Next", sans-serif';
-  x.fillText('GEAR', 96, 156); x.fillText(unitLbl, 256, 156); x.fillText('RPM', 422, 118);
+  x.fillStyle = '#b9cbde'; x.font = '800 18px "Avenir Next", sans-serif';
+  x.fillText('GEAR', 96, 158); x.fillText(unitLbl, 256, 158); x.fillText('RPM', 422, 120);
   x.fillStyle = '#1b2430'; x.fillRect(374, 138, 96, 10);
   const ng = x.createLinearGradient(374, 0, 470, 0);
   ng.addColorStop(0, s.boost > 0.5 ? '#ffffff' : '#ff2f6d'); ng.addColorStop(1, s.boost > 0.5 ? '#4fe6ff' : '#ffb02e');
   x.fillStyle = ng; x.fillRect(374, 138, 96 * clamp(s.nitro, 0, 1), 10);
   x.fillStyle = s.boost > 0.5 ? '#ffffff' : '#9bb0c4';
-  x.font = '800 12px "Avenir Next", sans-serif'; x.fillText(s.boost > 0.5 ? 'BOOSTING' : 'NITRO', 422, 162);
+  x.font = '800 16px "Avenir Next", sans-serif'; x.fillText(s.boost > 0.5 ? 'BOOSTING' : 'NITRO', 422, 162);
   if (red) { x.fillStyle = '#ff2f55'; x.font = '900 14px "Avenir Next", sans-serif'; x.fillText('▲ SHIFT ▲', 256, 180); }
   if (s.hb) { x.fillStyle = '#ff4339'; x.font = '800 13px "Avenir Next", sans-serif'; x.fillText('(P)', 64, 178); }
   if (s.lights) { x.fillStyle = '#48e898'; x.font = '800 12px "Avenir Next", sans-serif'; x.fillText('LOW BEAM', 120, 178); }
+  glassSheen(x, 512, 200);
+}
+
+// Porsche and Ferrari put one big tachometer dead centre: silver-on-black for Stuttgart, yellow for Maranello.
+function drawCentreTach(x, s, acc, yellow) {
+  const [k, unitLbl] = spdUnit(), n = Math.ceil(s.redline / 1000), ratio = clamp(s.rpm / (n * 1000), 0, 1), red = s.rpm >= s.redline * 0.92;
+  const cx = 256, cy = 106, r = 90, a0 = 0.75 * Math.PI, span = 1.5 * Math.PI, ink = yellow ? '#15130d' : '#eef3fa';
+  x.fillStyle = yellow ? '#f4c40f' : '#080a0f'; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fill();
+  x.lineWidth = 4; x.strokeStyle = '#aeb7c4'; x.stroke();
+  x.font = 'italic 800 19px "Avenir Next", sans-serif';
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + span * i / n, c = Math.cos(a), q = Math.sin(a);
+    x.strokeStyle = x.fillStyle = i * 1000 >= s.redline * 0.88 ? '#d3142f' : ink; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(cx + c * (r - 12), cy + q * (r - 12)); x.lineTo(cx + c * (r - 4), cy + q * (r - 4)); x.stroke();
+    x.fillText(i, cx + c * (r - 25), cy + q * (r - 25));
+  }
+  const a = a0 + span * ratio;
+  x.strokeStyle = yellow ? '#111' : '#ff3b30'; x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8)); x.stroke();
+  x.fillStyle = '#101216'; x.beginPath(); x.arc(cx, cy, 14, 0, TAU); x.fill();
+  x.fillStyle = ink; x.font = 'italic 900 38px "Avenir Next", sans-serif'; x.fillText(s.gearLabel, cx, cy + 56);
+  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 68px "Avenir Next", sans-serif'; x.fillText(Math.round(s.mph * k), 84, 92);
+  x.fillStyle = red ? '#ff4a68' : '#fff'; x.font = 'italic 800 36px "Avenir Next", sans-serif'; x.fillText(Math.round(s.rpm), 428, 92);
+  x.fillStyle = acc; x.font = '800 20px "Avenir Next", sans-serif'; x.fillText(unitLbl, 84, 138); x.fillText(red ? 'SHIFT' : 'RPM', 428, 128);
+  x.fillStyle = '#1b2430'; x.fillRect(378, 154, 100, 12); x.fillStyle = s.boost > 0.5 ? '#4fe6ff' : '#ff4d6d'; x.fillRect(378, 154, 100 * clamp(s.nitro, 0, 1), 12);
+  x.fillStyle = '#9bb0c4'; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText('NITRO', 428, 182);
+  if (s.hb) { x.fillStyle = '#ff4339'; x.fillText('(P)', 50, 174); }
+  if (s.lights) { x.fillStyle = '#48e898'; x.fillText('LIGHTS', 112, 174); }
   glassSheen(x, 512, 200);
 }
 
@@ -486,8 +520,14 @@ function drawCluster(car, s) {
   x.beginPath(); x.moveTo(64, 4); x.lineTo(448, 4); x.quadraticCurveTo(510, 18, 508, 196); x.lineTo(4, 196); x.quadraticCurveTo(2, 18, 64, 4); x.fill();
   x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 2; x.stroke();
   x.textAlign = 'center'; x.textBaseline = 'middle';
+  const marque = marqueOf(car.spec);
+  if (marque === 'porsche' || marque === 'ferrari') {
+    drawCentreTach(x, s, acc, marque === 'ferrari');
+    I.clusterTex.needsUpdate = true;
+    return;
+  }
   if (/^(f458|sf90|f488|enzo|p1|m570|huracan|huracanf|aventador|countach|gallardo|sian|c8|c8dh|gt3|amgbs|amggtr|r8)$/.test(car.spec.id)) {
-    drawTrackCluster(x, s, acc);
+    drawTrackCluster(x, s, acc, marque === 'lambo');
     I.clusterTex.needsUpdate = true;
     return;
   }
@@ -504,7 +544,7 @@ function drawCluster(car, s) {
       const a = at(i * step / max);
       x.strokeStyle = redFrom && i * step >= redFrom ? '#ff334d' : '#e4ecf7'; x.lineWidth = 2.2;
       x.beginPath(); x.moveTo(cx + Math.cos(a) * (r - 15), cy + Math.sin(a) * (r - 15)); x.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)); x.stroke();
-      x.fillStyle = redFrom && i * step >= redFrom ? '#ff6c7d' : '#b7c6d9'; x.font = '700 13px "Avenir Next", sans-serif';
+      x.fillStyle = redFrom && i * step >= redFrom ? '#ff6c7d' : '#dbe6f4'; x.font = '800 15px "Avenir Next", sans-serif';
       x.fillText(String(i * step), cx + Math.cos(a) * (r - 26), cy + Math.sin(a) * (r - 26));
     }
     x.strokeStyle = 'rgba(130,145,165,.55)'; x.lineWidth = 1; x.beginPath();
@@ -516,7 +556,7 @@ function drawCluster(car, s) {
     x.stroke();
     const a = at(f);
     x.strokeStyle = classic ? '#ff6a2c' : '#ff4757'; x.lineWidth = 4; x.beginPath(); x.moveTo(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28); x.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3)); x.stroke();
-    x.fillStyle = '#8fa0b5'; x.font = '700 10px "Avenir Next", sans-serif'; x.fillText(label, cx, cy + r * 0.62);
+    x.fillStyle = '#aebfd3'; x.font = '800 13px "Avenir Next", sans-serif'; x.fillText(label, cx, cy + r * 0.62);
   };
   dial(112, 112, 88, s.rpm / 1000, Math.ceil(s.redline / 1000), 1, '×1000 RPM', s.redline / 1000 * 0.88);
   const topScaled = s.topMph * k, step = topScaled > 280 ? 60 : topScaled > 200 ? 40 : 20;
@@ -527,15 +567,15 @@ function drawCluster(car, s) {
     ['#2b8cff', '#1c409c', '#e62230'].forEach((c, idx) => { x.fillStyle = c; x.fillRect(232 + idx * 16, 12, 14, 5); });
   }
   x.fillStyle = rpmFrac > 0.92 ? '#ff334d' : '#fff'; x.font = 'italic 900 36px "Avenir Next", sans-serif'; x.fillText(s.gearLabel, 112, 112);
-  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 76px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74);
-  x.fillStyle = acc; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText(unitLbl, 256, 114);
+  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 64px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74);
+  x.fillStyle = acc; x.font = '800 20px "Avenir Next", sans-serif'; x.fillText(unitLbl, 256, 114);
   if (rpmFrac > 0.92) { x.fillStyle = '#ff2f55'; x.font = '900 11px "Avenir Next", sans-serif'; x.fillText('SHIFT', 256, 30); }
   // Nitro bar with gradient
   x.fillStyle = '#182130'; x.fillRect(194, 136, 124, 9);
   const ng = x.createLinearGradient(194, 0, 318, 0);
   ng.addColorStop(0, s.boost > 0.5 ? '#ffffff' : '#ff2f6d'); ng.addColorStop(1, s.boost > 0.5 ? '#4fe6ff' : '#ffb02e');
   x.fillStyle = ng; x.fillRect(194, 136, 124 * clamp(s.nitro, 0, 1), 9);
-  x.fillStyle = s.boost > 0.5 ? '#fff' : '#8fa0b5'; x.font = '700 10px "Avenir Next", sans-serif'; x.fillText(s.boost > 0.5 ? 'BOOST' : 'NITRO', 256, 158);
+  x.fillStyle = s.boost > 0.5 ? '#fff' : '#8fa0b5'; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText(s.boost > 0.5 ? 'BOOST' : 'NITRO', 256, 160);
   x.fillStyle = s.hb ? '#ff3040' : '#252e3c'; x.fillText('(P)', 224, 179);
   x.fillStyle = s.lights ? '#44e896' : '#252e3c'; x.fillText('LIGHTS', 284, 179);
   glassSheen(x, w, h);
@@ -545,24 +585,24 @@ function drawCluster(car, s) {
 function drawDash(car, v, road, radio) {
   const I = car.interior; if (!I.dashCanvas) return;
   const x = I.dashCanvas.getContext('2d'), w = 384, h = 224, acc = car.accent || '#4fe6ff';
-  x.fillStyle = '#050810'; x.fillRect(0, 0, w, h);
+  x.fillStyle = car.navBg || (car.navBg = '#' + new THREE.Color(acc).lerp(new THREE.Color(0x0e1830), 0.9).getHexString()); x.fillRect(0, 0, w, h);
   const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), i0 = road >= 0 ? road : 0;
   // Subtle radar grid behind map
   x.save(); x.beginPath(); x.rect(0, 34, w, 148); x.clip();
-  x.strokeStyle = 'rgba(90,140,200,.24)'; x.lineWidth = 1;
+  x.strokeStyle = 'rgba(140,185,240,.3)'; x.lineWidth = 1;
   for (let gx = 48; gx < w; gx += 48) { x.beginPath(); x.moveTo(gx, 34); x.lineTo(gx, 182); x.stroke(); }
   for (let gy = 64; gy < 182; gy += 36) { x.beginPath(); x.moveTo(0, gy); x.lineTo(w, gy); x.stroke(); }
   // Road corridor halo + centerline
   x.lineJoin = 'round'; x.lineCap = 'round';
   x.beginPath();
-  for (let k = -60; k <= 170; k += 3) {
+  for (let k = -60; k <= 130; k += 3) {
     const i = wrapI(i0 + k), dx = W.P[i][0] - v.x, dz = W.P[i][1] - v.z;
-    const px = w / 2 - (dx * cs - dz * sn) * 0.56, py = 148 - (dx * sn + dz * cs) * 0.56;
+    const px = w / 2 - (dx * cs - dz * sn) * 0.86, py = 148 - (dx * sn + dz * cs) * 0.86;
     k === -60 ? x.moveTo(px, py) : x.lineTo(px, py);
   }
-  x.strokeStyle = 'rgba(79,230,255,.16)'; x.lineWidth = 26; x.stroke();
-  x.strokeStyle = '#3a5784'; x.lineWidth = 18; x.stroke();
-  x.strokeStyle = acc; x.lineWidth = 3; x.stroke();
+  x.strokeStyle = 'rgba(160,215,255,.22)'; x.lineWidth = 40; x.stroke();
+  x.strokeStyle = '#6f8fc4'; x.lineWidth = 28; x.stroke();
+  x.strokeStyle = acc; x.lineWidth = 7; x.stroke();
   // Live nearby traffic blips — extra valuable in cockpit with bottom-left minimap removed
   if (typeof traffic !== 'undefined' && traffic.cars) {
     x.fillStyle = '#ff9a3c';
@@ -570,44 +610,43 @@ function drawDash(car, v, road, radio) {
       if (t.out) continue;
       const dx = t.x - v.x, dz = t.z - v.z;
       if (Math.abs(dx) > 190 || Math.abs(dz) > 190) continue;
-      const px = w / 2 - (dx * cs - dz * sn) * 0.56, py = 148 - (dx * sn + dz * cs) * 0.56;
+      const px = w / 2 - (dx * cs - dz * sn) * 0.86, py = 148 - (dx * sn + dz * cs) * 0.86;
       if (py < 36 || py > 180 || px < 8 || px > w - 8) continue;
-      x.beginPath(); x.arc(px, py, 3.6, 0, TAU); x.fill();
+      x.beginPath(); x.arc(px, py, 6.5, 0, TAU); x.fill();
     }
   }
   // Player chevron
-  x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(w / 2, 136); x.lineTo(w / 2 + 10, 159); x.lineTo(w / 2, 152); x.lineTo(w / 2 - 10, 159); x.closePath(); x.fill();
-  x.strokeStyle = acc; x.lineWidth = 1.6; x.stroke();
+  x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(w / 2, 128); x.lineTo(w / 2 + 16, 164); x.lineTo(w / 2, 154); x.lineTo(w / 2 - 16, 164); x.closePath(); x.fill();
+  x.strokeStyle = acc; x.lineWidth = 3; x.stroke();
   // Corner G-force target ring
   const gx = w - 40, gy = 146, gr = 24, lg = clamp(v.latG / 1.8, -1, 1);
   x.fillStyle = 'rgba(8,14,26,.78)'; x.beginPath(); x.arc(gx, gy, gr, 0, TAU); x.fill();
   x.strokeStyle = 'rgba(180,210,240,.28)'; x.lineWidth = 1.5; x.stroke();
   x.strokeStyle = 'rgba(180,210,240,.15)'; x.beginPath(); x.moveTo(gx - gr, gy); x.lineTo(gx + gr, gy); x.moveTo(gx, gy - gr); x.lineTo(gx, gy + gr); x.stroke();
   x.fillStyle = acc; x.beginPath(); x.arc(gx + lg * (gr - 6), gy, 4.5, 0, TAU); x.fill();
-  x.fillStyle = '#9bb0c4'; x.font = '700 8px "Avenir Next", sans-serif'; x.textAlign = 'center'; x.fillText('G', gx, gy + 15);
   x.restore();
   // Header bar: map name, lap %, clock
   x.fillStyle = 'rgba(14,20,34,.92)'; x.fillRect(0, 0, w, 34);
   x.fillStyle = acc; x.fillRect(0, 33, w, 1.5);
-  x.textBaseline = 'middle'; x.font = '800 15px "Avenir Next", sans-serif'; x.textAlign = 'left'; x.fillStyle = '#fff';
-  x.fillText(W.map.name.toUpperCase(), 12, 17);
+  x.textBaseline = 'middle'; x.font = '800 21px "Avenir Next", sans-serif'; x.textAlign = 'left'; x.fillStyle = '#fff';
+  x.fillText(W.map.name.toUpperCase(), 12, 18, 190);
   const lapPct = typeof rq !== 'undefined' && W.L ? Math.round(wrapS(rq.s) / W.L * 100) : 0;
-  x.fillStyle = '#9bb0c4'; x.font = '700 12px "Avenir Next", sans-serif'; x.textAlign = 'center';
-  x.fillText(lapPct + '% LAP', w - 102, 17);
-  const d = new Date(); x.textAlign = 'right'; x.fillStyle = '#dce6f2'; x.font = '700 14px "Avenir Next", sans-serif';
+  x.fillStyle = '#c3d4e8'; x.font = '800 18px "Avenir Next", sans-serif'; x.textAlign = 'center';
+  x.fillText(lapPct + '% LAP', w - 120, 18);
+  const d = new Date(); x.textAlign = 'right'; x.fillStyle = '#dce6f2'; x.font = '800 19px "Avenir Next", sans-serif';
   x.fillText(d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'), w - 12, 17);
   // Bottom bar: radio status + animated EQ bars + G readout
   x.fillStyle = 'rgba(10,15,26,.95)'; x.fillRect(0, 182, w, 42);
-  x.textAlign = 'left'; x.fillStyle = radio ? acc : '#7a8a9e'; x.font = '800 14px "Avenir Next", sans-serif';
+  x.textAlign = 'left'; x.fillStyle = radio ? acc : '#aebdd0'; x.font = '800 20px "Avenir Next", sans-serif';
   x.fillText(radio ? 'VISCERAL FM' : 'RADIO OFF  [M]', 12, 203);
   if (radio) {
     const t = performance.now() * 0.008;
     for (let i = 0; i < 6; i++) {
       const bh = 4 + Math.abs(Math.sin(t + i * 1.15)) * 16;
-      x.fillStyle = acc; x.fillRect(140 + i * 7, 211 - bh, 4, bh);
+      x.fillStyle = acc; x.fillRect(190 + i * 9, 211 - bh, 4, bh);
     }
   }
-  x.fillStyle = '#dce6f2'; x.textAlign = 'right'; x.font = '700 15px "Avenir Next", sans-serif';
+  x.fillStyle = '#dce6f2'; x.textAlign = 'right'; x.font = '800 22px "Avenir Next", sans-serif';
   x.fillText(Math.abs(v.latG).toFixed(1) + ' G', w - 12, 203);
   glassSheen(x, w, h);
   I.dashTex.needsUpdate = true;
