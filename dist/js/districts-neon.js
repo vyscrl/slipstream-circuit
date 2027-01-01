@@ -361,14 +361,14 @@ defineDistrict('hongkong', api => {
   const overpasses = []; for (let s = 0.42 * L; s < 0.52 * L; s += 190) overpasses.push(s);
   const bridges = [];
   for (let s = 130; s < L - 40; s += 230) { let at = s; for (let k = 0; k < 5 && (busy(sites, at, 18) || busy(overpasses, at, 30)); k++) at += 15; if (!(placeClear(at, -1, 6) || placeClear(at, 1, 6) || goldenGate(at, 20) || busy(sites, at, 16) || busy(overpasses, at, 25))) bridges.push(at); }
-  const tint = flat(1.7, 1.7, 1.7);
+  const tint = flat(1.38, 1.38, 1.38);
   // a two-faced board with a thin neon surround and its spill in the wet air
   function board(p, x, y, z, w, h, c, edge) {
     p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z - 0.2, 0, Math.PI, 0), tint);
     p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z + 0.2, 0, 0, 0), tint);
     p.box('solid', IRON, w + 0.12, h + 0.12, 0.3, x, y, z);
     for (const f of [-1, 1]) { p.box('glow', edge, 0.05, h + 0.22, 0.05, x + f * (w / 2 + 0.09), y, z - 0.23); p.box('glow', edge, w + 0.23, 0.05, 0.05, x, y + f * (h / 2 + 0.09), z - 0.23); }
-    p.put('halo', p.place(plane(w * 2, h * (h > w ? 1.4 : 2)), x, y, z + 0.26, 0, Math.PI, 0), edge.clone().multiplyScalar(0.15));
+    p.put('halo', p.place(plane(w * 2, h * (h > w ? 1.4 : 2)), x, y, z - 0.26, 0, Math.PI, 0), edge.clone().multiplyScalar(0.11));
   }
   let n = 0;
   for (let s = 24; s < L - 6; s += 13, n++) {
@@ -388,8 +388,10 @@ defineDistrict('hongkong', api => {
       const h = 6.5 + r() * 5.5, w = h / 4 * (1 + r() * 0.15), y = 8.6 + r() * 3 + h / 2, reach = 1.6 + r() * r() * 7.5, x = sg * (13.2 - reach);
       board(p, x, y, 0, w, h, NEON.tallCell(n % 8 === 0 ? 0 : (r() * 8) | 0), neon);
       for (const dy of [h / 2 + 0.35, -h / 2 - 0.35]) p.box('solid', IRON, reach + 0.6, 0.12, 0.12, x + sg * (reach + 0.4) / 2 - sg * 0.1, y + dy, 0);
-      if (r() < 0.5) { // a second, smaller board nearer the wall
-        const h2 = 4 + r() * 3; board(p, sg * 11.6, 8.4 + h2 / 2 + r() * 8, 4.5, h2 / 4, h2, NEON.tallCell((n + 3) % 8), NEONS[(n + 2) % 5]);
+      if (r() < 0.5) { // a second, smaller board nearer the wall, properly braced
+        const h2 = 4 + r() * 3, y2 = 8.4 + h2 / 2 + r() * 8;
+        board(p, sg * 11.6, y2, 4.5, h2 / 4, h2, NEON.tallCell((n + 3) % 8), NEONS[(n + 2) % 5]);
+        for (const dy of [h2 / 2 + 0.25, -h2 / 2 - 0.25]) p.box('solid', IRON, 2.2, 0.1, 0.1, sg * 12.6, y2 + dy, 4.5);
       }
     }
   }

@@ -99,7 +99,9 @@ void main(){
   float bezel=max(smoothstep(0.980,0.992,bx),smoothstep(0.966,0.986,by));
   c=mix(c,vec3(0.012,0.014,0.018),bezel);
 
-  c*=uPower*1.34;
+  // soft highlight shoulder so bright skies/bottle glare keep text legible under bloom & sharpening
+  c *= uPower * 1.18;
+  c = c / (1.0 + max(c - 0.82, vec3(0.0)) * 0.45);
   float f=1.0-exp(-pow(vD*uFogD*0.56,2.0)); c=mix(c,uFog,f);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
@@ -109,7 +111,7 @@ void main(){
 const BB_HALO_VS = `attribute vec2 aHalf,aSize; varying vec2 vUv,vHalf,vSize; void main(){ vUv=uv; vHalf=aHalf; vSize=aSize; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
 const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; varying vec2 vUv,vHalf,vSize;
 void main(){ vec2 p=(vUv-0.5)*vSize; vec2 q=abs(p)-vHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
-  float a=d<=0.0?0.0:(exp(-d*2.6)*0.38+exp(-d*0.9)*0.2);
+  float a=d<=0.0?0.0:(exp(-d*2.8)*0.28+exp(-d*0.95)*0.14);
   a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,1.6,min(vSize.x*0.5-abs(p.x),vSize.y*0.5-abs(p.y)));
   gl_FragColor=vec4(uTint*a,1.0); }`;
 
@@ -406,5 +408,5 @@ updateBillboards = function (dt) {
     if (face.userData && face.userData.avg) m.tint.lerp(face.userData.avg, ease);
   }
   if (W.scene && W.scene.fog) { HOLO.fogColor.value.copy(W.scene.fog.color); HOLO.fogDensity.value = W.scene.fog.density; }
-  if (HOLO.spill) for (const m of HOLO.spill) m.opacity = 0.03 + 0.18 * night;
+  if (HOLO.spill) for (const m of HOLO.spill) m.opacity = 0.02 + 0.13 * night;
 };

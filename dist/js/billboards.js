@@ -217,20 +217,20 @@ function paintPhotoAd(tex, img, tint, lines, backlight) {
   const scale = Math.max(AD_W / img.width, AD_H / img.height);
   const dw = img.width * scale, dh = img.height * scale;
   x.drawImage(img, (AD_W - dw) / 2, (AD_H - dh) / 2, dw, dh);
-  // expose it as a backlit face: screen the photo over itself, then a coloured key behind dark product shots
-  x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.55;
+  // gentle backlit lift without blowing out skies or highlights under the bloom/sharpening grade
+  x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.24;
   x.drawImage(img, (AD_W - dw) / 2, (AD_H - dh) / 2, dw, dh);
   if (backlight) {
     x.globalAlpha = 1;
     const glow = x.createRadialGradient(AD_W * 0.7, AD_H * 0.5, 0, AD_W * 0.7, AD_H * 0.5, AD_W * 0.48);
-    glow.addColorStop(0, `rgba(${backlight},.55)`); glow.addColorStop(0.5, `rgba(${backlight},.3)`); glow.addColorStop(1, `rgba(${backlight},0)`);
+    glow.addColorStop(0, `rgba(${backlight},.32)`); glow.addColorStop(0.5, `rgba(${backlight},.16)`); glow.addColorStop(1, `rgba(${backlight},0)`);
     x.fillStyle = glow; x.fillRect(0, 0, AD_W, AD_H);
   }
   x.restore();
-  // Subtle left-side scrim for razor-sharp typography without darkening the hero subject
-  const scrim = x.createLinearGradient(0, 0, AD_W * 0.5, 0);
-  scrim.addColorStop(0, tint + 'a0');
-  scrim.addColorStop(0.55, tint + '40');
+  // Smooth left-side scrim for razor-sharp typography without darkening the hero subject
+  const scrim = x.createLinearGradient(0, 0, AD_W * 0.56, 0);
+  scrim.addColorStop(0, tint + 'b8');
+  scrim.addColorStop(0.52, tint + '52');
   scrim.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = scrim; x.fillRect(0, 0, AD_W, AD_H);
   // Subtle vignette along top & bottom edges

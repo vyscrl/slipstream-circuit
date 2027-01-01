@@ -235,7 +235,7 @@ function sugarloaf(t) { // Pão de Açúcar and Morro da Urca joined by the cabl
   cable(t, 'dark', V3(2, 149, 0), V3(78, 66, 0), 7, 0.3); cable(t, 'dark', V3(78, 66, 0), V3(150, 4, 10), 5, 0.3);
   for (const [x, y] of [[40, 100.5], [115, 30]]) { t.box('lit', 4, 3, 3, x, y); t.box('dark', 0.3, 3, 0.3, x, y + 3); }
   for (let k = 0; k < 40; k++) t.add('lit', new THREE.SphereGeometry(0.6, 4, 3).translate(-60 + k * 5, 2.5, 46 + Math.sin(k * 1.7) * 6)); // shore lights
-  for (const [x, z] of [[-70, 90], [30, 120], [105, 75]]) { t.box('white', 9, 2, 3, x, 0.8, z); t.box('lit', 4, 1.4, 2, x, 2.4, z); t.cyl('steel', 0.12, 0.12, 9, x + 2, 6, z, 5); } // yachts
+  for (const [x, z] of [[-70, 90], [30, 120], [105, 75]]) { t.box('white', 9, 1.8, 3, x, 0.7, z); t.box('white', 2.4, 1.5, 1.8, x + 5.1, 0.85, z); t.box('lit', 4.2, 1.1, 2.2, x - 0.5, 2.2, z); t.box('white', 4.6, 0.5, 2.4, x - 0.5, 3.0, z); t.cyl('steel', 0.12, 0.14, 9.5, x + 1.5, 6.2, z, 5); t.box('lit', 0.4, 0.4, 0.4, x + 1.5, 11.1, z); } // yachts with bows & mastheads
 }
 function lapaArches(t) { // the white Carioca aqueduct, two tiers of arches with the tram on top
   const low = { a: 2.7, spring: 6.4 }, high = { a: 2.5, spring: 3.6 };
@@ -250,19 +250,23 @@ function lapaArches(t) { // the white Carioca aqueduct, two tiers of arches with
   t.box('stone', 98, 1.1, 5.4, 0, 18.3); t.box('butter', 9, 3.2, 2.6, -12, 20.6); t.box('lit', 8, 1.3, 2.7, -12, 21.1);
 }
 function beach(scene, M, from, to, side) { // Copacabana/Ocean Drive promenade wave mosaic, isotropic sand, then sea
-  const wave = canvasTex(512, 512, (x, w, h) => {
-    x.fillStyle = '#d8d0c2'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1c1e';
-    for (let k = 0; k < 4; k++) { x.beginPath(); for (let v = 0; v <= h; v += 8) x.lineTo(k * 128 + 16 + Math.sin(v / h * TAU * 2) * 40, v); for (let v = h; v >= 0; v -= 8) x.lineTo(k * 128 + 76 + Math.sin(v / h * TAU * 2) * 40, v); x.fill(); }
-    // subtle natural stone mortar grain
-    const r = localRand(44); for (let i = 0; i < 4000; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,250,240,0.07)'; x.fillRect(r() * w, r() * h, 2, 2); }
-  }, { repeat: true, aniso: 16 });
+  if (!beach.mats) {
+    const wave = canvasTex(512, 512, (x, w, h) => {
+      x.fillStyle = '#d8d0c2'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1c1e';
+      for (let k = 0; k < 4; k++) { x.beginPath(); for (let v = 0; v <= h; v += 8) x.lineTo(k * 128 + 16 + Math.sin(v / h * TAU * 2) * 40, v); for (let v = h; v >= 0; v -= 8) x.lineTo(k * 128 + 76 + Math.sin(v / h * TAU * 2) * 40, v); x.fill(); }
+      const r = localRand(44); for (let i = 0; i < 4000; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,250,240,0.07)'; x.fillRect(r() * w, r() * h, 2, 2); }
+    }, { repeat: true, aniso: 16 });
+    beach.mats = {
+      wave: new THREE.MeshStandardMaterial({ map: wave, roughness: 0.62, color: C(0x9a9690) }),
+      curb: new THREE.MeshStandardMaterial({ color: C(0x3a3834), roughness: 0.85 }),
+      sand: new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0xa69478) }),
+    };
+  }
   const i0 = Math.floor(from / W.ds), i1 = Math.ceil(to / W.ds);
   const strip = (a, b, y, uTiles, vMeters, mat) => scene.add(new THREE.Mesh(ribbon(side > 0 ? a : -b, side > 0 ? b : -a, y, y, 0, uTiles, vMeters, false, i0, i1), mat));
-  strip(WALK + 0.6, WALK + 9, 0.12, 1, 8.4, new THREE.MeshStandardMaterial({ map: wave, roughness: 0.62, color: C(0x9a9690) }));
-  // Dark basalt edging curb separating the promenade mosaic from the beach sand
-  strip(WALK + 8.9, WALK + 9.25, 0.16, 1, 6, new THREE.MeshStandardMaterial({ color: C(0x3a3834), roughness: 0.85 }));
-  // Fix 37m sand stretch: tile ~4x across width (every 9.25m) to match 9.25m lengthwise tiling
-  strip(WALK + 9.25, WALK + 46, 0.02, 4, 9.25, new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0xa69478) }));
+  strip(WALK + 0.6, WALK + 9, 0.12, 1, 8.4, beach.mats.wave);
+  strip(WALK + 8.9, WALK + 9.25, 0.16, 1, 6, beach.mats.curb);
+  strip(WALK + 9.25, WALK + 46, 0.02, 4, 9.25, beach.mats.sand);
   waterRibbon(scene, from, to, side, WALK + 46);
 }
 
