@@ -112,7 +112,7 @@
   .gb-select,.gb-drive{padding:8px 6px;font-size:10.5px;letter-spacing:.08em}
   .seg{gap:3px}.seg button{padding:5px 7px;font-size:9px;letter-spacing:.04em}
   .gb-grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:6px}
-  .side .pair{flex-direction:column;gap:4px}
+  .side .pair{flex-direction:column;gap:4px}.side .pair button{flex:1 0 32px}
 }
 @media (max-height:600px){
   .gb-brands{gap:4px}.gb-brands .seg{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gb-brands .seg button{flex:none}
@@ -128,7 +128,7 @@
   const TIER_FILTERS = [['All', 'ALL'], ['Favourites', '★ FAVS'], ['HYPER', 'HYPER'], ['SUPER', 'SUPER'], ['SPORTS', 'SPORTS'], ['CLASSIC', 'CLASSIC'], ['AWD', 'AWD'], ['RWD', 'RWD'], ['MID', 'MID-ENGINE']];
   const favs = new Set(load('visceralFavs', []));
   let cards = null, grid, search, sort = 'line-up', group = 'All', tier = 'All', none, countEl, hero = null;
-  let shownIdx = 0, pickPaintIdx = 0, openNow = false, visibleList = [];
+  let shownIdx = 0, pickPaintIdx = 0, openNow = false, pickTimer = 0, visibleList = [];
   const box = $('allCars');
 
   const classify = (s, P) => {
@@ -197,7 +197,7 @@
     hSel.type = hDrv.type = 'button';
     hSel.onclick = () => selectCarAt(shownIdx, false);
     hDrv.onclick = () => selectCarAt(shownIdx, true);
-    hFav.onclick = () => { toggleFav(cards[shownIdx].s.id); showHero(shownIdx); };
+    hFav.onclick = () => toggleFav(cards[shownIdx].s.id);
     hAct.append(hSel, hDrv);
     hInfo.append(hMaker, hTitle, hTag, hPills, hPaints, hStats, hCredit, hAct);
     heroBox.append(hShot, hInfo);
@@ -229,9 +229,14 @@
       // pointermove, not mouseenter: rows scrolling under a resting mouse must not steal the preview from the keyboard
       pick.onpointermove = e => { if (e.pointerType === 'mouse' && shownIdx !== i) showHero(i); };
       pick.onfocus = () => { if (shownIdx !== i) showHero(i); };
-      pick.onclick = e => { if (e.detail === 2) selectCarAt(i, true); else selectCarAt(i, false); };
+      // one click equips after a beat, so the garage is still there for the second click of a double-click (drive)
+      pick.onclick = e => {
+        clearTimeout(pickTimer);
+        if (e.detail >= 2) selectCarAt(i, true);
+        else pickTimer = setTimeout(() => selectCarAt(i, false), 280);
+      };
       fav.setAttribute('aria-label', 'Favourite ' + s.name); fav.classList.toggle('on', favs.has(s.id));
-      fav.onclick = e => { e.stopPropagation(); toggleFav(s.id); if (shownIdx === i) showHero(i); };
+      fav.onclick = e => { e.stopPropagation(); toggleFav(s.id); };
       node.append(pick, fav);
       return { node, pickBtn: pick, favBtn: fav, mini, s, i, P, cat, drv, lay, pw };
     });
@@ -251,12 +256,15 @@
   function toggleFav(id) {
     favs.has(id) ? favs.delete(id) : favs.add(id);
     save('visceralFavs', [...favs]);
-    if (cards) cards.forEach(c => c.favBtn.classList.toggle('on', favs.has(c.s.id)));
+    if (cards) {
+      cards.forEach(c => c.favBtn.classList.toggle('on', favs.has(c.s.id)));
+      hero.hFav.classList.toggle('on', favs.has(cards[shownIdx].s.id));
+    }
     if (tier === 'Favourites') arrange();
   }
 
   function selectCarAt(i, driveNow) {
-    const paint = i === shownIdx ? pickPaintIdx : 0;
+    const paint = i === shownIdx ? pickPaintIdx : i === carIdx ? cur.paintIdx : 0;
     brand = BRANDS[0]; showBrand(brand);
     queueGarageCar(i);
     // paint 0 counts too: the car already equipped may be wearing another colour
@@ -376,6 +384,7 @@
 
   showAll = on => {
     openNow = !!on;
+    clearTimeout(pickTimer);
     box.classList.toggle('hide', !on);
     if (!on) { document.activeElement?.blur(); return; }
     if (!cards) buildBrowser();
