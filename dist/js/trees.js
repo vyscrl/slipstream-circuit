@@ -305,18 +305,21 @@ function buildPetals(scene, hex, size) {
   const n = 260, quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(), r = localRand(61), seed = new Float32Array(n * 4);
   for (let i = 0; i < seed.length; i++) seed[i] = r();
   g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: TREE_U.uTime, uCol: { value: C(hex) }, uSize: { value: size } },
-    vertexShader: `attribute vec4 seed; uniform float uTime, uSize; varying float vL;
+  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: TREE_U.uTime, uUp: TREE_U.uUp, uCol: { value: C(hex) }, uSize: { value: size } },
+    vertexShader: `attribute vec4 seed; uniform float uTime, uSize; varying float vL; varying vec2 vLeaf;
     void main(){ vec3 box=vec3(36.0,7.0,36.0);
       vec3 drift=vec3(0.9+sin(uTime*0.7+seed.w*9.0)*0.8, -0.75-seed.w*0.5, cos(uTime*0.9+seed.w*13.0)*0.7);
       vec3 p=seed.xyz*box+vec3(0.9,-0.75-seed.w*0.5,0.0)*uTime+vec3(sin(uTime*1.3+seed.w*20.0),0.0,cos(uTime+seed.w*31.0))*0.8;
       vec3 c=vec3(mod(p.x-cameraPosition.x,box.x)-box.x*0.5+cameraPosition.x, mod(p.y,box.y)+0.05, mod(p.z-cameraPosition.z,box.z)-box.z*0.5+cameraPosition.z);
       float a=uTime*(2.0+seed.w*3.0)+seed.x*30.0, b=a*0.7;
-      vec3 q=position*uSize*(0.7+seed.y*0.6);
+      vec3 q=position*uSize*(0.7+seed.y*0.6)*smoothstep(1.5,7.0,distance(c,cameraPosition)); // none the size of a card across the lens
+      vLeaf=position.xy;
       q.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*q.yz; q.xz=mat2(cos(b),sin(b),-sin(b),cos(b))*q.xz;
       vL=0.55+0.45*abs(sin(a));
       gl_Position=projectionMatrix*viewMatrix*vec4(c+q,1.0); }`,
-    fragmentShader: `uniform vec3 uCol; varying float vL; void main(){ gl_FragColor=vec4(uCol*vL,1.0);
+    fragmentShader: `uniform vec3 uCol; uniform float uUp; varying float vL; varying vec2 vLeaf; void main(){
+      if(abs(vLeaf.x+vLeaf.y*vLeaf.y*0.5)>(0.25-vLeaf.y*vLeaf.y)*1.25) discard; // a pointed, slightly curled leaf
+      gl_FragColor=vec4(uCol*vL*(1.0-uUp*2.1),1.0); // only lamplight on them after dark
       #include <tonemapping_fragment>
       #include <encodings_fragment>
     }` });
