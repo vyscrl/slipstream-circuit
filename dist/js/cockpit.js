@@ -6,6 +6,16 @@ const TRIM = { // seat/dash leather, second leather, accent, badge
   ferrari: [0x5a0b0e, 0x1a1a1c, 0xffd21e, 'F'], porsche: [0x3a2415, 0x1c1410, 0xffb45a, 'PORSCHE'], other: [0x16161a, 0x24242a, 0x4fe6ff, ''] };
 const trimOf = S => TRIM[/Ferrari/.test(S.name) ? 'ferrari' : /Porsche/.test(S.name) ? 'porsche' : TRIM[S.brand] ? S.brand : 'other'];
 
+// cross-section of the modelled rim at twelve o'clock, in rim space
+function rimTop(rim, wheel) {
+  rim.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(rim.matrixWorld).invert(), v = new THREE.Vector3(), m = new THREE.Matrix4(), pts = [];
+  wheel.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position; m.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); if (Math.abs(v.x) < 0.015 && v.y > 0.1) pts.push([v.y, v.z]); } });
+  if (pts.length < 4) return null;
+  const y1 = Math.max(...pts.map(p => p[0])), near = pts.filter(p => p[0] > y1 - 0.034), z = near.map(p => p[1]);
+  return { y1, y0: Math.min(...near.map(p => p[0])), z0: Math.min(...z), z1: Math.max(...z) };
+}
+
 // sleek fitted racing gloves at nine and three, fingers wrapped snugly onto the rim (never detaching during turns)
 function driverHands(rim, body, centre, wheel, accent) {
   const tx = cabinTextures().leather;
@@ -34,11 +44,11 @@ function driverHands(rim, body, centre, wheel, accent) {
     const ring = (deg, y, r = R) => { const a = deg * Math.PI / 180; return [cx + sg * Math.cos(a) * r, y, zc + Math.sin(a) * r]; };
     for (let f = 0; f < 4; f++) { // slim tapered fingers wrapping cleanly around the rim
       const y = 0.025 - f * 0.017, k = f === 3 ? 0.84 : 1;
-      limb([ring(-52, y, R + 0.004), ring(0, y - 0.001, R + 0.004), ring(65, y - 0.002), ring(132, y - 0.005)], [0.0076, 0.0073, 0.0067, 0.0058].map(x => x * k), glove, rim);
+      limb([ring(-52, y, R + 0.004), ring(0, y - 0.001, R + 0.004), ring(65, y - 0.002), ring(132, y - 0.005)], [0.0098, 0.0094, 0.0086, 0.0074].map(x => x * k), glove, rim);
       add(tube([ring(-42, y, R + 0.011), ring(-14, y, R + 0.011)], 0.0007, 6), stitch, rim);
     }
     // Compact contoured hand back + knuckle ridge (no giant protruding sphere)
-    const back = add(new THREE.SphereGeometry(0.021, 14, 12), glove, rim);
+    const back = add(new THREE.SphereGeometry(0.027, 14, 12), glove, rim);
     back.scale.set(0.55, 1.35, 0.62);
     back.position.set(...ring(-58, -0.003, R + 0.006));
     back.rotation.set(0.08, sg * 0.35, sg * 0.14);
@@ -47,13 +57,13 @@ function driverHands(rim, body, centre, wheel, accent) {
     pad.rotation.set(0, sg * 0.25, sg * 0.08);
     // Thumb hooked gently onto the inner rim/spoke
     const heel = ring(-90, -0.016, R + 0.005);
-    limb([heel, ring(-128, 0.018, R + 0.009), [cx - sg * 0.019, 0.044, zc - 0.005]], [0.0085, 0.0072, 0.0058], glove, rim);
+    limb([heel, ring(-128, 0.018, R + 0.009), [cx - sg * 0.019, 0.044, zc - 0.005]], [0.011, 0.0094, 0.0076], glove, rim);
     // Fitted wrist & cuff travel WITH the rim so hands never rip apart from wrists while turning
     const wrist = [heel[0] + sg * 0.01, heel[1] - 0.028, heel[2] - 0.024];
-    const end = [wrist[0] + sg * 0.022, wrist[1] - 0.048, wrist[2] - 0.05];
-    limb([heel, wrist], [0.018, 0.019], glove, rim);
-    limb([wrist, end], [0.0195, 0.024], cuff, rim);
-    const strap = add(new THREE.TorusGeometry(0.0195, 0.0026, 6, 20), stitch, rim);
+    const end = [wrist[0] + sg * 0.035, wrist[1] - 0.085, wrist[2] - 0.095];
+    limb([heel, wrist], [0.021, 0.024], glove, rim);
+    limb([wrist, end], [0.025, 0.037], cuff, rim); // a sleeve, thick enough to read as an arm
+    const strap = add(new THREE.TorusGeometry(0.025, 0.0028, 6, 20), stitch, rim);
     strap.position.set(...wrist); strap.rotation.set(0.95, sg * 0.28, 0);
   }
 }
@@ -137,6 +147,7 @@ function rearMirror(group, eye, mat) {
     new THREE.MeshBasicMaterial({ color: 0x76c8a3 }));
   sensor.position.set(W2 * 0.35, -H2 * 0.53, 0.014);
   head.add(sensor);
+  group.updateWorldMatrix(true, false);
   head.lookAt(group.localToWorld(eye.clone()));
   const bar = new THREE.Mesh(tube([[eye.x + 0.34, eye.y + 0.205, eye.z + 0.4], [eye.x, eye.y + 0.262, eye.z + 0.5], [eye.x - 0.38, eye.y + 0.268, eye.z + 0.52], [eye.x - 0.74, eye.y + 0.25, eye.z + 0.5], [eye.x - 1.02, eye.y + 0.19, eye.z + 0.4]], 0.017, 30), shell); group.add(bar);
   group.add(new THREE.Mesh(tube([[at.x, at.y + 0.035, at.z + 0.01], [at.x - 0.005, at.y + 0.085, at.z + 0.035], [at.x - 0.01, eye.y + 0.268, eye.z + 0.52]], 0.007, 8), shell));
@@ -244,51 +255,6 @@ function updateWindscreen(G, dt, rain, speed) {
   G.tex.needsUpdate = true;
 }
 
-// crisp translucent Head-Up Display projected softly onto the lower windscreen in front of the driver
-function cockpitHud(group, eye, accent) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
-  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.minFilter = THREE.LinearFilter;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.068), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.84, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  m.position.set(eye.x, eye.y - 0.008, eye.z + 0.64);
-  m.rotation.set(-0.08, Math.PI, 0, 'YXZ');
-  m.renderOrder = 11;
-  group.add(m);
-  return { c, ctx: c.getContext('2d'), tex, accent, key: '' };
-}
-function drawCockpitHud(H, spd, unitLbl, gearLabel, rpmFrac, nitro, boost) {
-  if (!H) return;
-  const key = [Math.round(spd), unitLbl, gearLabel, Math.round(rpmFrac * 24), Math.round(nitro * 16), boost > 0.5 ? 1 : 0].join();
-  if (key === H.key) return;
-  H.key = key;
-  const x = H.ctx, w = 256, h = 96, acc = boost > 0.5 ? '#7ef3ff' : (H.accent || '#4fe6ff');
-  x.clearRect(0, 0, w, h);
-  // Subtle framing ticks
-  x.strokeStyle = 'rgba(180,225,255,.32)'; x.lineWidth = 2;
-  x.beginPath(); x.moveTo(14, 24); x.lineTo(14, 14); x.lineTo(30, 14); x.moveTo(w - 14, 24); x.lineTo(w - 14, 14); x.lineTo(w - 30, 14); x.stroke();
-  // RPM shift bar across top
-  const segs = 16, bw = (w - 48) / segs;
-  for (let i = 0; i < segs; i++) {
-    const lit = i < rpmFrac * segs;
-    x.fillStyle = lit ? (i >= 13 ? '#ff334d' : i >= 10 ? '#ffb02e' : acc) : 'rgba(140,180,210,.16)';
-    x.fillRect(24 + i * bw, 18, bw - 3, 6);
-  }
-  // Speed + unit + gear
-  x.textBaseline = 'middle'; x.textAlign = 'right';
-  x.fillStyle = boost > 0.5 ? '#d9fcff' : '#f2f7ff';
-  x.font = 'italic 900 50px "Avenir Next", sans-serif';
-  x.fillText(String(Math.round(spd)), 162, 58);
-  x.textAlign = 'left'; x.fillStyle = 'rgba(200,225,245,.8)';
-  x.font = '800 13px "Avenir Next", sans-serif';
-  x.fillText(unitLbl, 170, 68);
-  x.fillStyle = rpmFrac > 0.92 ? '#ff334d' : acc;
-  x.font = 'italic 900 28px "Avenir Next", sans-serif';
-  x.fillText(gearLabel, 172, 43);
-  // Thin nitro underline
-  x.fillStyle = 'rgba(140,180,210,.18)'; x.fillRect(46, 84, w - 92, 4);
-  x.fillStyle = boost > 0.5 ? '#ffffff' : '#ff5580'; x.fillRect(46, 84, (w - 92) * clamp(nitro, 0, 1), 4);
-  H.tex.needsUpdate = true;
-}
-
 function attachCockpit(car, S) {
   loadModel('cockpit', true).then(scene => {
     const src = scene.clone(true), holder = new THREE.Group(), group = new THREE.Group(); holder.add(src); group.add(holder);
@@ -318,8 +284,8 @@ function attachCockpit(car, S) {
         else if (/glass/i.test(n)) m = new THREE.MeshPhysicalMaterial({ name: n, color: C(0x0b141a), roughness: 0.02, transparent: true, opacity: 0.1, depthWrite: false });
         m.envMapIntensity = n === 'Body_Color' ? 1.3 : /chrome/i.test(n) ? 0.4 : /Ferrari_Yellow/.test(n) ? 0.28 : /metal/i.test(n) ? 0.25 : 0.1;
         const tx = cabinTextures(), weave = n === 'Interior_dark' || n === 'plastic_gray' || n === 'Carbon_Fiber', hideLike = /Leather|Interior_light|DodgerBlue/.test(n) || n === '';
-        if (hideLike) { m.map = tx.leather.map; m.normalMap = tx.leather.normalMap; m.normalScale = new THREE.Vector2(0.32, 0.32); m.roughnessMap = tx.leather.roughnessMap; m.roughness = 0.72; m.envMapIntensity = 0.22; }
-        if (weave) { m.map = tx.carbon.map; m.normalMap = tx.carbon.normalMap; m.normalScale = new THREE.Vector2(0.22, 0.22); m.roughnessMap = tx.carbon.roughnessMap; m.roughness = 0.6; m.metalness = 0.26; m.envMapIntensity = 0.36; }
+        if (hideLike) { m.map = tx.leather.map; m.normalMap = tx.leather.normalMap; m.normalScale = new THREE.Vector2(0.32, 0.32); m.roughnessMap = tx.leather.roughnessMap; m.roughness = 0.62; m.envMapIntensity = 0.32; }
+        if (weave) { m.map = tx.carbon.map; m.normalMap = tx.carbon.normalMap; m.normalScale = new THREE.Vector2(0.22, 0.22); m.roughnessMap = tx.carbon.roughnessMap; m.roughness = 0.46; m.metalness = 0.26; m.envMapIntensity = 0.48; }
         if (hideLike || weave) m.color.multiplyScalar(weave ? 1.25 : 1.35);
         if (W.envRT) m.envMap = W.envRT.texture; ENV_MATS.push(m); mats.set(o.material, m);
       }
@@ -329,10 +295,14 @@ function attachCockpit(car, S) {
     car.body.add(group); car.body.updateMatrixWorld(true);
     const c = car.body.worldToLocal(centre(find('steering_wheel'))), pivot = new THREE.Group(), rim = new THREE.Group();
     pivot.position.copy(c); pivot.rotation.x = 0.38; group.add(pivot); pivot.add(rim); car.root.updateMatrixWorld(true); const wheel = find('steering_wheel'); rim.attach(wheel);
+    pivot.position.y -= 0.028;
+    const top = rimTop(rim, wheel);
     driverHands(rim, group, c, wheel, accent);
     const eye = V3(c.x, c.y + 0.285, c.z - 0.34);
-    { // twelve-o'clock stripe in the trim colour
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.022, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(0.8) })); mark.position.set(0, 0.164, -0.006); rim.add(mark);
+    if (top) { // twelve-o'clock stripe in the trim colour, a band hugging the modelled rim
+      const r = (top.y1 - top.y0) / 2 + 0.0012, R = (top.y1 + top.y0) / 2, arc = 0.1;
+      const mark = new THREE.Mesh(new THREE.TorusGeometry(R, r, 12, 4, arc), new THREE.MeshStandardMaterial({ color: C(accent), roughness: 0.5 }));
+      mark.rotation.z = Math.PI / 2 - arc / 2; mark.position.z = (top.z0 + top.z1) / 2; mark.scale.z = clamp((top.z1 - top.z0 + 0.0024) / (2 * r), 0.4, 1.4); rim.add(mark);
     }
     openHeader(holder, car.body, eye);
     group.traverse(o => { if (o.isMesh && o.material && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
@@ -381,7 +351,7 @@ function attachCockpit(car, S) {
     facing(dt, 0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), group, -0.22);
     I.dashCanvas = dc; I.dashTex = dt; car.accent = '#' + accent.toString(16).padStart(6, '0');
     I.mirrorMat.side = THREE.DoubleSide; I.mirrorMat.toneMapped = false; I.mirror = rearMirror(group, eye, I.mirrorMat);
-    I.ambientMat = ambientStrips(group, holder, eye, accent); I.ambientBase = new THREE.Color(accent); I.glass = windscreen(group, eye); I.hud = cockpitHud(group, eye, '#' + accent.toString(16).padStart(6, '0')); I.wheelRim = rim; I.wheelPivot = pivot;
+    I.ambientMat = ambientStrips(group, holder, eye, accent); I.ambientBase = new THREE.Color(accent); I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
     S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     // how strongly each surface mirrors the street; contact shading reads the solid parts
     const gloss = n => /chrome/i.test(n) ? 2.4 : /Carbon|plastic_gray|Interior_dark/.test(n) ? 1.3 : /metal/i.test(n) ? 1.5 : /Body/.test(n) ? 2.4 : /Leather/.test(n) ? 0.7 : 0.6;
@@ -398,12 +368,19 @@ function attachCockpit(car, S) {
   }).catch(err => console.error(err.message || err));
 }
 
-// Ambient cabin fill: keeps leather grain, gauges and wheel legible day and night without adding a dynamic light.
+// Cabin fill: a soft key from above the windscreen plus a sheen on grazing edges, so the wheel and dash keep
+// their shape day and night without adding a dynamic light.
 const CAB_NIGHT = { get value() { return W.night; } };
 function cabinFill(shader) {
   shader.uniforms.uCabNight = CAB_NIGHT;
   shader.fragmentShader = 'uniform float uCabNight;\n' + shader.fragmentShader.replace('#include <aomap_fragment>',
-    '#include <aomap_fragment>\nfloat cabLift = mix(0.28, 0.85, uCabNight);\nvec3 cabTint = mix(vec3(0.95, 0.96, 1.0), vec3(0.75, 0.86, 1.0), uCabNight);\nreflectedLight.indirectDiffuse += (diffuseColor.rgb * 2.1 + 0.045) * cabTint * cabLift * (0.62 + 0.38 * normal.y);');
+    `#include <aomap_fragment>
+float cabLift = mix(0.28, 0.5, uCabNight);
+vec3 cabTint = mix(vec3(1.0, 0.96, 0.92), vec3(0.72, 0.84, 1.0), uCabNight);
+float cabKey = saturate(dot(normal, vec3(-0.25, 0.83, 0.5)));
+float cabEdge = pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 3.0);
+reflectedLight.indirectDiffuse += (diffuseColor.rgb * 2.1 + 0.014) * cabTint * cabLift * (0.3 + 1.1 * cabKey);
+reflectedLight.indirectSpecular += cabTint * cabEdge * mix(0.07, 0.04, uCabNight);`);
 }
 
 // ---------- instrument cluster: tach, mph/kmh speedometer, gear, nitro ----------
@@ -494,8 +471,6 @@ const _ambRed = new THREE.Color(0xff2a48), _ambBoost = new THREE.Color(0x66f0ff)
 function drawCluster(car, s) {
   const I = car.interior, [k, unitLbl] = spdUnit(), spd = s.mph * k;
   const rpmFrac = clamp(s.rpm / s.redline, 0, 1);
-  if (!I.hud && I.nativeCabin && car.spec.eye) I.hud = cockpitHud(I.nativeCabin, V3(...car.spec.eye), car.accent || '#4fe6ff');
-  if (I.hud) drawCockpitHud(I.hud, spd, unitLbl, s.gearLabel, rpmFrac, s.nitro, s.boost);
   if (I.ambientMat && I.ambientBase) {
     I.ambientMat.color.copy(I.ambientBase);
     if (s.boost > 0.5) I.ambientMat.color.lerp(_ambBoost, 0.72);
@@ -552,8 +527,7 @@ function drawCluster(car, s) {
     ['#2b8cff', '#1c409c', '#e62230'].forEach((c, idx) => { x.fillStyle = c; x.fillRect(232 + idx * 16, 12, 14, 5); });
   }
   x.fillStyle = rpmFrac > 0.92 ? '#ff334d' : '#fff'; x.font = 'italic 900 36px "Avenir Next", sans-serif'; x.fillText(s.gearLabel, 112, 112);
-  x.fillStyle = '#dce6f2'; x.font = 'italic 800 26px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 400, 112);
-  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 66px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74);
+  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 76px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74);
   x.fillStyle = acc; x.font = '800 14px "Avenir Next", sans-serif'; x.fillText(unitLbl, 256, 114);
   if (rpmFrac > 0.92) { x.fillStyle = '#ff2f55'; x.font = '900 11px "Avenir Next", sans-serif'; x.fillText('SHIFT', 256, 30); }
   // Nitro bar with gradient
@@ -575,7 +549,7 @@ function drawDash(car, v, road, radio) {
   const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), i0 = road >= 0 ? road : 0;
   // Subtle radar grid behind map
   x.save(); x.beginPath(); x.rect(0, 34, w, 148); x.clip();
-  x.strokeStyle = 'rgba(70,110,165,.14)'; x.lineWidth = 1;
+  x.strokeStyle = 'rgba(90,140,200,.24)'; x.lineWidth = 1;
   for (let gx = 48; gx < w; gx += 48) { x.beginPath(); x.moveTo(gx, 34); x.lineTo(gx, 182); x.stroke(); }
   for (let gy = 64; gy < 182; gy += 36) { x.beginPath(); x.moveTo(0, gy); x.lineTo(w, gy); x.stroke(); }
   // Road corridor halo + centerline
@@ -587,7 +561,7 @@ function drawDash(car, v, road, radio) {
     k === -60 ? x.moveTo(px, py) : x.lineTo(px, py);
   }
   x.strokeStyle = 'rgba(79,230,255,.16)'; x.lineWidth = 26; x.stroke();
-  x.strokeStyle = '#243652'; x.lineWidth = 18; x.stroke();
+  x.strokeStyle = '#3a5784'; x.lineWidth = 18; x.stroke();
   x.strokeStyle = acc; x.lineWidth = 3; x.stroke();
   // Live nearby traffic blips — extra valuable in cockpit with bottom-left minimap removed
   if (typeof traffic !== 'undefined' && traffic.cars) {
