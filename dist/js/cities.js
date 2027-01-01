@@ -96,24 +96,30 @@ function placeHeadlands(s) {
 }
 
 function waterRibbon(scene, from, to, side, near = WALK + 0.6, far = 420) {
-  if (!W.seaMat) W.seaMat = new THREE.MeshStandardMaterial({ color: C(0x051a28), normalMap: W.waterMat.normalMap, normalScale: new THREE.Vector2(0.16, 0.16), roughness: 0.12, metalness: 0, envMapIntensity: 0, emissive: C(0x07131f) });
+  if (!W.seaMat) W.seaMat = new THREE.MeshStandardMaterial({ color: C(0x051a28), normalMap: W.waterMat.normalMap, normalScale: new THREE.Vector2(0.18, 0.18), roughness: 0.12, metalness: 0, envMapIntensity: 0, emissive: C(0x07131f) });
   const a = side > 0 ? near : -far, b = side > 0 ? far : -near;
-  scene.add(new THREE.Mesh(ribbon(a, b, -0.05, -0.05, 0, 5, 28, false, Math.floor(from / W.ds), Math.ceil(to / W.ds)), W.seaMat));
+  const uTiles = Math.max(2, Math.round((far - near) / 28)); // isotropic 28m wave tiling across the whole channel
+  scene.add(new THREE.Mesh(ribbon(a, b, -0.05, -0.05, 0, uTiles, 28, false, Math.floor(from / W.ds), Math.ceil(to / W.ds)), W.seaMat));
 }
 
 // ---------- shared pieces ----------
-function skylineAcross(put, fractions, side, dist) { // towers on the far shore: stepped shafts of brick, stone and glass
-  const old = { nyc: 0.65, london: 0.5, paris: 0.9, rio: 0.5, miami: 0.35, sf: 0.5 }[W.map.city] || 0.25;
-  fractions.forEach((f, i) => put(t => {
-    const r = localRand(400 + i * 37 + (side > 0 ? 3 : 9));
-    for (let k = 0; k < 12; k++) {
-      const x = (k - 5.5) * 23 + r() * 9, h = 28 + r() * r() * 132, w = 12 + r() * 11, d = 12 + r() * 9, z = -r() * 70, mat = r() < old ? (r() < 0.5 ? 'limestone' : 'brick') : r() < 0.5 ? 'office' : 'glass', stone = mat === 'glass' || mat === 'office' ? 'dark' : 'stone';
-      let y = 0, ww = w, dd = d;
-      for (const [share, grow] of h > 70 ? [[0.55, 0.78], [0.3, 0.7], [0.15, 0.6]] : h > 45 ? [[0.75, 0.72], [0.25, 0.6]] : [[1, 1]]) { const hh = h * share; t.box(mat, ww, hh, dd, x, y + hh / 2, z); y += hh; t.box(stone, ww + 0.6, 1.2, dd + 0.6, x, y, z); ww *= grow; dd *= grow; }
-      t.box('dark', ww * 0.8, 4, dd * 0.8, x, y + 2, z);
-      if (h > 90) { t.cyl('steel', 0.15, 0.5, 22, x, y + 14, z, 6); t.box('red', 0.8, 0.8, 0.8, x, y + 25, z); if (mat !== 'glass' && r() < 0.6) t.cyl('copper', 0.2, ww * 0.62, 9, x, y + 5, z, 4, Math.PI / 4); }
-    }
-  }, f, side * dist));
+// Queue waterfront far-shore clusters for buildSkyline() so they share the photographed-facade shader & instanced batches
+// (zero extra draw calls, rich silhouettes, anchored seawalls + shoreline promenade lamps).
+function skylineAcross(put, fractions, side, dist) {
+  const list = (W.farShores || (W.farShores = []));
+  fractions.forEach((f, i) => {
+    const q = posAt(f * W.L, side * dist);
+    list.push({ f, side, dist, x: q.x, z: q.z, a: Math.atan2(-side * q.tz, side * q.tx), seed: 400 + i * 37 + (side > 0 ? 3 : 9) });
+    // Continuous concrete/granite waterfront seawall & warm dockside lights anchoring the far shore into the water
+    put(t => {
+      t.box('stone', 310, 4.2, 16, 0, 1.5, 42);
+      t.box('paving', 312, 0.65, 19, 0, 3.85, 42);
+      for (let x = -140; x <= 140; x += 28) {
+        t.cyl('dark', 0.18, 0.24, 5.2, x, 6.4, 49.5, 6);
+        t.box('lit', 0.7, 0.45, 0.7, x, 9.2, 49.5);
+      }
+    }, f, side * dist);
+  });
 }
 function cable(t, mat, a, b, sag, radius, n = 10) {
   let prev = a;
@@ -207,14 +213,18 @@ function lapaArches(t) { // the white Carioca aqueduct, two tiers of arches with
   course(t, 'white', 96, 4.6, 0, 10.4, 0, 0.3);
   t.box('stone', 98, 1.1, 5.4, 0, 18.3); t.box('butter', 9, 3.2, 2.6, -12, 20.6); t.box('lit', 8, 1.3, 2.7, -12, 21.1);
 }
-function beach(scene, M, from, to, side) { // promenade wave mosaic, sand, then sea
-  const wave = canvasTex(256, 256, (x, w, h) => {
-    x.fillStyle = '#d9d2c4'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1c1e';
-    for (let k = 0; k < 4; k++) { x.beginPath(); for (let v = 0; v <= h; v += 8) x.lineTo(k * 64 + 8 + Math.sin(v / h * TAU * 2) * 20, v); for (let v = h; v >= 0; v -= 8) x.lineTo(k * 64 + 38 + Math.sin(v / h * TAU * 2) * 20, v); x.fill(); }
-  });
-  const strip = (a, b, y, mat) => scene.add(new THREE.Mesh(ribbon(side > 0 ? a : -b, side > 0 ? b : -a, y, y, 0, 1, 9, false, Math.floor(from / W.ds), Math.ceil(to / W.ds)), mat));
-  strip(WALK + 0.6, WALK + 9, 0.12, new THREE.MeshStandardMaterial({ map: wave, roughness: 0.55, color: C(0x8a8a8a) }));
-  strip(WALK + 9, WALK + 46, 0.02, new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0x9a8a70) }));
+function beach(scene, M, from, to, side) { // Copacabana/Ocean Drive promenade wave mosaic, isotropic sand, then sea
+  const wave = canvasTex(512, 512, (x, w, h) => {
+    x.fillStyle = '#d8d0c2'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1c1e';
+    for (let k = 0; k < 4; k++) { x.beginPath(); for (let v = 0; v <= h; v += 8) x.lineTo(k * 128 + 16 + Math.sin(v / h * TAU * 2) * 40, v); for (let v = h; v >= 0; v -= 8) x.lineTo(k * 128 + 76 + Math.sin(v / h * TAU * 2) * 40, v); x.fill(); }
+    // subtle natural stone mortar grain
+    const r = localRand(44); for (let i = 0; i < 4000; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,250,240,0.07)'; x.fillRect(r() * w, r() * h, 2, 2); }
+  }, { repeat: true, aniso: 16 });
+  const i0 = Math.floor(from / W.ds), i1 = Math.ceil(to / W.ds);
+  const strip = (a, b, y, uTiles, vMeters, mat) => scene.add(new THREE.Mesh(ribbon(side > 0 ? a : -b, side > 0 ? b : -a, y, y, 0, uTiles, vMeters, false, i0, i1), mat));
+  strip(WALK + 0.6, WALK + 9, 0.12, 1, 8.4, new THREE.MeshStandardMaterial({ map: wave, roughness: 0.62, color: C(0x9a9690) }));
+  // Fix 37m sand stretch: tile ~4x across width (every 9.25m) to match 9.25m lengthwise tiling
+  strip(WALK + 9, WALK + 46, 0.02, 4, 9.25, new THREE.MeshStandardMaterial({ map: W.tex.sand, roughness: 1, color: C(0xa69478) }));
   waterRibbon(scene, from, to, side, WALK + 46);
 }
 

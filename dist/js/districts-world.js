@@ -29,11 +29,22 @@
         g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.normalize())));
         return add(name, g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), color);
       },
-      // surface between two point rows of equal length
-      sheet(name, color, a, b) {
-        const pos = [];
-        for (let i = 0; i + 1 < a.length; i++) for (const p of [a[i], b[i], b[i + 1], a[i], b[i + 1], a[i + 1]]) pos.push(p.x, p.y, p.z);
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      // surface between two point rows of equal length, with proper arc-length UVs for textured cloth/ribbons
+      sheet(name, color, a, b, uScale = 0.25) {
+        const pos = [], uvs = [];
+        let dist = 0;
+        for (let i = 0; i + 1 < a.length; i++) {
+          const u0 = dist * uScale;
+          dist += a[i].distanceTo(a[i + 1]);
+          const u1 = dist * uScale;
+          for (const [p, u, v] of [[a[i], u0, 0], [b[i], u0, 1], [b[i + 1], u1, 1], [a[i], u0, 0], [b[i + 1], u1, 1], [a[i + 1], u1, 0]]) {
+            pos.push(p.x, p.y, p.z); uvs.push(u, v);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.computeVertexNormals();
         return add(name, g, color);
       },
       build() {
@@ -126,53 +137,133 @@
     breathe(api);
   });
 
-  // ---------- Rio: feather sunbursts, twisting green-and-gold ribbons and festival pennants ----------
+  // ---------- Rio: refined brass-and-silk Carnival arches, short woven bunting swags and pennant lines ----------
   defineDistrict('rio', api => {
-    const gold = col(1.7, 1.05, 0.1), green = col(0.05, 1.15, 0.32), aqua = col(0.05, 0.95, 1.15), pink = col(1.6, 0.12, 0.62), orange = col(1.7, 0.42, 0.03);
+    const brass = col(0.95, 0.72, 0.24), warmGold = col(1.15, 0.85, 0.28), emerald = col(0.08, 0.56, 0.28), teal = col(0.08, 0.52, 0.62), crimson = col(0.82, 0.16, 0.26), amber = col(0.96, 0.52, 0.12);
+    const bronze = C(0x4b3b24), darkSteel = C(0x23262b);
+    // Real woven silk bunting texture with emerald-and-gold brocade trim (loaded from adboards.js with crisp fallback)
+    const makeWeaveFallback = (baseHex, trimHex) => canvasTex(256, 128, (x, w, h) => {
+      x.fillStyle = baseHex; x.fillRect(0, 0, w, h);
+      x.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < w; i += 4) for (let j = (i % 8 ? 0 : 2); j < h; j += 4) x.fillRect(i, j, 2, 2);
+      x.fillStyle = trimHex; x.fillRect(0, 0, w, 12); x.fillRect(0, h - 12, w, 12);
+      x.fillStyle = 'rgba(255,230,150,0.45)'; for (let i = 0; i < w; i += 16) { x.fillRect(i + 4, 4, 8, 4); x.fillRect(i + 4, h - 8, 8, 4); }
+    }, { repeat: true, aniso: 8 });
+    const swayUniform = { value: 0 };
+    const ribbonMat = (baseHex, trimHex, tintHex) => {
+      const m = new THREE.MeshStandardMaterial({
+        map: makeWeaveFallback(baseHex, trimHex), color: C(tintHex),
+        roughness: 0.68, metalness: 0.18, envMapIntensity: 0.65, side: THREE.DoubleSide,
+      });
+      m.onBeforeCompile = sh => {
+        sh.uniforms.uSway = swayUniform;
+        sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  float flutter = sin(uSway * 2.1 + position.x * 0.45 + position.z * 0.35) * 0.09 + sin(uSway * 3.7 + position.x * 0.9) * 0.035;
+  transformed.y += flutter * sin(clamp(uv.y, 0.0, 1.0) * 3.14159);
+  transformed.z += flutter * 0.65;`);
+      };
+      m.customProgramCacheKey = () => 'rioSilk';
+      return m;
+    };
+    const matGoldSilk = ribbonMat('#c48c20', '#1c5a3c', 0xffffff);
+    const matEmeraldSilk = ribbonMat('#1d6e42', '#d4a63a', 0x67b87e);
+    if (typeof loadAdBoards === 'function') {
+      loadAdBoards(data => {
+        if (!data || !data.ribbon) return;
+        const img = new Image();
+        img.onload = () => {
+          const setup = (mat, tint) => {
+            const t = new THREE.Texture(img); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+            t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; t.needsUpdate = true;
+            mat.map = t; mat.color.setHex(tint); mat.needsUpdate = true;
+          };
+          setup(matGoldSilk, 0xfff5e0);
+          setup(matEmeraldSilk, 0x4ca66f);
+        };
+        img.src = data.ribbon;
+      });
+    }
+    const buildSwag = (aPts, bPts, mat, uScale = 0.28) => {
+      const pos = [], uvs = [];
+      let dist = 0;
+      for (let i = 0; i + 1 < aPts.length; i++) {
+        const u0 = dist * uScale;
+        dist += aPts[i].distanceTo(aPts[i + 1]);
+        const u1 = dist * uScale;
+        for (const [p, u, v] of [[aPts[i], u0, 0], [bPts[i], u0, 1], [bPts[i + 1], u1, 1], [aPts[i], u0, 0], [bPts[i + 1], u1, 1], [aPts[i + 1], u1, 0]]) {
+          pos.push(p.x, p.y, p.z); uvs.push(u, v);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.computeVertexNormals();
+      return new THREE.Mesh(g, mat);
+    };
+
     const gate = hues => {
-      const k = Kit(0.55, 0.3, 0.5), R = 12.6;
-      const arc = (r, z, n = 40) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n; return V3(Math.cos(a) * r, Math.sin(a) * r, z); });
-      k.tube('solid', C(0xd9a520), arc(R, 0), 0.55, 80, 8);
-      k.tube('glow', gold, arc(R - 0.75, 0.3), 0.12, 70); k.tube('glow', gold, arc(R - 0.75, -0.3), 0.12, 70);
+      const k = Kit(0.62, 0.36, 0.14), R = 12.6;
+      const arc = (r, z, n = 44) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n; return V3(Math.cos(a) * r, Math.sin(a) * r, z); });
+      k.tube('solid', bronze, arc(R, 0), 0.46, 84, 8);
+      k.tube('solid', C(0xc4952c), arc(R - 0.58, 0.22), 0.1, 70);
+      k.tube('solid', C(0xc4952c), arc(R - 0.58, -0.22), 0.1, 70);
+      // Warm architectural string bulbs tucked inside the arch soffit
+      for (let i = 2; i < 42; i += 4) { const a = Math.PI * i / 44; k.ball('glow', warmGold, 0.16, V3(Math.cos(a) * (R - 0.72), Math.sin(a) * (R - 0.72), 0)); }
       const feather = (a, from, len, wide, color, z) => {
         const u = V3(Math.cos(a), Math.sin(a), 0), v = V3(-u.y, u.x, 0), L = [], M = [], Rr = [];
         for (let i = 0; i <= 8; i++) {
           const t = i / 8, p = u.clone().multiplyScalar(from + len * t).add(V3(0, 0, z)), w = wide * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.85 + 0.08)), 0.8);
-          L.push(p.clone().addScaledVector(v, w)); Rr.push(p.clone().addScaledVector(v, -w)); M.push(p.clone().setZ(z + 0.25));
+          L.push(p.clone().addScaledVector(v, w)); Rr.push(p.clone().addScaledVector(v, -w)); M.push(p.clone().setZ(z + 0.22));
         }
-        k.sheet('solid', color.clone().multiplyScalar(0.42), L, M); k.sheet('solid', color.clone().multiplyScalar(0.62), M, Rr);
-        k.tube('glow', color, L, 0.06, 16, 3); k.tube('glow', color, Rr, 0.06, 16, 3); k.tube('glow', gold, M, 0.05, 8, 3);
-        k.ball('glow', color, 0.42, u.clone().multiplyScalar(from + len * 0.8).add(V3(0, 0, z + 0.2)));
+        k.sheet('solid', color.clone().multiplyScalar(0.5), L, M, 0.35);
+        k.sheet('solid', color.clone().multiplyScalar(0.72), M, Rr, 0.35);
+        k.tube('solid', C(0xc99c38), M, 0.045, 8, 3);
       };
-      for (let j = 0; j <= 12; j++) feather(Math.PI * (0.18 + 0.64 * j / 12), R + 0.5, 5 + 3.6 * Math.sin(Math.PI * j / 12), 0.95, hues[j % hues.length], -0.3);
-      for (let j = 0; j < 12; j++) feather(Math.PI * (0.207 + 0.64 * j / 12), R + 0.4, 3.4, 0.72, hues[(j + 1) % hues.length], 0.15);
-      for (const x of [-12.6, 12.6]) for (let y = 1.2; y < 8; y += 1.5) k.add('glow', new THREE.TorusGeometry(0.72, 0.1, 4, 16).rotateX(Math.PI / 2).translate(x, y, 0), hues[(y | 0) % hues.length]);
+      for (let j = 0; j <= 10; j++) feather(Math.PI * (0.2 + 0.6 * j / 10), R + 0.45, 3.6 + 2.4 * Math.sin(Math.PI * j / 10), 0.72, hues[j % hues.length], -0.25);
+      for (const x of [-12.6, 12.6]) {
+        k.box('solid', darkSteel, 0.9, 1.8, 0.9, x, 0.9, 0);
+        k.add('solid', new THREE.TorusGeometry(0.62, 0.08, 4, 16).rotateX(Math.PI / 2).translate(x, 2.2, 0), bronze);
+      }
       return k.build();
     };
-    const gates = [gate([green, gold, aqua, gold]), gate([pink, orange, gold, aqua])];
-    for (const { s, i, step } of stations(82, 104)) {
+    const gates = [gate([emerald, brass, teal, brass]), gate([crimson, amber, brass, teal])];
+    for (const { s, i, step } of stations(82, 130)) {
       if (!blocked(s, 3)) place(api, gates[i % 2], s, [-12.6, 12.6]);
       if (blocked(s + step / 2, step / 2 - 14)) continue;
-      const k = Kit(0.55, 0.3, 0.5);
-      // two broad ribbons roll from side to side high above the lanes
-      for (const [phase, color, hot] of [[0, C(0x10a84e), green], [Math.PI, C(0xf2b51c), gold]]) {
-        const lat = t => Math.sin(t * TAU + phase) * 9, y = t => 12.2 + Math.cos(t * TAU + phase) * 1.6, twist = t => t * TAU * 1.5 + phase;
-        const a = along(s, s + step, t => lat(t) - Math.cos(twist(t)) * 1.1, t => y(t) - Math.sin(twist(t)) * 0.9, 48);
-        const b = along(s, s + step, t => lat(t) + Math.cos(twist(t)) * 1.1, t => y(t) + Math.sin(twist(t)) * 0.9, 48);
-        k.sheet('solid', color, a, b); k.tube('glow', hot, a, 0.07, 60, 3); k.tube('glow', hot, b, 0.07, 60, 3);
-      }
-      const flags = [green, gold, aqua, pink, orange];
-      for (const f of [0.3, 0.5, 0.7]) {
-        const line = swag(at(s + step * f, -12.6, 11), at(s + step * f, 12.6, 11), 1.6, 24);
-        k.tube('solid', C(0x222222), line, 0.03, 24, 3);
-        for (let j = 1; j < 24; j++) {
-          const a = line[j], b = line[j].clone().lerp(line[j + 1], 0.8), tip = a.clone().lerp(b, 0.5).add(V3(0, -0.95, 0));
-          k.sheet('glow', flags[(j + i) % 5].clone().multiplyScalar(0.55), [a, tip], [b, tip]);
+      const k = Kit(0.55, 0.42, 0.08);
+      const swags = new THREE.Group();
+      // Short, realistic woven Carnival silk banner swags (ONLY 22m wide across the street — open sky between stations!)
+      const flagHues = [emerald, brass, teal, crimson, amber];
+      for (const [f, flip, mat] of [[0.34, 1, matGoldSilk], [0.66, -1, matEmeraldSilk]]) {
+        const sc = s + step * f;
+        // Catenary silk banner across the road, gentle natural twist & width (1.05m tall cloth banner)
+        const n = 22, topPts = [], botPts = [];
+        for (let j = 0; j <= n; j++) {
+          const t = j / n, lat = lerp(-12.4, 12.4, t), sag = 1.9 * 4 * t * (1 - t);
+          const ds = Math.sin(t * Math.PI) * 1.15 * flip;
+          const yTop = 11.4 - sag;
+          const pTop = at(sc + ds, lat, yTop);
+          const pBot = at(sc + ds * 0.92, lat, yTop - 0.95 - 0.25 * Math.sin(t * Math.PI));
+          topPts.push(pTop); botPts.push(pBot);
         }
-        for (const x of [-12.6, 12.6]) k.beam('solid', C(0xd9a520), at(s + step * f, x, 0), at(s + step * f, x, 11.3), 0.1, 6);
+        swags.add(buildSwag(topPts, botPts, mat, 0.28));
+        // Thin dark steel suspension wire + dark bronze masts at pavement edges (not bright yellow poles!)
+        k.tube('solid', darkSteel, topPts, 0.025, n, 3);
+        for (const x of [-12.4, 12.4]) {
+          k.beam('solid', bronze, at(sc, x, 0), at(sc, x, 11.8), 0.09, 6);
+          k.ball('solid', C(0xd0a238), 0.16, at(sc, x, 11.95));
+        }
+        // Small matte cloth pennants hanging delicately along a single secondary cable
+        const line = swag(at(sc + 0.6, -12.4, 9.8), at(sc + 0.6, 12.4, 9.8), 1.25, 20);
+        k.tube('solid', darkSteel, line, 0.02, 20, 3);
+        for (let j = 1; j < 20; j++) {
+          const a = line[j], b = line[j].clone().lerp(line[j + 1], 0.78), tip = a.clone().lerp(b, 0.5).add(V3(0, -0.68, 0));
+          k.sheet('solid', flagHues[(j + i) % 5].clone().multiplyScalar(0.65), [a, tip], [b, tip], 0.5);
+        }
       }
-      api.add(k.build(), s + step / 2);
+      swags.add(k.build());
+      api.add(swags, s + step / 2);
     }
+    api.tick((dt, time) => { swayUniform.value = time; });
     breathe(api);
   });
 

@@ -128,18 +128,38 @@ function chrysler(t) { // white brick shaft, stacked stainless sunburst arches, 
   });
   t.cyl('steel', 0.08, 1.6, 30, 0, y + 14, 0, 8);
 }
-function timesSquare(t) { // One Times Square: narrow tower wrapped in screens, ball mast on top
-  t.box('glass', 16, 70, 16);
-  const ads = [['BROADWAY', 'TONIGHT 8PM', '#c4122f'], ['NOVA COLA', 'ZERO GRAVITY', '#10349c'], ['NASDAQ', '▲ 21,480.22', '#06181f'], ['VISCERAL', 'NIGHT LEAGUE', '#8d1b6b'], ['SKYLINE AIR', 'NYC ✈ HND', '#0b6d63']];
-  ads.forEach(([a, b, bg], k) => {
-    const map = textPanel(512, 256, bg, '#fff', [[a, 84, 0.4], [b, 40, 0.76]], 'italic 900');
-    t.panel(map, 15, 8.6, 0, 9 + k * 10.6, 8.1);
-    for (const f of [-1, 1]) t.panel(map, 15, 8.6, f * 8.1, 9 + ((k + 2) % 5) * 10.6, 0, f * Math.PI / 2);
-  });
-  t.cyl('steel', 0.25, 0.4, 14, 0, 77, 0, 8); t.add('coolLit', new THREE.IcosahedronGeometry(2.2, 1).translate(0, 84, 0));
-  for (const [x, w, h, bg] of [[-22, 13, 20, '#1b1030'], [22, 13, 26, '#b50f1f']]) {
-    t.box('brick', w + 1, h + 14, 10, x, (h + 14) / 2, -3);
-    for (let i = 0; i < 3; i++) t.panel(textPanel(4, 4, bg, '#fff', []), w, w / 2, x, 9 + i * (w / 2 + 1.2), 2.1).material = holoMaterials().mats[(i * 3 + (x > 0 ? 1 : 0)) % 10].screen;
+function timesSquare(t) { // One Times Square: narrow tower wrapped in live animated LED video walls and ball mast
+  t.box('dark', 16.4, 72, 16.4);
+  const blank = textPanel(4, 4, '#080b12', '#fff', []);
+  const mats = typeof holoMaterials === 'function' ? holoMaterials().mats : null;
+  // Five stacked architectural LED cabinets on the front and both flanks
+  for (let k = 0; k < 5; k++) {
+    const y = 9.5 + k * 11.2, h = 9.4, w = 15.2;
+    t.box('dark', w + 0.6, h + 0.6, 17.0, 0, y, 0);
+    t.box('steel', w + 0.9, 0.32, 17.4, 0, y - h / 2 - 0.36, 0); // catwalk divider rail
+    const front = t.panel(blank, w, h, 0, y, 8.58);
+    if (mats) front.material = mats[(k * 2) % mats.length].screen;
+    for (const f of [-1, 1]) {
+      const side = t.panel(blank, w, h, f * 8.58, y, 0, f * Math.PI / 2);
+      if (mats) side.material = mats[(k * 2 + (f > 0 ? 3 : 6)) % mats.length].screen;
+    }
+  }
+  // Thin illuminated horizontal ticker band wrapping the podium
+  t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
+  // Rooftop mast and New Year's Ball geodesic crystal globe
+  t.cyl('steel', 0.22, 0.48, 16, 0, 79, 0, 8);
+  t.add('coolLit', new THREE.IcosahedronGeometry(2.3, 2).translate(0, 86.5, 0));
+  t.add('lit', new THREE.TorusGeometry(2.45, 0.14, 6, 24).rotateX(Math.PI / 2).translate(0, 86.5, 0));
+  // Flanking Midtown media buildings with stacked dark-bezel animated LED walls
+  for (const [x, w, h, shift] of [[-23, 14, 24, 1], [23, 14, 30, 4]]) {
+    t.box('brick', w + 1.4, h + 15, 11, x, (h + 15) / 2, -3.4);
+    t.box('dark', w + 0.8, h + 6, 1.2, x, 9 + (h + 4) / 2, 1.9);
+    for (let i = 0; i < 3; i++) {
+      const py = 10.5 + i * (w / 2 + 1.6);
+      t.box('steel', w + 0.5, 0.24, 1.5, x, py - w / 4 - 0.2, 2.0);
+      const p = t.panel(blank, w, w / 2, x, py, 2.62);
+      if (mats) p.material = mats[(i * 3 + shift) % mats.length].screen;
+    }
   }
 }
 function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above
@@ -199,9 +219,14 @@ function shibuya109(t) { // silver cylinder on the corner with the vertical 109 
   t.cyl('dark', 9, 9, 1.2, 0, 46.6, 0, 32);
   t.panel(textPanel(256, 512, '#d81e5b', '#fff', [['1', 190, 0.2], ['0', 190, 0.5], ['9', 190, 0.8]], '900'), 6.5, 13, 0, 36, 8.75);
 }
-function qfront(t) { // the big video wall facing the scramble
+function qfront(t) { // the big animated video wall facing the Shibuya scramble
   t.box('glass', 40, 38, 16, 0, 19, -4);
-  t.panel(textPanel(512, 512, '#0a2a4a', '#eaf6ff', [['SHIBUYA', 92, 0.3], ['渋谷スクランブル', 50, 0.52], ['Q FRONT', 60, 0.74]], '900'), 24, 24, 0, 21, 4.1);
+  t.box('dark', 25.4, 15.2, 0.9, 0, 22, 3.85);
+  const mats = typeof holoMaterials === 'function' ? holoMaterials().mats : null;
+  const screen = t.panel(textPanel(512, 512, '#0a2a4a', '#eaf6ff', [['SHIBUYA', 92, 0.3], ['渋谷スクランブル', 50, 0.52], ['Q FRONT', 60, 0.74]], '900'), 24.4, 14.2, 0, 22, 4.35);
+  if (mats) screen.material = mats[2 % mats.length].screen;
+  t.box('steel', 25.8, 0.35, 1.2, 0, 14.6, 4.0);
+  t.panel(textPanel(512, 96, '#0c101a', '#ffd26e', [['SHIBUYA SCRAMBLE  ·  渋谷', 52, 0.52]], '900'), 24, 3.6, 0, 12.2, 4.25);
   for (const x of [-16, 16]) t.panel(textPanel(128, 512, '#f4d521', '#14100a', [['カ', 90, 0.16], ['ラ', 90, 0.38], ['オ', 90, 0.6], ['ケ', 90, 0.82]], '900'), 4.5, 18, x, 19, 4.2);
 }
 function scramble(scene, s) { // zebra crossings on all sides plus the diagonal

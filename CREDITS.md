@@ -132,6 +132,10 @@ embedded: Brick Wall 006, Painted Plaster Wall, Large Sandstone Blocks 01 and Co
 
 Shop, lounge, office and apartment window panoramas from [Poly Haven](https://polyhaven.com/hdris) (CC0), cropped and packed by `tools/make-facade-photos.sh`.
 
+## Billboard campaign photography & Carnival ribbon texture
+
+Original commercial-style billboard photography (watch, beverage, audio, fragrance, airline, culinary, theater, evening wear) and woven saffron-gold Carnival bunting ribbon weave embedded in `dist/js/adboards.js`, generated specifically for this game with no third-party trademarks or logos.
+
 ## City buildings
 The buildings along the streets (`dist/models/city/`), cut down to their street fronts, rescaled, simplified, recompressed and given window masks by `tools/bake-city.py`. Signs and lettering were removed or painted over where they showed a business.
 

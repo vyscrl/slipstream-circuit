@@ -297,6 +297,57 @@ function buildSkyline(scene) {
     T = { x: cx + reach + 620, z: cz - reach - 180, a: 0.4, h: cfg.tower, seed: 0.31, style: 3 };
     tier('box', 0, 34, cfg.tower, 46); roofKit(cfg.tower, 34, 46, 5);
   }
+  // Waterfront far-shore skyline clusters queued by cities.js (skylineAcross):
+  // real photographed facades, varied architectural silhouettes, podiums, spires & water tanks — ZERO extra draw calls!
+  if (W.farShores && W.farShores.length) {
+    const oldMix = { nyc: 0.45, london: 0.45, paris: 0.8, rio: 0.25, miami: 0.2, sf: 0.35 }[W.map.theme] || 0.25;
+    for (const sh of W.farShores) {
+      const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = Math.sin(sh.a);
+      // 18 staggered towers across two depth rows (front waterfront + tall background row)
+      for (let k = 0; k < 18; k++) {
+        const back = k >= 10;
+        const uOff = ((back ? k - 10 : k) - (back ? 3.5 : 4.5)) * (back ? 36 : 29) + (sr() - 0.5) * 14;
+        const vOff = back ? -52 - sr() * 42 : -6 - sr() * 26;
+        const wx = sh.x + uOff * cc - vOff * ss;
+        const wz = sh.z + uOff * ss + vOff * cc;
+        const tall = Math.pow(sr(), back ? 1.1 : 1.7);
+        const h = (back ? 68 : 34) + tall * Math.min(cfg.top * (back ? 0.92 : 0.62), back ? 235 : 140);
+        const w = 16 + sr() * 18, d = 15 + sr() * 16;
+        const style = sr() < oldMix ? 1 : sr() < 0.38 ? 0 : sr() < 0.72 ? 2 : 3;
+        T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
+        const form = sr(), round = Math.min(w, d);
+        // Waterfront podium plinth grounding the tower onto the quay seawall
+        put('box', 0, 0, 0, w * 1.18, 8.5, d * 1.18, 0);
+        if (h > 125 && style === 0 && form < 0.3) {
+          put('taper', 0, 8, 0, round, h - 8, round);
+          put('cone', 0, h, 0, round * 0.34, 14 + sr() * 18, round * 0.34, 1);
+          spires.push([wx, h + 14, wz, 0.75, 22 + sr() * 34]);
+        } else if (h > 85 && (style === 0 || style === 3) && form < 0.55) {
+          const shape = form < 0.4 ? 'oct' : 'round';
+          tier(shape, 8, round, h * 0.72 - 8, round);
+          tier(shape, h * 0.72, round * 0.78, h * 0.28, round * 0.78);
+          roofKit(h, round * 0.6, round * 0.6, 2);
+          if (h > 110) spires.push([wx, h, wz, 0.65, 16 + sr() * 28]);
+        } else if (h > 65 && (style === 1 || form < 0.78)) {
+          tier('box', 8, w, h * 0.52 - 8, d);
+          roofKit(h * 0.52, w, d, 2);
+          tier('box', h * 0.52, w * 0.76, h * 0.28, d * 0.76);
+          tier('box', h * 0.80, w * 0.54, h * 0.20, d * 0.54);
+          if (style === 1 && sr() < 0.55) put('cone', 0, h, 0, w * 0.36, 10 + sr() * 18, d * 0.36, 1);
+          else put('box', 0, h, 0, w * 0.3, 4.5, d * 0.3, 1);
+          if (h > 100) spires.push([wx, h + 6, wz, 0.55, 12 + sr() * 24]);
+        } else {
+          tier('box', 8, w, h - 8, d);
+          roofKit(h, w, d, 3);
+          if (W.map.theme === 'nyc' && h < 95 && sr() < 0.55) {
+            const u = w * 0.22, v = d * 0.2;
+            for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('box', u + i * 1.3, h, v + j * 1.3, 0.35, 3, 0.35, 1);
+            put('round', u, h + 3, v, 4.2, 4, 4.2, 2); put('cone', u, h + 7, v, 4, 1.8, 4, 2);
+          }
+        }
+      }
+    }
+  }
 
   const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) } }, FAR_U);
   const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true } });
@@ -377,17 +428,41 @@ function buildRidge(scene, cfg, cx, cz, reach, r) {
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 41; scene.add(m);
 }
 
-// the Sugarloaf as bare, streaked granite above a skirt of forest, not a smooth cone
+// the Sugarloaf as weathered striated granite above a skirt of tropical forest (no giant painted dots)
 function graniteTex() {
   return canvasTex(512, 512, (x, w, h) => {
     const r = localRand(1212);
-    x.fillStyle = '#6f665e'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 5200; i++) { x.fillStyle = r() < 0.5 ? `rgba(30,24,20,${0.05 + r() * 0.14})` : `rgba(215,198,172,${0.04 + r() * 0.12})`; x.fillRect(r() * w, r() * h, 1 + r() * 4, 4 + r() * r() * 70); }
-    for (let i = 0; i < 420; i++) { x.fillStyle = `rgba(${22 + r() * 20},${48 + r() * 30},${24},${0.5 + r() * 0.4})`; x.beginPath(); x.arc(r() * w, h - r() * r() * h * 0.7, 2 + r() * 9, 0, TAU); x.fill(); }
-  });
+    const img = x.createImageData(w, h), d = img.data;
+    const h2 = (ix, iy) => { const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453; return n - Math.floor(n); };
+    const vn = (px, py) => {
+      const ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      return h2(ix, iy) * (1 - ux) * (1 - uy) + h2(ix + 1, iy) * ux * (1 - uy) + h2(ix, iy + 1) * (1 - ux) * uy + h2(ix + 1, iy + 1) * ux * uy;
+    };
+    for (let y = 0; y < h; y++) for (let px = 0; px < w; px++) {
+      const u = px / w, v = y / h;
+      // Vertically stretched rain streaks + fine crystalline mineral grain + diagonal joint strata
+      const fbm = vn(u * 18, v * 4) * 0.45 + vn(u * 42, v * 12) * 0.3 + vn(u * 96, v * 48) * 0.17 + vn(u * 180, v * 180) * 0.08;
+      const streak = vn(u * 64 + 3.1, v * 3.5) * 0.55 + vn(u * 140, v * 6.0) * 0.45;
+      const joint = Math.pow(Math.abs(Math.sin((u * 9 + v * 5.2 + fbm * 1.4) * Math.PI)), 20);
+      const shade = 0.52 + fbm * 0.46 - (streak > 0.62 ? (streak - 0.62) * 0.65 : 0) - joint * 0.18;
+      const i = (y * w + px) * 4;
+      d[i]     = Math.max(0, Math.min(255, (148 * shade + (fbm - 0.5) * 26) | 0));
+      d[i + 1] = Math.max(0, Math.min(255, (134 * shade + (fbm - 0.5) * 20) | 0));
+      d[i + 2] = Math.max(0, Math.min(255, (122 * shade + (fbm - 0.5) * 14) | 0));
+      d[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    // Fine vertical water-runoff fissures
+    for (let i = 0; i < 650; i++) {
+      x.fillStyle = r() < 0.65 ? `rgba(28,24,20,${0.04 + r() * 0.09})` : `rgba(220,205,180,${0.03 + r() * 0.07})`;
+      x.fillRect(r() * w, r() * h, 1 + r() * 1.5, 16 + r() * 68);
+    }
+  }, { repeat: true, aniso: 8 });
 }
 sugarloaf = function (t) {
-  const rock = new THREE.MeshStandardMaterial({ map: graniteTex(), vertexColors: true, roughness: 0.95, envMapIntensity: 0.15 });
+  const gMap = graniteTex(); gMap.repeat.set(3, 2);
+  const rock = new THREE.MeshStandardMaterial({ map: gMap, vertexColors: true, roughness: 0.94, envMapIntensity: 0.14 });
   const dome = (ox, rad, high, seed) => {
     const profile = [[1.3, 0], [1.05, 0.1], [0.9, 0.24], [0.8, 0.46], [0.69, 0.68], [0.54, 0.84], [0.34, 0.95], [0.16, 0.99], [0.001, 1]];
     const g = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(p[0] * rad, p[1] * high)), 56);

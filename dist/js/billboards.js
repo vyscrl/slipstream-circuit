@@ -111,13 +111,70 @@ function paintAd(t, draw) { // repaint a campaign, with the vinyl seams and grai
   t.needsUpdate = true;
 }
 
-// ten faces: four car campaigns (finished once the renders arrive) and six products
+// ten faces: four car campaigns (finished once the renders arrive) and six products,
+// upgraded with photorealistic campaign photography from adboards.js as soon as it loads.
+const PHOTO_AD_SPECS = [
+  ['cola',       '#2a0308', [['ICE COLD.', 102, 212, '900', 0, '#fff'], ['ZERO GRAVITY.', 62, 290, '300', 0, '#ffd8c8'], ['NOVA COLA  ·  ZERO SUGAR  ·  330 ML', 22, 428, '600', 4, 'rgba(255,235,230,.88)']]],
+  ['watch',      '#06101c', [['AURELIAN', 74, 218, '300', 11, '#f3ebd8'], ['Time, engineered.', 38, 282, '300', 0, '#c8d6e8'], ['GENEVA  ·  AUTOMATIC  ·  300 M', 20, 424, '600', 5, 'rgba(220,210,185,.85)']]],
+  ['headphones', '#120d08', [['HEAR', 124, 206, '900', 0, '#fff6e4'], ['NOTHING ELSE.', 54, 276, '800', 0, '#f4c56a'], ['SONARA QX-9  ·  60 H STUDIO', 22, 426, '600', 4, 'rgba(245,220,175,.85)']]],
+  ['perfume',    '#120618', [['after', 102, 214, 'italic 200', 0, '#fff0e0'], ['midnight', 102, 304, 'italic 200', 0, '#f3c68e'], ['LUME  ·  EAU DE PARFUM  ·  PARIS', 20, 426, '500', 5, 'rgba(248,225,205,.84)']]],
+  ['airline',    '#071b3d', [['MERIDIAN', 82, 168, '800', 6, '#ffffff'], ['Tomorrow, today.', 42, 232, '300', 0, '#ffd8b0'], ['RIO · TOKYO · NEW YORK · MIAMI · SYDNEY', 20, 444, '600', 2, 'rgba(255,244,230,.9)']]],
+  ['ramen',      '#0a0807', [['一番ラーメン', 76, 198, '900', 0, '#ffe8bf'], ['ICHIBAN RAMEN', 48, 268, '800', 2, '#ffffff'], ['OPEN ALL NIGHT  ·  24時間営業', 24, 424, '600', 2, 'rgba(255,220,170,.88)']]],
+  ['broadway',   '#090b1a', [['BROADWAY', 76, 198, '800', 6, '#ffe5a8'], ['THE GILDED HOUR', 42, 262, '300', 4, '#ffffff'], ['MUSIC BOX THEATRE  ·  TONIGHT 8 PM', 20, 426, '600', 4, 'rgba(255,225,165,.88)']]],
+  ['fashion',    '#071328', [['MAISON VÉRA', 66, 206, '300', 9, '#f6f8ff'], ['AUTUMN / NIGHT', 34, 266, '600', 5, '#68d8b0'], ['FIFTH AVENUE  ·  NEW YORK', 20, 426, '500', 5, 'rgba(220,234,255,.84)']]],
+];
+const AD_BOARD_WAIT = [];
+let AD_BOARD_READY = false, AD_BOARD_LOADING = false;
+function loadAdBoards(cb) {
+  if (AD_BOARD_READY) { cb && cb(window.AD_BOARDS); return; }
+  if (cb) AD_BOARD_WAIT.push(cb);
+  if (AD_BOARD_LOADING) return;
+  AD_BOARD_LOADING = true;
+  const tag = document.createElement('script');
+  tag.src = 'js/adboards.js';
+  tag.onload = () => {
+    AD_BOARD_READY = true;
+    const data = window.AD_BOARDS || {};
+    while (AD_BOARD_WAIT.length) AD_BOARD_WAIT.shift()(data);
+  };
+  tag.onerror = () => { AD_BOARD_LOADING = false; };
+  document.head.appendChild(tag);
+}
+function paintPhotoAd(tex, img, tint, lines) {
+  const x = tex.image.getContext('2d');
+  x.clearRect(0, 0, AD_W, AD_H);
+  // Cover-fit 1024x512 cleanly
+  const scale = Math.max(AD_W / img.width, AD_H / img.height);
+  const dw = img.width * scale, dh = img.height * scale;
+  x.drawImage(img, (AD_W - dw) / 2, (AD_H - dh) / 2, dw, dh);
+  // Subtle left-side scrim for razor-sharp typography without darkening the hero subject
+  const scrim = x.createLinearGradient(0, 0, AD_W * 0.62, 0);
+  scrim.addColorStop(0, tint + 'dc');
+  scrim.addColorStop(0.55, tint + '88');
+  scrim.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = scrim; x.fillRect(0, 0, AD_W, AD_H);
+  // Subtle vignette along top & bottom edges
+  const tb = x.createLinearGradient(0, 0, 0, AD_H);
+  tb.addColorStop(0, 'rgba(0,0,0,.22)'); tb.addColorStop(0.18, 'rgba(0,0,0,0)');
+  tb.addColorStop(0.82, 'rgba(0,0,0,0)'); tb.addColorStop(1, 'rgba(0,0,0,.38)');
+  x.fillStyle = tb; x.fillRect(0, 0, AD_W, AD_H);
+  // Thin hairline accent bar above metadata
+  x.fillStyle = 'rgba(255,255,255,.38)'; x.fillRect(56, 386, 120, 2);
+  x.save(); x.shadowColor = 'rgba(0,0,0,.65)'; x.shadowBlur = 14;
+  for (const [text, size, y, weight, track, color] of lines) adType(x, [[text, size, y, weight, track]], 56, color);
+  x.restore();
+  tex.needsUpdate = true;
+}
 function adArt() {
   if (AD_ART) return AD_ART;
   const make = draw => { const t = canvasTex(AD_W, AD_H, () => {}, { repeat: false, aniso: 8 }); paintAd(t, draw); return t; };
   const cars = CAR_ADS.map(([, maker, model, line, tone]) => make(carCampaign(null, maker, model, line, tone)));
   const goods = CAMPAIGNS.map(make);
-  AD_ART = [cars[0], goods[0], goods[1], cars[1], goods[2], goods[3], cars[2], goods[4], goods[5], cars[3]];
+  const extras = [
+    make(x => { adBase(x, '#0c1026', '#04050c', 740, 260, 'rgba(255,190,90,.42)'); adType(x, [['BROADWAY', 76, 200, '800', 5], ['THE GILDED HOUR', 40, 268, '300', 4], ['MUSIC BOX THEATRE', 22, 424, '600', 4]], 56, '#ffe5a8'); }),
+    make(x => { adBase(x, '#0b1830', '#040812', 740, 260, 'rgba(70,210,170,.35)'); adType(x, [['MAISON VÉRA', 66, 206, '300', 8], ['AUTUMN / NIGHT', 34, 268, '600', 4], ['FIFTH AVENUE · NY', 22, 424, '500', 4]], 56, '#eef4ff'); }),
+  ];
+  AD_ART = [cars[0], goods[0], goods[1], cars[1], goods[2], goods[3], cars[2], goods[4], goods[5], cars[3], extras[0], extras[1]];
   const tag = document.createElement('script');
   tag.src = 'adphotos.js';
   tag.onload = () => {
@@ -132,6 +189,17 @@ function adArt() {
     img.src = window.AD_PHOTOS.src;
   };
   document.head.appendChild(tag);
+  // Swap all product & editorial faces to crisp generated photography as soon as adboards.js decodes
+  const targetTex = [goods[0], goods[1], goods[2], goods[3], goods[4], goods[5], extras[0], extras[1]];
+  loadAdBoards(data => {
+    PHOTO_AD_SPECS.forEach(([key, tint, lines], idx) => {
+      const uri = data[key];
+      if (!uri || !targetTex[idx]) return;
+      const img = new Image();
+      img.onload = () => paintPhotoAd(targetTex[idx], img, tint, lines);
+      img.src = uri;
+    });
+  });
   return AD_ART;
 }
 
