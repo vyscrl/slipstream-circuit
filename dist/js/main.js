@@ -13,7 +13,8 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3600); scene.add(camera)
 W.scene = scene; W.renderer = renderer;
 const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
 // sharpness is capped by total pixels, so a big window costs no more than a small one
-const PR_MIN = 0.65;
+// Below PR_MIN a Retina screen stretches the picture until it reads as low quality, so only Performance goes there.
+const PR_MIN = OPT.quality === 'smooth' || QS.get('q') === 'low' ? 0.65 : 0.9;
 const ultra = () => QS.get('q') === 'ultra' || OPT.quality === 'ultra';
 const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (innerWidth * innerHeight))); // 7x the pixels of AUTO, drawn above screen size and scaled down
   const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
@@ -519,7 +520,7 @@ function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
 let calm = 0, backoff = 8, probing = false, warming = true;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
-let lean = OPT.quality === 'smooth';
+let lean = OPT.quality === 'smooth', driven = 0;
 const _sun = new THREE.Vector3();
 function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
   _sun.copy(W.sunDir).applyQuaternion(_tmpCam.copy(camera.quaternion).invert());
@@ -541,7 +542,8 @@ function frame(now) {
   lastDt = dt;
   if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; return; }
   fpsAvg += (1 / elapsed - fpsAvg) * 0.08;
-  if (elapsed < 0.1 && !warming) { adaptSum += elapsed; adaptT++; }
+  if (state === 'drive') driven += dt;
+  if (elapsed < 0.1 && !warming && driven > 2.5) { adaptSum += elapsed; adaptT++; }
   if (adaptT >= 30) {
     const ms = adaptSum / adaptT * 1000;
     adaptT = 0;
@@ -552,7 +554,7 @@ function frame(now) {
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
     else if (ms > 17.3 && (msaa || !lean || pr > PR_MIN)) { // multisampling goes first, then refresh rates, then resolution
       if (msaa) post.setSamples(0); else if (!lean) lean = true; else { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
-      if (probing) backoff = Math.min(128, backoff * 2);
+      if (probing) backoff = Math.min(24, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
