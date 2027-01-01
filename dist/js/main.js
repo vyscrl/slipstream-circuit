@@ -17,7 +17,7 @@ const PR_MIN = 0.65;
 const ultra = () => QS.get('q') === 'ultra' || OPT.quality === 'ultra';
 const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (innerWidth * innerHeight))); // 7x the pixels of AUTO, drawn above screen size and scaled down
   const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
-let prMax = pixelCap(), pr = prMax;
+let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, 1.1) : prMax; // Auto climbs from here: dropping from the top stutters the first seconds
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
