@@ -27,65 +27,138 @@ const NEON = (() => {
   }));
   const adCell = k => [(k % 2) * 0.5, (k / 2 | 0) * 0.25, 0.5, 0.25];
 
-  // hologram figures: a koi, a visored android, a dancer, a ringed lotus. White-hot line art on black (additive)
+  // Layered architectural holographic projections for Tokyo: HUD rings, katakana telemetry, refined koi, cyber-visor, lotus
   const holoAtlas = () => atlas(1024, 512, x => {
     x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 512); x.lineCap = x.lineJoin = 'round';
-    const line = (col, w, pts, close) => { x.strokeStyle = col; x.lineWidth = w * 1.9; x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); if (close) x.closePath(); x.stroke(); };
-    const fill = (col, pts) => { x.fillStyle = col; x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.fill(); };
-    const curve = (col, w, a, b, c, d) => { x.strokeStyle = col; x.lineWidth = w * 1.9; x.beginPath(); x.moveTo(...a); x.bezierCurveTo(...b, ...c, ...d); x.stroke(); };
-    // koi, swimming upward
-    { const body = [[128, 40], [170, 90], [182, 170], [164, 270], [138, 350], [128, 380], [116, 350], [90, 270], [74, 170], [86, 90]];
-      fill('rgba(255,60,150,.62)', body); line('#ff4fa8', 7, body, true);
-      for (let y = 120; y < 340; y += 26) for (let i = -2; i <= 2; i++) { x.strokeStyle = '#ffc0e0'; x.lineWidth = 3; x.beginPath(); x.arc(128 + i * 26 + (y / 26 % 2) * 13, y, 14, 0.2, Math.PI - 0.2); x.stroke(); }
-      for (const f of [-1, 1]) { curve('#7df3ff', 6, [128 + f * 50, 150], [128 + f * 120, 160], [128 + f * 126, 230], [128 + f * 96, 262]); curve('#7df3ff', 6, [128, 372], [128 + f * 30, 420], [128 + f * 116, 420], [128 + f * 84, 500]); curve('#7df3ff', 4, [128, 372], [128 + f * 10, 440], [128 + f * 40, 470], [128 + f * 24, 505]); curve('#fff', 4, [128 + f * 16, 52], [128 + f * 40, 20], [128 + f * 80, 30], [128 + f * 96, 66]); x.fillStyle = '#fff'; x.beginPath(); x.arc(128 + f * 26, 86, 9, 0, TAU); x.fill(); } }
-    // android head
-    { const o = 256, head = [[o + 128, 30], [o + 204, 70], [o + 220, 180], [o + 190, 290], [o + 128, 340], [o + 66, 290], [o + 36, 180], [o + 52, 70]];
-      fill('rgba(30,190,255,.55)', head); line('#46d8ff', 7, head, true);
-      fill('#e8fbff', [[o + 48, 150], [o + 208, 150], [o + 192, 192], [o + 64, 192]]);
-      line('#46d8ff', 4, [[o + 128, 30], [o + 128, 150]]); line('#46d8ff', 4, [[o + 100, 260], [o + 156, 260]]); line('#46d8ff', 3, [[o + 66, 290], [o + 100, 222], [o + 156, 222], [o + 190, 290]]);
-      for (const f of [-1, 1]) { x.strokeStyle = '#ff4fa8'; x.lineWidth = 6; x.beginPath(); x.arc(o + 128 + f * 96, 172, 22, 0, TAU); x.stroke(); line('#46d8ff', 6, [[o + 128 + f * 34, 330], [o + 128 + f * 36, 390], [o + 128 + f * 122, 440], [o + 128 + f * 126, 510]]); }
-      for (let y = 400; y < 510; y += 22) line('#ff4fa8', 3, [[o + 92, y], [o + 164, y]]); }
-    // dancer
-    { const o = 512;
-      x.fillStyle = '#ffd6ff'; x.beginPath(); x.arc(o + 128, 72, 34, 0, TAU); x.fill();
-      const skirt = [[o + 128, 210], [o + 232, 370], [o + 180, 352], [o + 128, 386], [o + 76, 352], [o + 24, 370]];
-      fill('rgba(180,80,255,.68)', skirt); line('#c06cff', 7, skirt, true);
-      line('#ffd6ff', 16, [[o + 128, 112], [o + 122, 214]]); curve('#ffd6ff', 9, [o + 126, 130], [o + 60, 150], [o + 30, 90], [o + 58, 28]); curve('#ffd6ff', 9, [o + 130, 132], [o + 190, 160], [o + 230, 150], [o + 236, 96]);
-      line('#c06cff', 10, [[o + 108, 376], [o + 94, 440], [o + 104, 506]]); line('#c06cff', 10, [[o + 150, 376], [o + 182, 430], [o + 232, 446]]);
-      for (let i = 0; i < 3; i++) curve('#46d8ff', 3, [o + 20, 200 + i * 40], [o + 90, 130 + i * 40], [o + 160, 300 + i * 30], [o + 238, 220 + i * 40]); }
-    // ringed lotus
-    { const o = 768;
-      for (let k = -3; k <= 3; k++) { const a = k * 0.42, cx = o + 128 + Math.sin(a) * 118, cy = 330 - Math.cos(a) * 190; curve('#ffb13d', 6, [o + 128, 330], [o + 128 + Math.sin(a - 0.5) * 120, 330 - Math.cos(a - 0.5) * 120], [cx - 20, cy + 40], [cx, cy]); curve('#ffb13d', 6, [o + 128, 330], [o + 128 + Math.sin(a + 0.5) * 120, 330 - Math.cos(a + 0.5) * 120], [cx + 20, cy + 40], [cx, cy]); }
-      for (let i = 0; i < 3; i++) { x.strokeStyle = i % 2 ? '#ff4fa8' : '#46d8ff'; x.lineWidth = 6; x.beginPath(); x.ellipse(o + 128, 370 + i * 44, 120 - i * 28, 26 - i * 5, 0, 0, TAU); x.stroke(); } }
-    // halo: the art again, shrunk and stretched back up, added over itself (works without canvas filters)
-    const soft = document.createElement('canvas'); soft.width = 96; soft.height = 48; soft.getContext('2d').drawImage(x.canvas, 0, 0, 96, 48);
-    x.globalCompositeOperation = 'lighter'; x.drawImage(soft, 0, 0, 1024, 512); x.drawImage(soft, 0, 0, 1024, 512); x.globalCompositeOperation = 'source-over';
+    const line = (col, w, pts, close) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); if (close) x.closePath(); x.stroke(); };
+    const curve = (col, w, a, b, c, d) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(...a); x.bezierCurveTo(...b, ...c, ...d); x.stroke(); };
+    const hudFrame = (o, col, label, kana) => {
+      x.save(); x.globalAlpha = 0.45; x.strokeStyle = col; x.lineWidth = 2;
+      x.strokeRect(o + 12, 16, 232, 480);
+      x.setLineDash([6, 6]); x.beginPath(); x.arc(o + 128, 256, 104, 0, TAU); x.stroke(); x.setLineDash([]);
+      x.fillStyle = col; x.font = '700 11px sans-serif'; x.textAlign = 'left';
+      x.fillText(label, o + 20, 34);
+      x.textAlign = 'right'; x.fillText('LIVE · 4K', o + 236, 486);
+      x.globalAlpha = 0.55; x.font = '800 16px sans-serif'; x.textAlign = 'center';
+      for (let i = 0; i < kana.length; i++) x.fillText(kana[i], o + 26, 120 + i * 24);
+      x.restore();
+    };
+    // 0: luminous cyber koi with layered translucent gradient & fin trails
+    { const o = 0; hudFrame(o, '#4ce8ff', 'NEO-TOKYO 01', '東京未来市場');
+      const g = x.createRadialGradient(o + 128, 220, 12, o + 128, 240, 130);
+      g.addColorStop(0, 'rgba(255,140,210,0.85)'); g.addColorStop(0.55, 'rgba(255,48,140,0.38)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
+      const body = [[128, 56], [164, 108], [174, 186], [156, 274], [136, 344], [128, 376], [120, 344], [100, 274], [82, 186], [92, 108]];
+      x.fillStyle = 'rgba(255,80,170,0.52)'; x.beginPath(); body.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.closePath(); x.fill();
+      line('#ff76c2', 5, body, true); line('#fff0fa', 2, body, true);
+      for (let y = 132; y < 326; y += 22) for (let i = -2; i <= 2; i++) { x.strokeStyle = 'rgba(255,220,240,0.68)'; x.lineWidth = 2; x.beginPath(); x.arc(128 + i * 22 + (y / 22 % 2) * 11, y, 12, 0.25, Math.PI - 0.25); x.stroke(); }
+      for (const f of [-1, 1]) {
+        curve('#62f0ff', 5, [128 + f * 44, 160], [128 + f * 108, 168], [128 + f * 118, 224], [128 + f * 92, 260]);
+        curve('#62f0ff', 4, [128, 368], [128 + f * 32, 412], [128 + f * 102, 414], [128 + f * 78, 478]);
+        curve('#fff', 2.5, [128 + f * 14, 68], [128 + f * 36, 36], [128 + f * 66, 44], [128 + f * 82, 74]);
+      } }
+    // 1: high-tech visor silhouette with crisp HUD telemetry
+    { const o = 256; hudFrame(o, '#ff54b0', 'VISOR-OS 9.4', '電脳都市新宿');
+      const g = x.createRadialGradient(o + 128, 190, 12, o + 128, 220, 130);
+      g.addColorStop(0, 'rgba(70,224,255,0.65)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
+      const head = [[o + 128, 56], [o + 190, 92], [o + 206, 186], [o + 182, 286], [o + 128, 330], [o + 74, 286], [o + 50, 186], [o + 66, 92]];
+      x.fillStyle = 'rgba(28,175,255,0.34)'; x.beginPath(); head.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.closePath(); x.fill();
+      line('#50e0ff', 5, head, true); line('#e8fbff', 1.8, head, true);
+      // Sleek curved illuminated visor bar
+      x.fillStyle = '#e8fbff'; x.fillRect(o + 58, 158, 140, 32);
+      x.fillStyle = '#48d8ff'; x.fillRect(o + 66, 168, 124, 12);
+      for (let i = 0; i < 6; i++) { x.fillStyle = '#ff54b0'; x.fillRect(o + 74 + i * 20, 171, 10, 6); }
+      for (const f of [-1, 1]) {
+        x.strokeStyle = '#ff58b0'; x.lineWidth = 4; x.beginPath(); x.arc(o + 128 + f * 86, 174, 18, 0, TAU); x.stroke();
+        line('#50e0ff', 4, [[o + 128 + f * 30, 322], [o + 128 + f * 34, 378], [o + 128 + f * 106, 430], [o + 128 + f * 112, 480]]);
+      }
+      for (let y = 392; y < 480; y += 18) line('rgba(255,90,175,0.75)', 2, [[o + 88, y], [o + 168, y]]); }
+    // 2: orbital wave rings & dynamic dancer silhouette
+    { const o = 512; hudFrame(o, '#b87cff', 'SOUND LABS', '音楽波動渋谷');
+      const g = x.createRadialGradient(o + 128, 250, 16, o + 128, 250, 130);
+      g.addColorStop(0, 'rgba(186,96,255,0.68)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
+      for (let r = 34; r <= 104; r += 18) { x.strokeStyle = r % 36 ? 'rgba(80,224,255,0.75)' : 'rgba(255,96,200,0.75)'; x.lineWidth = 3; x.beginPath(); x.ellipse(o + 128, 260, r, r * 0.42, -0.25 + r * 0.004, 0, TAU); x.stroke(); }
+      x.fillStyle = '#ffe8ff'; x.beginPath(); x.arc(o + 128, 114, 24, 0, TAU); x.fill();
+      line('#ffe2ff', 9, [[o + 128, 142], [o + 124, 232]]);
+      curve('#ffe2ff', 6, [o + 126, 158], [o + 74, 168], [o + 46, 122], [o + 72, 74]);
+      curve('#ffe2ff', 6, [o + 130, 160], [o + 178, 184], [o + 214, 164], [o + 212, 114]);
+      for (let i = 0; i < 4; i++) curve('#60e8ff', 2.5, [o + 26, 290 + i * 32], [o + 92, 210 + i * 28], [o + 162, 344 + i * 18], [o + 230, 274 + i * 28]); }
+    // 3: radiant golden cyber-lotus with concentric energy discs
+    { const o = 768; hudFrame(o, '#ffc24a', 'SOLARIS SKY', '光輝蓮華銀座');
+      const g = x.createRadialGradient(o + 128, 270, 10, o + 128, 270, 126);
+      g.addColorStop(0, 'rgba(255,204,90,0.72)'); g.addColorStop(0.6, 'rgba(255,80,150,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(o, 0, 256, 512);
+      for (let k = -4; k <= 4; k++) {
+        const a = k * 0.34, cx = o + 128 + Math.sin(a) * 108, cy = 326 - Math.cos(a) * 180;
+        curve('#ffc858', 5, [o + 128, 326], [o + 128 + Math.sin(a - 0.45) * 116, 326 - Math.cos(a - 0.45) * 116], [cx - 18, cy + 38], [cx, cy]);
+        curve('#ffc858', 5, [o + 128, 326], [o + 128 + Math.sin(a + 0.45) * 116, 326 - Math.cos(a + 0.45) * 116], [cx + 18, cy + 38], [cx, cy]);
+        curve('#fff4d0', 1.8, [o + 128, 326], [o + 128 + Math.sin(a) * 86, 326 - Math.cos(a) * 110], [cx, cy + 28], [cx, cy]);
+      }
+      for (let i = 0; i < 4; i++) {
+        x.strokeStyle = i % 2 ? '#ff5ca8' : '#52e4ff'; x.lineWidth = 4;
+        x.beginPath(); x.ellipse(o + 128, 356 + i * 32, 108 - i * 20, 22 - i * 4, 0, 0, TAU); x.stroke();
+      } }
+    const soft = document.createElement('canvas'); soft.width = 128; soft.height = 64; soft.getContext('2d').drawImage(x.canvas, 0, 0, 128, 64);
+    x.globalCompositeOperation = 'lighter'; x.drawImage(soft, 0, 0, 1024, 512); x.globalCompositeOperation = 'source-over';
   });
 
-  // Hong Kong street signs: generic shop words, eight upright boards and eight long ones
+  // Hong Kong & Tokyo backlit acrylic lightbox street signs: weathered aluminum frames, bilingual badges, tube glow
   const signAtlas = () => atlas(1024, 1024, x => {
-    const cols = ['#ff3b30', '#35e68a', '#ff4f9a', '#ffb13d', '#46d8ff', '#ff3b30', '#b98bff', '#35e68a'];
-    const tall = ['大酒樓', '麻雀耍樂', '海鮮火鍋', '足浴按摩', '金飾當舖', '茶餐廳', '電子城', '涼茶舖'];
+    const r = localRand(8521);
+    const cols = ['#e8382e', '#28d886', '#f24b92', '#f2a830', '#38ccf2', '#df3228', '#a87cf0', '#30d484'];
+    const tall = [['大酒樓', 'DIM SUM · 3F'], ['麻雀耍樂', '24H OPEN'], ['海鮮火鍋', 'HOT POT · 2F'], ['足浴按摩', 'SPA · B1'], ['金飾當舖', 'GOLD · 1F'], ['茶餐廳', 'CAFE · 24H'], ['電子城', 'AUDIO · 4F'], ['涼茶舖', 'HERBAL · 1F']];
+    const wide = [['祥興茶樓', 'TEA HOUSE · EST. 1968'], ['翠華麵家', 'NOODLES · OPEN LATE'], ['寶石金行', 'FINE JEWELLERY'], ['夜市廿四', 'NIGHT MARKET · 24H'], ['星河旅館', 'HARBOUR HOTEL · 5F'], ['龍鳳冰室', 'BAKERY & CAFE'], ['霓虹唱片', 'VINYL & SOUND'], ['海港藥房', 'PHARMACY · 24H']];
+    const tubeBg = (px, py, w, h, base, solid) => {
+      x.fillStyle = solid ? base : '#090b10'; x.fillRect(px, py, w, h);
+      // Internal fluorescent hotspot gradient across the acrylic diffuser
+      const g = x.createRadialGradient(px + w / 2, py + h / 2, Math.min(w, h) * 0.08, px + w / 2, py + h / 2, Math.max(w, h) * 0.65);
+      g.addColorStop(0, solid ? 'rgba(255,248,225,0.28)' : 'rgba(255,255,255,0.08)');
+      g.addColorStop(1, 'rgba(0,0,0,0.42)');
+      x.fillStyle = g; x.fillRect(px, py, w, h);
+      // Dark anodized aluminum outer housing + double inner neon piping
+      x.strokeStyle = '#252a32'; x.lineWidth = 8; x.strokeRect(px + 2, py + 2, w - 4, h - 4);
+      x.strokeStyle = solid ? '#fff4d6' : base; x.lineWidth = 5; x.strokeRect(px + 9, py + 9, w - 18, h - 18);
+      x.strokeStyle = solid ? 'rgba(255,255,255,0.45)' : base; x.globalAlpha = 0.55; x.lineWidth = 2; x.strokeRect(px + 15, py + 15, w - 30, h - 30); x.globalAlpha = 1;
+      // Subtle vertical rain streaks & grime
+      for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(0,0,0,${0.06 + r() * 0.1})`; x.fillRect(px + r() * w, py + r() * h * 0.4, 1 + r() * 2, 12 + r() * h * 0.4); }
+    };
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    tall.forEach((t, k) => {
+    tall.forEach(([t, sub], k) => {
       const px = k * 128, col = cols[k], solid = k % 3 === 0;
-      x.fillStyle = solid ? col : '#0b0910'; x.fillRect(px, 0, 128, 512); x.strokeStyle = solid ? '#fff2d0' : col; x.lineWidth = 9; x.strokeRect(px + 8, 8, 112, 496);
-      x.fillStyle = solid ? '#fff6dc' : col; const n = t.length, step = 440 / n; x.font = `900 ${Math.min(92, step * 0.86)}px sans-serif`;
-      for (let i = 0; i < n; i++) x.fillText(t[i], px + 64, 36 + step * (i + 0.5));
+      tubeBg(px, 0, 128, 512, col, solid);
+      x.fillStyle = solid ? '#fff8e2' : col;
+      const n = t.length, step = 370 / n;
+      x.font = `900 ${Math.min(82, step * 0.84)}px sans-serif`;
+      for (let i = 0; i < n; i++) {
+        x.shadowColor = solid ? 'rgba(0,0,0,0.45)' : col; x.shadowBlur = solid ? 6 : 12;
+        x.fillText(t[i], px + 64, 48 + step * (i + 0.5));
+      }
+      x.shadowBlur = 0;
+      // Bottom floor / service badge
+      x.fillStyle = solid ? 'rgba(0,0,0,0.38)' : col; x.fillRect(px + 18, 434, 92, 46);
+      x.fillStyle = '#fff'; x.font = '800 13px sans-serif'; x.fillText(sub, px + 64, 457, 86);
     });
-    ['祥興茶樓', '翠華麵家', '寶石金行', '夜市廿四', '星河旅館', '龍鳳冰室', '霓虹唱片', '海港藥房'].forEach((t, k) => {
+    wide.forEach(([t, sub], k) => {
       const px = (k % 2) * 512, py = 512 + (k / 2 | 0) * 128, col = cols[(k + 3) % 8], solid = k % 3 === 1;
-      x.fillStyle = solid ? col : '#0b0910'; x.fillRect(px, py, 512, 128); x.strokeStyle = solid ? '#fff2d0' : col; x.lineWidth = 8; x.strokeRect(px + 8, py + 8, 496, 112);
-      x.fillStyle = solid ? '#fff6dc' : col; x.font = '900 82px sans-serif'; x.fillText(t, px + 256, py + 68, 460);
+      tubeBg(px, py, 512, 128, col, solid);
+      x.fillStyle = solid ? '#fff8e2' : col;
+      x.shadowColor = solid ? 'rgba(0,0,0,0.45)' : col; x.shadowBlur = solid ? 6 : 12;
+      x.font = '900 66px sans-serif'; x.fillText(t, px + 256, py + 52, 440);
+      x.shadowBlur = 0;
+      x.fillStyle = solid ? 'rgba(255,248,225,0.88)' : '#dfe8f5';
+      x.font = '700 18px sans-serif'; x.fillText(sub, px + 256, py + 98, 420);
     });
   });
   const tallCell = k => [(k % 8) / 8, 0, 1 / 8, 0.5];
   const wideCell = k => [(k % 2) * 0.5, 0.5 + ((k % 8) / 2 | 0) * 0.125, 0.5, 0.125];
 
-  const tickerTex = () => {
-    const t = canvasTex(1024, 64, x => { x.fillStyle = '#0a0602'; x.fillRect(0, 0, 1024, 64); x.fillStyle = '#ffcf4a'; x.font = '900 42px sans-serif'; x.textBaseline = 'middle'; x.fillText('VISCERAL CITY  ▲ 21,480   ◆  MAGLEV ON TIME  ◆  SKYPORT GATE 9 OPEN  ◆', 10, 34, 1004); });
-    return t;
-  };
+  const tickerTex = () => (typeof makeTickerTex === 'function' ? makeTickerTex() : canvasTex(1024, 64, x => {
+    x.fillStyle = '#0a0602'; x.fillRect(0, 0, 1024, 64);
+    x.fillStyle = '#ffcf4a'; x.font = '900 42px sans-serif'; x.textBaseline = 'middle';
+    x.fillText('NASDAQ 21,484 ▲   ◆  S&P 500 6,128 ▲  ◆  BROADWAY 8PM  ◆', 10, 34, 1004);
+  }));
 
   const HOLO_VS = `varying vec2 vUv; varying vec3 vC; varying float vD; varying float vY;
     void main(){ vUv=uv; vC=color; vec4 w=modelMatrix*vec4(position,1.0); vY=w.y; vec4 mv=viewMatrix*w; vD=length(mv.xyz); gl_Position=projectionMatrix*mv; }`;
@@ -248,8 +321,10 @@ defineDistrict('tokyo', api => {
       const p = col.at(s + row * 6.5), y = u => 10.6 - 1.5 * (1 - (u / 13) ** 2);
       for (let u = -13; u < 13; u += 2.6) p.bar('solid', lin('#181416'), u, y(u) + 0.6, u + 2.6, y(u + 2.6) + 0.6, 0.05);
       for (let u = -11.7; u <= 11.8; u += 1.8) {
-        p.put('glow', p.place(lantern.clone(), u, y(u), 0), row % 2 ? flat(1.5, 0.95, 0.5) : flat(1.9, 0.3, 0.1));
-        for (const dy of [-0.54, 0.54]) p.box('solid', lin('#14100e'), 0.4, 0.1, 0.4, u, y(u) + dy, 0);
+        p.put('glow', p.place(lantern.clone(), u, y(u), 0), row % 2 ? flat(1.35, 0.86, 0.42) : flat(1.65, 0.28, 0.10));
+        for (const dy of [-0.54, 0.54]) p.box('solid', lin('#181310'), 0.42, 0.1, 0.42, u, y(u) + dy, 0);
+        // Bamboo hoops wrapping each chochin paper lantern
+        for (const dy of [-0.22, 0, 0.22]) p.box('solid', lin('#241812'), 0.82 - Math.abs(dy) * 0.4, 0.035, 0.82 - Math.abs(dy) * 0.4, u, y(u) + dy, 0);
       }
     }
   }
@@ -289,6 +364,9 @@ defineDistrict('nyc', api => {
     p.box('glass', flat(0.55, 0.75, 1.0), 26.6, 2.9, 4.6, 0, y + 1.85, 0);
     for (let x = -12; x <= 12.1; x += 3) for (const z of [-2.35, 2.35]) p.box('solid', lin('#aab6c4'), 0.09, 3.0, 0.09, x, y + 1.85, z);
     p.box('glow', flat(0.9, 0.72, 0.45), 26.4, 0.1, 0.1, 0, y + 3.2, 0);
+    // Attach live scrolling LED market/news ticker ribbons on BOTH faces of every NYC glass skybridge!
+    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(1.15, 1.15, 1.15));
+    p.put('ticker', p.place(plane(25.2, 0.92), 0, y + 0.02,  2.68, 0, 0, 0), flat(1.15, 1.15, 1.15));
     for (const f of [-1, 1]) p.box('solid', STEEL, 1.2, 5.4, 6.2, f * 13.6, y + 1.7, 0);
   }
   col.finish({ ads, ticker });
@@ -336,6 +414,9 @@ defineDistrict('hongkong', api => {
       const w = 9 + r() * 3, h = w / 4, y = 9.6 + r() * 3.5, x = sg * (13.2 - 2.6 - w / 2);
       board(p, x, y, 0, w, h, NEON.wideCell(n % 8), neon);
       p.box('solid', IRON, 13.6 - Math.abs(x) + w / 2, 0.14, 0.14, sg * (Math.abs(x) - w / 2 + (13.6 - Math.abs(x) + w / 2) / 2), y + h / 2 + 0.55, 0);
+      // Diagonal steel tie-rod rigging + wall junction box
+      p.bar('solid', IRON, x, y + h / 2 + 0.55, sg * 13.4, y + h / 2 + 2.4, 0.05, 0, 0.05);
+      p.box('solid', lin('#2c323b'), 0.42, 0.65, 0.42, sg * 13.3, y - h / 2 + 0.4, 0);
       for (const f of [-0.35, 0.35]) p.box('solid', IRON, 0.07, 0.6, 0.07, x + f * w, y + h / 2 + 0.3, 0);
     } else {
       const h = 6.5 + r() * 5.5, w = h / 4 * (1 + r() * 0.15), y = 8.6 + r() * 3 + h / 2, reach = 1.6 + r() * r() * 7.5, x = sg * (13.2 - reach);

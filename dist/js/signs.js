@@ -5,8 +5,18 @@
 canvasTex = (base => function (w, h, draw, opts = {}) { return base(w, h, draw, Object.assign({}, opts, { aniso: Math.max(8, opts.aniso || 0) })); })(canvasTex);
 
 const ROAD_FONT = '"DIN Alternate", "Helvetica Neue", "Hiragino Sans", Arial, sans-serif';
-const ROAD_STYLE = { tokyo: { bg: '#10468c', shield: '#10468c' }, london: { bg: '#00703c', shield: '#f7d117' }, paris: { bg: '#1b4f9c', shield: '#c8102e' },
-  dubai: { bg: '#1b3a6b', shield: '#c8102e' }, hongkong: { bg: '#0b6b46', shield: '#f7d117' }, sydney: { bg: '#00653a', shield: '#f7d117' } };
+const ROAD_STYLE = {
+  tokyo:    { bg: '#0f478f', shield: '#0f478f' },
+  london:   { bg: '#006a38', shield: '#f4ce16' },
+  paris:    { bg: '#1a4c99', shield: '#c4102c' },
+  dubai:    { bg: '#1a3a6b', shield: '#c4102c' },
+  hongkong: { bg: '#0b6844', shield: '#f4ce16' },
+  sydney:   { bg: '#006238', shield: '#f4ce16' },
+  nyc:      { bg: '#005d3c', shield: '#12468f' },
+  sf:       { bg: '#005f3e', shield: '#144482' },
+  miami:    { bg: '#00624c', shield: '#d4621a' },
+  rio:      { bg: '#00683c', shield: '#165a2e' },
+};
 
 function signWear(x, left, top, w, h, seed) {
   const r = localRand(seed);
@@ -155,12 +165,13 @@ const PLATES = [
 
 function buildRoadFurniture(scene) {
   const o = new THREE.Object3D(), r = localRand(3131);
-  const faces = PLATES.map(draw => roadSheet(canvasTex(256, 256, (x, w, h) => { x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, w, h);
+  const faces = PLATES.map(draw => roadSheet(canvasTex(512, 512, (x, w, h) => {
+    x.save(); x.scale(2, 2); x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, 256, 256); x.restore();
     x.globalCompositeOperation = 'source-atop';
     signWear(x, 0, 0, w, h, 61);
-  }, { repeat: false }), { alphaTest: 0.5 }));
+  }, { repeat: false, aniso: 16 }), { alphaTest: 0.5 }));
   // the same outline in bare aluminium, so a plate is not invisible from behind
-  const backs = faces.map(f => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.drawImage(f.map.image, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8b9096'; x.fillRect(0, 0, w, h); }, { repeat: false }), alphaTest: 0.5, roughness: 0.55, metalness: 0.5 }));
+  const backs = faces.map(f => new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.drawImage(f.map.image, 0, 0, w, h); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8b9096'; x.fillRect(0, 0, w, h); }, { repeat: false }), alphaTest: 0.5, roughness: 0.55, metalness: 0.5 }));
   const spots = faces.map(() => []), posts = [];
   let k = 0;
   for (let s = 75; s < W.L - 30; s += 85 + r() * 70, k++) {

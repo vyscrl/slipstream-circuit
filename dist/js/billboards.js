@@ -87,27 +87,80 @@ const CAMPAIGNS = [
     adType(x, [['一番ラーメン', 80, 200, '900'], ['ICHIBAN RAMEN', 50, 276, '800'], ['OPEN ALL NIGHT  ·  24時間営業', 26, 420, '600']], 52, '#ffe9c4');
   },
 ];
-function carCampaign(shot, maker, model, line, tone) {
+function carCampaign(shot, maker, model, line, tone, specs) {
   return x => {
-    adBase(x, tone, '#04040a', 660, 270, 'rgba(255,255,255,.14)');
+    adBase(x, tone, '#05060b', 690, 260, 'rgba(255,255,255,.2)');
+    // Subtle dark architectural carbon grid sweep behind the car
+    x.save(); x.strokeStyle = 'rgba(255,255,255,.045)'; x.lineWidth = 1;
+    for (let px = -AD_H; px < AD_W + AD_H; px += 48) { x.beginPath(); x.moveTo(px, AD_H); x.lineTo(px + AD_H * 0.85, 0); x.stroke(); }
+    x.restore();
+    // Crisp horizon light bar
+    const bar = x.createLinearGradient(0, 0, AD_W, 0);
+    bar.addColorStop(0, 'rgba(255,255,255,0)'); bar.addColorStop(0.55, 'rgba(255,255,255,.32)'); bar.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = bar; x.fillRect(0, 344, AD_W, 2);
     if (shot) {
       const { img, cols, rows, i } = shot, w = img.width / cols, h = img.height / rows;
-      x.save(); x.globalCompositeOperation = 'lighten'; x.drawImage(img, (i % cols) * w, Math.floor(i / cols) * h, w, h, 300, 28, 750, 750 * h / w); x.restore();
+      x.save(); x.globalCompositeOperation = 'lighten'; x.drawImage(img, (i % cols) * w, Math.floor(i / cols) * h, w, h, 275, 16, 790, 790 * h / w); x.restore();
     }
-    const fade = x.createLinearGradient(0, 0, 620, 0); fade.addColorStop(0, 'rgba(0,0,0,.72)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = fade; x.fillRect(0, 0, 620, AD_H);
-    adType(x, [[maker, 30, 118, '600', 9], [model, 78, 200, '900'], [line, 34, 256, '300'], ['VISCERAL MOTORS  ·  TEST DRIVE TONIGHT', 20, 446, '600', 3]], 50, '#fff');
+    const fade = x.createLinearGradient(0, 0, 560, 0); fade.addColorStop(0, 'rgba(4,5,10,.88)'); fade.addColorStop(0.65, 'rgba(4,5,10,.45)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = fade; x.fillRect(0, 0, 560, AD_H);
+    // Anamorphic glint streak
+    const fl = x.createRadialGradient(690, 210, 0, 690, 210, 140);
+    fl.addColorStop(0, 'rgba(255,245,225,.28)'); fl.addColorStop(1, 'rgba(255,245,225,0)');
+    x.fillStyle = fl; x.fillRect(520, 198, 340, 24);
+    x.fillStyle = '#fff'; x.fillRect(52, 86, 36, 3);
+    x.save(); x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 12;
+    adType(x, [[maker, 26, 128, '600', 10], [model, 82, 210, '900'], [line, 30, 262, '300']], 52, '#fff');
+    x.restore();
+    // Editorial spec strip along bottom left
+    x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(52, 392, 360, 1.5);
+    adType(x, [[specs || 'TWIN-TURBO  ·  LAUNCH EDITION', 19, 430, '600', 4], ['VISCERAL MOTORS  ·  FLAGSHIP SHOWROOM', 16, 464, '500', 3]], 52, 'rgba(240,244,255,.84)');
   };
 }
+// Shared crisp scrolling LED marquee texture for Times Square / NYC skybridges / gantries
+let _tickerTex = null;
+function makeTickerTex() {
+  if (_tickerTex) return _tickerTex;
+  _tickerTex = canvasTex(2048, 128, (x, w, h) => {
+    x.fillStyle = '#07090f'; x.fillRect(0, 0, w, h);
+    // Subtle dark LED row lines
+    x.fillStyle = 'rgba(255,255,255,.04)'; for (let y = 0; y < h; y += 6) x.fillRect(0, y, w, 1);
+    x.fillStyle = '#ffd15c'; x.fillRect(0, 0, w, 5); x.fillRect(0, h - 5, w, 5);
+    const items = [
+      ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890'],
+      ['S&P 500', '6,128.45', '▲ +0.84%', '#38e890'],
+      ['NYC', '58°F CLEAR', 'MIDTOWN', '#5ce0ff'],
+      ['BROADWAY', 'TONIGHT 8PM', 'THE GILDED HOUR', '#ffd15c'],
+      ['FX EUR/USD', '1.0842', '▼ -0.11%', '#ff5a6c'],
+      ['MERIDIAN', 'M804 RIO→JFK', 'ON TIME', '#5ce0ff'],
+    ];
+    x.textBaseline = 'middle'; x.textAlign = 'left';
+    let px = 28;
+    for (const [k, v, d, col] of items) {
+      x.font = `900 32px ${AD_FONT}`; x.fillStyle = '#ffffff'; x.fillText(k, px, h * 0.48); px += x.measureText(k).width + 16;
+      x.font = `700 30px ${AD_FONT}`; x.fillStyle = '#ffe5a8'; x.fillText(v, px, h * 0.48); px += x.measureText(v).width + 14;
+      x.font = `800 26px ${AD_FONT}`; x.fillStyle = col; x.fillText(d, px, h * 0.48); px += x.measureText(d).width + 26;
+      x.fillStyle = 'rgba(255,209,92,.45)'; x.fillRect(px, 28, 3, h - 56); px += 28;
+    }
+  }, { repeat: true, aniso: 16 });
+  return _tickerTex;
+}
 // the renders are the game's own; the makers named on the boards are invented
-const CAR_ADS = [['amggt', 'HALVORSEN', 'GT-R', 'Built for the long way home.', '#3a4250'], ['f458', 'ROSSARA', 'V8 CORSA', 'Red is a feeling.', '#5a1014'], ['aventador', 'VANTARO', 'TEMPESTA', 'Wake the city.', '#4a3a08'], ['p911', 'KESSEL', 'NINE', 'Still the one.', '#14303a']];
+const CAR_ADS = [
+  ['amggt',     'HALVORSEN', 'GT-R',     'Built for the long way home.', '#2d3544', '577 HP  ·  0–60 3.2S  ·  BITURBO V8'],
+  ['f458',      'ROSSARA',   'V8 CORSA', 'Red is a feeling.',            '#4e0c12', '562 HP  ·  9,000 RPM  ·  MID-V8'],
+  ['aventador', 'VANTARO',   'TEMPESTA', 'Wake the city.',               '#42320a', '730 HP  ·  0–60 2.8S  ·  NAT. V12'],
+  ['p911',      'KESSEL',    'NINE',     'Still the one.',               '#122c36', '443 HP  ·  0–60 3.4S  ·  FLAT-6'],
+];
 
-function paintAd(t, draw) { // repaint a campaign, with the vinyl seams and grain of a printed face
+function paintAd(t, draw, isVinyl = false) { // clean LED face (no faux brown vinyl stripes on digital screens)
   const x = t.image.getContext('2d');
   x.clearRect(0, 0, AD_W, AD_H); draw(x);
-  const r = localRand(9);
-  x.fillStyle = 'rgba(0,0,0,.14)'; for (let px = AD_W / 4; px < AD_W; px += AD_W / 4) x.fillRect(px, 0, 1.5, AD_H);
-  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.07)'; x.fillRect(r() * AD_W, r() * AD_H, 2, 2); }
-  const lamp = x.createLinearGradient(0, 0, 0, AD_H); lamp.addColorStop(0, 'rgba(255,240,210,.14)'); lamp.addColorStop(0.3, 'rgba(255,240,210,0)'); lamp.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = lamp; x.fillRect(0, 0, AD_W, AD_H);
+  if (isVinyl) {
+    const r = localRand(9);
+    x.fillStyle = 'rgba(0,0,0,.14)'; for (let px = AD_W / 4; px < AD_W; px += AD_W / 4) x.fillRect(px, 0, 1.5, AD_H);
+    for (let i = 0; i < 1600; i++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.05)'; x.fillRect(r() * AD_W, r() * AD_H, 2, 2); }
+  }
   t.needsUpdate = true;
 }
 
@@ -168,7 +221,7 @@ function paintPhotoAd(tex, img, tint, lines) {
 function adArt() {
   if (AD_ART) return AD_ART;
   const make = draw => { const t = canvasTex(AD_W, AD_H, () => {}, { repeat: false, aniso: 8 }); paintAd(t, draw); return t; };
-  const cars = CAR_ADS.map(([, maker, model, line, tone]) => make(carCampaign(null, maker, model, line, tone)));
+  const cars = CAR_ADS.map(([, maker, model, line, tone, specs]) => make(carCampaign(null, maker, model, line, tone, specs)));
   const goods = CAMPAIGNS.map(make);
   const extras = [
     make(x => { adBase(x, '#0c1026', '#04050c', 740, 260, 'rgba(255,190,90,.42)'); adType(x, [['BROADWAY', 76, 200, '800', 5], ['THE GILDED HOUR', 40, 268, '300', 4], ['MUSIC BOX THEATRE', 22, 424, '600', 4]], 56, '#ffe5a8'); }),
@@ -181,9 +234,9 @@ function adArt() {
     const img = new Image();
     img.onload = () => {
       const T = window.AD_PHOTOS, rows = Math.ceil(T.ids.length / T.cols);
-      CAR_ADS.forEach(([id, maker, model, line, tone], k) => {
+      CAR_ADS.forEach(([id, maker, model, line, tone, specs], k) => {
         const i = T.ids.indexOf(id);
-        if (i >= 0) paintAd(cars[k], carCampaign({ img, cols: T.cols, rows, i }, maker, model, line, tone));
+        if (i >= 0) paintAd(cars[k], carCampaign({ img, cols: T.cols, rows, i }, maker, model, line, tone, specs));
       });
     };
     img.src = window.AD_PHOTOS.src;

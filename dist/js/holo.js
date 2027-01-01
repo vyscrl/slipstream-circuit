@@ -36,91 +36,117 @@ const BB_VS = `varying vec2 vUv; varying float vD; void main(){ vUv=uv; vec4 mv=
 const BB_FS = `uniform sampler2D uA,uB; uniform float uTime,uPhase,uPower,uFogD,uMode; uniform vec3 uTint,uFog; varying vec2 vUv; varying float vD;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
-  float rate=0.115+0.025*mod(uMode,3.0);
+  float rate=0.11+0.024*mod(uMode,3.0);
   float t=uTime*rate+uPhase, k=fract(t), flip=mod(floor(t),2.0);
-  float tr=smoothstep(0.82,0.985,k);                                  // transition window
+  float tr=smoothstep(0.82,0.985,k);
   float mode=floor(mod(uMode,4.0));
 
-  // gentle live motion on the photograph (Ken Burns slow push + subtle pan)
-  float drift=sin(uTime*0.35+uPhase*6.28)*0.015;
-  vec2 uv=(vUv-0.5)*(1.0-0.055*k)+0.5+vec2(drift*0.8,drift*0.3);
+  // live Ken Burns camera motion inside the video wall
+  float drift=sin(uTime*0.36+uPhase*6.28)*0.018;
+  vec2 uv=(vUv-0.5)*(1.0-0.065*k)+0.5+vec2(drift*0.9,drift*0.35);
   uv=clamp(uv,0.002,0.998);
 
-  // distinct transition choreography per screen
   float mixB=flip;
   float edgeGlow=0.0;
   if(mode<0.5){
-    // smooth horizontal cinema wipe with crisp glowing scan edge
-    float cut=smoothstep(tr-0.06,tr+0.06,vUv.x);
+    float cut=smoothstep(tr-0.055,tr+0.055,vUv.x);
     mixB=mix(1.0-flip,flip,cut);
-    edgeGlow=exp(-pow((vUv.x-tr)*32.0,2.0))*step(0.01,tr)*step(tr,0.99);
+    edgeGlow=exp(-pow((vUv.x-tr)*34.0,2.0))*step(0.01,tr)*step(tr,0.99);
   } else if(mode<1.5){
-    // vertical LED curtain reveal
-    float cut=smoothstep(tr-0.07,tr+0.07,1.0-vUv.y);
+    float cut=smoothstep(tr-0.065,tr+0.065,1.0-vUv.y);
     mixB=mix(1.0-flip,flip,cut);
-    edgeGlow=exp(-pow(((1.0-vUv.y)-tr)*28.0,2.0))*step(0.01,tr)*step(tr,0.99);
+    edgeGlow=exp(-pow(((1.0-vUv.y)-tr)*30.0,2.0))*step(0.01,tr)*step(tr,0.99);
   } else if(mode<2.5){
-    // split-tile flip grid (Times Square digital mosaic)
-    vec2 cell=floor(vUv*vec2(8.0,4.0));
-    float dly=(cell.x/8.0)*0.55+(cell.y/4.0)*0.2+h(cell)*0.12;
-    float f=smoothstep(dly,dly+0.18,tr);
+    vec2 cell=floor(vUv*vec2(10.0,5.0));
+    float dly=(cell.x/10.0)*0.55+(cell.y/5.0)*0.22+h(cell)*0.12;
+    float f=smoothstep(dly,dly+0.16,tr);
     mixB=mix(flip,1.0-flip,f);
-    vec2 luv=abs(fract(vUv*vec2(8.0,4.0))-0.5);
-    edgeGlow=step(0.02,f)*step(f,0.98)*(1.0-smoothstep(0.32,0.5,max(luv.x,luv.y)))*0.35;
+    vec2 luv=abs(fract(vUv*vec2(10.0,5.0))-0.5);
+    edgeGlow=step(0.02,f)*step(f,0.98)*(1.0-smoothstep(0.32,0.5,max(luv.x,luv.y)))*0.42;
   } else {
-    // crisp cross-dissolve with subtle horizontal slice shimmer at peak
-    float row=floor(vUv.y*26.0);
-    float tear=tr*(1.0-tr)*4.0*(h(vec2(row,floor(uTime*10.0)))-0.5)*0.04;
+    float row=floor(vUv.y*28.0);
+    float tear=tr*(1.0-tr)*4.0*(h(vec2(row,floor(uTime*12.0)))-0.5)*0.035;
     uv.x=clamp(uv.x+tear,0.002,0.998);
-    mixB=mix(flip,1.0-flip,smoothstep(0.15,0.85,tr));
-    edgeGlow=tr*(1.0-tr)*0.6;
+    mixB=mix(flip,1.0-flip,smoothstep(0.14,0.86,tr));
+    edgeGlow=tr*(1.0-tr)*0.65;
   }
 
   vec3 a=texture2D(uA,uv).rgb;
   vec3 b=texture2D(uB,uv).rgb;
   vec3 c=pow(mix(a,b,mixB),vec3(2.2));
 
-  // live animated light-sweep reflection across glass LED face
-  float sweepPos=fract(uTime*0.18+uPhase*0.7);
-  float sweep=exp(-pow((vUv.x*0.75+vUv.y*0.25-sweepPos*1.4+0.2)*11.0,2.0));
-  c+=c*(0.24*sweep)+vec3(0.06,0.07,0.09)*sweep*(0.4+0.6*uPower);
-
-  // subtle animated LED live ribbon / progress bar along very bottom edge of video wall
-  if(vUv.y<0.028){
-    float tick=step(0.55,fract(vUv.x*16.0-uTime*0.9+uPhase*5.0));
-    float bar=smoothstep(k+0.02,k,vUv.x);
-    c=mix(c*0.28,uTint*(0.55+0.65*tick),0.45+0.35*bar);
+  // ---- live animated commercial video overlays (unique per billboard mode) ----
+  if(mode<0.5){
+    // sweeping golden/cool volumetric stage spotlight beams across the ad
+    float ang1=sin(uTime*0.85+uPhase*4.0)*0.32, ang2=cos(uTime*0.62+uPhase*2.0)*0.35;
+    float d1=abs((vUv.x-0.65)+((1.0-vUv.y)*ang1));
+    float d2=abs((vUv.x-0.35)-((1.0-vUv.y)*ang2));
+    float beam=exp(-d1*d1*160.0)*0.22+exp(-d2*d2*190.0)*0.16;
+    c+=mix(vec3(1.0,0.88,0.68),uTint,0.38)*beam*(0.55+0.45*vUv.y);
+  } else if(mode<1.5){
+    // pulsing animated audio-spectrum equalizer strip along bottom-left corner
+    if(vUv.x>0.04 && vUv.x<0.44 && vUv.y>0.045 && vUv.y<0.19){
+      float idx=floor((vUv.x-0.04)*65.0);
+      float local=fract((vUv.x-0.04)*65.0);
+      float amp=0.25+0.75*abs(sin(uTime*(4.2+mod(idx,5.0)*0.55)+idx*0.9+uPhase*5.0));
+      float bar=step(local,0.62)*step(vUv.y-0.045,amp*0.13);
+      c=mix(c,uTint*1.25+vec3(0.35),bar*0.85);
+    }
+  } else if(mode<2.5){
+    // rising luminous bokeh / sparkling droplets drifting upward
+    for(int i=0;i<3;i++){
+      float fi=float(i);
+      vec2 sp=vec2(fract(vUv.x*7.0+fi*0.37+sin(uTime*0.4+fi)*0.12), fract(vUv.y*3.2-uTime*(0.24+fi*0.07)+fi*0.41));
+      vec2 cell=floor(vec2(vUv.x*7.0+fi*0.37, vUv.y*3.2-uTime*(0.24+fi*0.07)+fi*0.41));
+      float on=step(0.66,h(cell+uPhase*7.0));
+      float glow=exp(-dot(sp-0.5,sp-0.5)*34.0)*on;
+      c+=mix(vec3(1.0,0.92,0.75),uTint,0.35)*glow*0.42;
+    }
+  } else {
+    // gliding anamorphic horizontal lens flare across the hero edge
+    float fy=0.58+0.14*sin(uTime*0.55+uPhase*6.0);
+    float fx=fract(uTime*0.22+uPhase*0.5)*1.2-0.1;
+    float streak=exp(-pow((vUv.y-fy)*38.0,2.0))*exp(-pow((vUv.x-fx)*4.2,2.0));
+    float core=exp(-dot((vUv-vec2(fx,fy))*vec2(18.0,22.0),(vUv-vec2(fx,fy))*vec2(18.0,22.0)));
+    c+=mix(vec3(0.85,0.93,1.0),uTint,0.3)*(streak*0.28+core*0.45);
   }
 
-  // realistic RGB SMD LED pitch only visible close up (prevents distant moire)
+  // soft diagonal glass sheen sweep
+  float sweepPos=fract(uTime*0.16+uPhase*0.7);
+  float sweep=exp(-pow((vUv.x*0.75+vUv.y*0.25-sweepPos*1.4+0.2)*12.0,2.0));
+  c+=c*(0.20*sweep)+vec3(0.05,0.06,0.08)*sweep*(0.4+0.6*uPower);
+
+  // crisp animated progress/live ticker strip along bottom bezel
+  if(vUv.y<0.032){
+    float tick=step(0.5,fract(vUv.x*22.0-uTime*1.3+uPhase*5.0));
+    float bar=smoothstep(k+0.015,k,vUv.x);
+    c=mix(c*0.22,uTint*(0.5+0.75*tick),0.48+0.4*bar);
+  }
+
+  // close-up RGB SMD LED pitch (prevents moire at distance)
   float near=1.0-smoothstep(10.0,36.0,vD);
   vec2 led=abs(fract(vUv*vec2(320.0,160.0))-0.5);
   float grid=smoothstep(0.5,0.18,max(led.x,led.y));
   c*=mix(1.0,0.82+0.42*grid,near);
-  // subtle horizontal refresh sheen
   c*=0.97+0.03*sin(vUv.y*360.0-uTime*7.0);
-
-  // transition scan flare
   c+=uTint*edgeGlow*1.15;
 
-  // slim dark anodized aluminum bezel (NO thick neon rainbow frame!)
+  // slim dark anodized aluminum bezel
   float bx=abs(vUv.x-0.5)*2.0, by=abs(vUv.y-0.5)*2.0;
-  float bezel=max(smoothstep(0.978,0.992,bx),smoothstep(0.962,0.986,by));
-  c=mix(c,vec3(0.015,0.017,0.022),bezel);
+  float bezel=max(smoothstep(0.980,0.992,bx),smoothstep(0.966,0.986,by));
+  c=mix(c,vec3(0.012,0.014,0.018),bezel);
 
-  // brightness matched cleanly to daylight vs night so highlights survive tone mapping
-  c*=uPower*1.32;
-  float f=1.0-exp(-pow(vD*uFogD*0.58,2.0)); c=mix(c,uFog,f);
+  c*=uPower*1.34;
+  float f=1.0-exp(-pow(vD*uFogD*0.56,2.0)); c=mix(c,uFog,f);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
 }`;
-// subtle tight light bounce in the air around the LED cabinet — no blown-out cartoon halo boxes
+// tight soft optical glow around LED cabinets — zero blown-out neon stickers
 const BB_HALO_FS = `uniform vec3 uTint; uniform float uTime,uPhase,uPower; uniform vec2 uHalf,uSize; varying vec2 vUv; varying float vD;
 void main(){ vec2 p=(vUv-0.5)*uSize; vec2 q=abs(p)-uHalf; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0);
-  float a=d<=0.0?0.0:exp(-d*2.8)*0.24+exp(-d*1.1)*0.07;
-  float pulse=0.92+0.08*sin(uTime*1.8+uPhase*9.0);
-  a*=pulse*uPower*smoothstep(0.0,1.0,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
+  float a=d<=0.0?0.0:exp(-d*3.4)*0.18+exp(-d*1.4)*0.05;
+  a*=(0.94+0.06*sin(uTime*1.8+uPhase*9.0))*uPower*smoothstep(0.0,0.9,min(uSize.x*0.5-abs(p.x),uSize.y*0.5-abs(p.y)));
   gl_FragColor=vec4(uTint*a,1.0); }`;
 
 function holoMaterials() {
@@ -154,13 +180,28 @@ function holoBoard(scene, s, lat, w, y, k) {
   } else {
     part(box, H.steel, 0.34, y, 0.38, 0, y / 2, -0.44);
   }
-  // Recessed dark anodized LED cabinet + rear service housing + catwalk
+  // Recessed dark anodized LED cabinet + rear service housing + catwalk + curved corner/portrait variety
   part(box, H.steel, w + 0.44, h + 0.44, 0.42, 0, y + h / 2, -0.23);
   part(box, H.trim, w + 0.62, 0.12, 0.58, 0, y + h + 0.22, -0.14); // top drip cap
-  part(box, H.trim, w + 0.62, 0.12, 0.85, 0, y - 0.26, 0.12);     // lower service catwalk ledge
+  part(box, H.trim, w + 0.62, 0.12, 0.88, 0, y - 0.26, 0.14);     // lower service catwalk ledge
   part(box, H.steel, w * 0.9, h * 0.72, 0.22, 0, y + h / 2, -0.5); // rear power cabinet
+  // Subtle linear luminaire arms above wide boards
+  if (w >= 9.5) for (const u of [-w * 0.34, 0, w * 0.34]) {
+    part(box, H.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
+    part(box, H.trim, 0.52, 0.06, 0.18, u, y + h + 0.32, 0.84);
+  }
   part(H.plane, m.screen, w, h, 1, 0, y + h / 2, 0.01);
-  const size = new THREE.Vector2(w + 2.8, h + 2.8);
+  // Crisp scrolling live LED ticker band along the bottom of hero spectaculars
+  if (w >= 10.5 && typeof makeTickerTex === 'function') {
+    if (!H.tickerMat) {
+      const tk = makeTickerTex();
+      H.tickerTex = tk;
+      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
+    }
+    part(H.plane, H.tickerMat, w + 0.16, 0.92, 1, 0, y - 0.78, 0.06);
+    part(box, H.steel, w + 0.36, 1.08, 0.28, 0, y - 0.78, -0.1);
+  }
+  const size = new THREE.Vector2(w + 2.2, h + 2.2);
   const halo = new THREE.ShaderMaterial({ vertexShader: BB_VS, fragmentShader: BB_HALO_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uHalf: { value: new THREE.Vector2(w / 2, h / 2) }, uSize: { value: size } }, m.shared) });
   part(H.plane, halo, size.x, size.y, 1, 0, y + h / 2, 0.05);
   const spill = part(H.plane, H.spill[k % HOLO_TINTS.length], w * 1.35, 6.2, 1, 0, 0.19, 2.0); spill.rotation.x = -Math.PI / 2;
@@ -169,18 +210,58 @@ function holoBoard(scene, s, lat, w, y, k) {
   (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
 }
 
+// Overhead Times Square LED media gantry spanning the avenue with stacked animated screens + scrolling ticker
+function holoGantry(scene, s, k) {
+  const H = holoMaterials(), mA = H.mats[k % H.mats.length], mB = H.mats[(k + 3) % H.mats.length];
+  const q = posAt(s, 0), g = new THREE.Group();
+  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx, -q.tz);
+  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+  const part = (geo, mat, sx, sy, sz, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
+  const SPAN = 25.4, Y = 11.4, HGT = 4.6;
+  for (const sx of [-SPAN / 2, SPAN / 2]) {
+    part(box, H.steel, 0.65, Y + HGT + 1.2, 0.75, sx, (Y + HGT + 1.2) / 2, 0);
+    part(box, H.trim, 0.95, 0.9, 1.05, sx, 0.45, 0);
+    colliderAdd({ kind: 'circle', x: q.x + q.tz * sx, z: q.z - q.tx * sx, r: 0.5 });
+  }
+  part(box, H.steel, SPAN + 0.8, 0.55, 1.25, 0, Y + HGT / 2 + 0.28, 0);
+  part(box, H.steel, SPAN + 0.8, 0.55, 1.25, 0, Y - HGT / 2 - 0.28, 0);
+  for (let x = -SPAN / 2 + 2; x < SPAN / 2; x += 4) part(box, H.trim, 0.14, HGT, 1.05, x, Y, 0);
+  // Two wide animated LED panels side by side on the gantry face
+  part(H.plane, mA.screen, 10.6, HGT - 0.2, 1, -5.6, Y, 0.66);
+  part(H.plane, mB.screen, 10.6, HGT - 0.2, 1,  5.6, Y, 0.66);
+  // Reverse side screens so you see them approaching from behind too
+  part(H.plane, mB.screen, 10.6, HGT - 0.2, 1, -5.6, Y, -0.66).rotation.y = Math.PI;
+  part(H.plane, mA.screen, 10.6, HGT - 0.2, 1,  5.6, Y, -0.66).rotation.y = Math.PI;
+  if (typeof makeTickerTex === 'function') {
+    if (!H.tickerMat) {
+      const tk = makeTickerTex(); H.tickerTex = tk;
+      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
+    }
+    part(H.plane, H.tickerMat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, 0.66);
+    part(H.plane, H.tickerMat, SPAN - 1.2, 0.85, 1, 0, Y - HGT / 2 - 0.92, -0.66).rotation.y = Math.PI;
+  }
+  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+}
+
 buildBillboards = function (scene) {
   const H = holoMaterials(), r = localRand(8086);
   const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
-  H.spill = HOLO_TINTS.map(hex => new THREE.MeshBasicMaterial({ map: soft, color: C(hex), transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+  H.spill = HOLO_TINTS.map(hex => new THREE.MeshBasicMaterial({ map: soft, color: C(hex), transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
   let k = 0;
   const nyc = W.map.city === 'nyc';
+  if (nyc) {
+    // Dramatic overhead Times Square LED media gantries
+    for (const f of [0.055, 0.088, 0.118, 0.312]) {
+      const gs = f * W.L;
+      if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++);
+    }
+  }
   for (let s = 55; s < W.L - 40;) {
     const f = s / W.L, square = nyc && (f < 0.13 || (f > 0.29 && f < 0.36));
     for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
       if (goldenGate(s, 20) || placeClear(s, side, 8)) continue;
-      const big = square || r() < 0.22, w = big ? 11 + r() * 3 : 7.2 + r() * 1.6;
-      holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.5 + r() * 5.5 : 5 + r() * 1.8, k++);
+      const big = square || r() < 0.22, w = big ? 11.4 + r() * 3.4 : 7.2 + r() * 1.6;
+      holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.2 + r() * 5.8 : 5 + r() * 1.8, k++);
     }
     s += square ? 38 : 62 + r() * 36;
   }
@@ -190,6 +271,7 @@ updateBillboards = function (dt) {
   HOLO.time.value += dt;
   const night = W.tod ? W.tod.night : 1;
   HOLO.power.value = 0.62 + 0.38 * sstep(0.1, 0.8, night);
+  if (HOLO.tickerTex) HOLO.tickerTex.offset.x = (HOLO.time.value * 0.055) % 1;
   if (W.scene && W.scene.fog) { HOLO.fogColor.value.copy(W.scene.fog.color); HOLO.fogDensity.value = W.scene.fog.density; }
-  if (HOLO.spill) for (const m of HOLO.spill) m.opacity = 0.03 + 0.20 * night;
+  if (HOLO.spill) for (const m of HOLO.spill) m.opacity = 0.03 + 0.18 * night;
 };

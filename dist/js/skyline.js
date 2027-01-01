@@ -132,32 +132,36 @@ void main(){
 
   // ---- lit windows: single rooms near, lit floors and wings far off ----
   float office=glassTower+corp;
-  float share=min(mix(0.05,0.36,uNight)*(0.2+1.2*s4*s4),0.34);
+  float share=min(mix(0.06,0.44,uNight)*(0.32+1.25*s4*s4),0.44);
   float wing=h21(vec2(floor(id.x/5.0),id.y)+seed*71.0), room=h21(id+seed*157.0), flr=h21(vec2(id.y,seed*91.0));
   float onNear=step(1.0-share,mix(room*0.55+wing*0.45,flr*0.6+wing*0.4,office));
   float onMid=clamp(share+(mix(wing,flr,office)-0.5)*share*2.6,0.0,1.0);
-  float blockLit=share*(0.4+1.2*h21(floor(vec2(id.x/11.0,cy/6.0))+seed*17.0));
+  float blockLit=share*(0.55+1.25*h21(floor(vec2(id.x/11.0,cy/6.0))+seed*17.0));
   float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
-  vec3 lampC=mix(vec3(1.0,0.58,0.27),vec3(0.70,0.84,1.0),step(1.0-0.12-0.3*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
-  float win=step(0.1,uNight)*(0.15+uNight*1.5)*mix(1.0,0.62,smoothstep(0.4,1.6,max(wx,wy))); // distant windows bloom less
-  vec3 lights=lampC*pane*on*win*(0.55+0.75*h21(id*1.7+seed))*(1.0-roof);
-  float bay=mix(0.2+0.8*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.6,clamp(wx*2.0-0.4,0.0,1.0));
-  lights*=bay*1.25*(1.0-0.4*office)*(1.0-0.7*pulse(cx/PB,0.0,0.14,wx/PB));
+  vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
+  float win=step(0.08,uNight)*(0.25+uNight*1.85)*mix(1.0,0.78,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines sparkling
+  vec3 lights=lampC*pane*on*win*(0.65+0.8*h21(id*1.7+seed))*(1.0-roof);
+  float bay=mix(0.25+0.75*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.72,clamp(wx*2.0-0.4,0.0,1.0));
+  lights*=bay*1.32*(1.0-0.35*office)*(1.0-0.65*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
   vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
-  float keep=glassTower>0.5?min(0.25+1.5*share,0.8):share*1.7;
+  float keep=glassTower>0.5?min(0.32+1.55*share,0.85):share*1.9;
   float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.4*office));
   gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
-  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.7,0.42),vec3(0.82,0.92,1.0),step(1.0-0.1-0.3*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
-  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.5:1.9)*(1.0-roof)*(1.0-mech),uPhoto);
-  // lobby and shopfronts at the foot
-  float lobby=(1.0-smoothstep(6.0,8.0,y))*(1.0-roof);
-  lights+=vec3(1.0,0.7,0.4)*lobby*pulse(u/4.0,0.1,0.9,fwidth(u/4.0))*uNight*0.3*step(0.3,h21(vec2(floor(u/12.0),seed)));
+  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.72,0.44),vec3(0.84,0.93,1.0),step(1.0-0.12-0.32*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
+  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.7:2.1)*(1.0-roof)*(1.0-mech),uPhoto);
+  // illuminated waterfront podium lobby & shopfronts along the quay edge
+  float lobby=(1.0-smoothstep(8.0,11.0,y))*(1.0-roof);
+  lights+=vec3(1.0,0.74,0.44)*lobby*pulse(u/4.0,0.08,0.92,fwidth(u/4.0))*uNight*0.62*step(0.2,h21(vec2(floor(u/10.0),seed)));
 
-  // ---- crown light, a blade of colour and the odd media wall ----
-  float top=step(vFace.z-2.2,vFace.y)*step(towerH-4.0,y+2.2)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.72,0.42),uCrown,0.25)*top*step(0.86,fract(seed*41.0))*uNight*0.9; // a few crowns are floodlit
+  // ---- crown light, architectural edge fins, and media walls ----
+  float top=step(vFace.z-2.6,vFace.y)*step(towerH-4.5,y+2.5)*(1.0-roof);
+  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.38)*top*step(0.68,fract(seed*41.0))*uNight*1.25;
+  // Subtle vertical LED corner accent fins on modern glass towers
+  float fin=step(0.91,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,22.0,y);
+  float finEdge=step(abs(vFace.x),1.2);
+  lights+=uCrown*fin*finEdge*uNight*0.55;
   if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
@@ -185,7 +189,7 @@ void main(){
   float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
   vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,y)*0.7)+uSun*mie*0.24*day;
   c=c*T+air*(1.0-T);
-  c+=lights*mix(vec3(1.0),T,0.5);
+  c+=lights*mix(vec3(1.0),T,0.25);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
@@ -318,11 +322,21 @@ function buildSkyline(scene) {
         const form = sr(), round = Math.min(w, d);
         // Waterfront podium plinth grounding the tower onto the quay seawall
         put('box', 0, 0, 0, w * 1.18, 8.5, d * 1.18, 0);
-        if (h > 125 && style === 0 && form < 0.3) {
+        if (h > 125 && style === 0 && form < 0.24) {
           put('taper', 0, 8, 0, round, h - 8, round);
           put('cone', 0, h, 0, round * 0.34, 14 + sr() * 18, round * 0.34, 1);
           spires.push([wx, h + 14, wz, 0.75, 22 + sr() * 34]);
-        } else if (h > 85 && (style === 0 || style === 3) && form < 0.55) {
+        } else if (h > 95 && form >= 0.24 && form < 0.38) {
+          // Twin linked skybridge towers
+          const sep = round * 0.62, hw = round * 0.58;
+          for (const sg of [-1, 1]) {
+            put('box', sg * sep, 8, 0, hw, h - 8, d * 0.78);
+            put('box', sg * sep, h, 0, hw * 0.72, 4.5, d * 0.55, 1);
+          }
+          put('box', 0, h * 0.62, 0, sep * 2, 4.2, d * 0.42, 1);
+          put('box', 0, h * 0.86, 0, sep * 2, 3.2, d * 0.36, 1);
+          spires.push([wx + sep * cc, h + 4, wz + sep * ss, 0.6, 18 + sr() * 24]);
+        } else if (h > 85 && (style === 0 || style === 3) && form < 0.58) {
           const shape = form < 0.4 ? 'oct' : 'round';
           tier(shape, 8, round, h * 0.72 - 8, round);
           tier(shape, h * 0.72, round * 0.78, h * 0.28, round * 0.78);

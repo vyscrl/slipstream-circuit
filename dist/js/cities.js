@@ -110,13 +110,41 @@ function skylineAcross(put, fractions, side, dist) {
   fractions.forEach((f, i) => {
     const q = posAt(f * W.L, side * dist);
     list.push({ f, side, dist, x: q.x, z: q.z, a: Math.atan2(-side * q.tz, side * q.tx), seed: 400 + i * 37 + (side > 0 ? 3 : 9) });
-    // Continuous concrete/granite waterfront seawall & warm dockside lights anchoring the far shore into the water
+    // Continuous granite quay seawall, wooden pier pilings, ferry terminal pavilions & moored illuminated vessels
     put(t => {
-      t.box('stone', 310, 4.2, 16, 0, 1.5, 42);
-      t.box('paving', 312, 0.65, 19, 0, 3.85, 42);
-      for (let x = -140; x <= 140; x += 28) {
-        t.cyl('dark', 0.18, 0.24, 5.2, x, 6.4, 49.5, 6);
-        t.box('lit', 0.7, 0.45, 0.7, x, 9.2, 49.5);
+      t.box('stone', 320, 4.4, 18, 0, 1.6, 42);
+      t.box('paving', 322, 0.7, 21, 0, 4.0, 42);
+      t.box('dark', 322, 0.45, 0.7, 0, 4.5, 52.1); // waterfront parapet cap
+      // Warm dockside lamp posts
+      for (let x = -140; x <= 140; x += 26) {
+        t.cyl('dark', 0.16, 0.22, 5.4, x, 6.6, 49.5, 6);
+        t.box('lit', 0.65, 0.36, 0.65, x, 9.4, 49.5);
+      }
+      // Architectural harbour ferry terminal pavilions (dark mullion bays over warm glass — no flat white slab)
+      for (const tx of [-84, 72]) {
+        t.box('slate', 36, 8.2, 14, tx, 8.2, 44);
+        t.box('pane', 33, 4.2, 0.35, tx, 7.6, 51.05);
+        t.box('amber', 32, 0.6, 0.38, tx, 5.8, 51.1);
+        for (let mx = -15; mx <= 15; mx += 5) t.box('dark', 0.65, 7.8, 0.7, tx + mx, 8.1, 51.1);
+        t.box('steel', 40, 0.75, 17, tx, 12.6, 44);
+      }
+      // Wooden piers jutting out into the channel
+      for (const px of [-54, 24, 110]) {
+        t.box('paving', 7, 0.6, 36, px, 2.2, 68);
+        for (let z = 54; z <= 84; z += 7.5) for (const dx of [-3, 3]) t.cyl('trunk', 0.35, 0.35, 4.6, px + dx, 0.4, z, 6);
+        t.cyl('dark', 0.12, 0.16, 4, px, 4.4, 84, 5); t.box('amber', 0.5, 0.5, 0.5, px, 6.5, 84);
+      }
+      // Moored illuminated harbour vessels (ferries/cruisers) anchored between the quay and road
+      for (const [bx, bz, bl, ry] of [[-96, 86, 28, 0.12], [6, 98, 36, -0.08], [94, 82, 24, 0.18]]) {
+        const bw = bl * 0.28;
+        t.box('dark', bl, 2.8, bw, bx, 0.9, bz, ry);
+        t.box('white', bl * 0.62, 2.6, bw * 0.78, bx, 3.5, bz, ry);
+        t.box('lit', bl * 0.50, 0.75, bw * 0.82, bx, 3.6, bz, ry);
+        t.box('white', bl * 0.34, 2.1, bw * 0.62, bx, 5.7, bz, ry);
+        t.cyl('steel', 0.14, 0.2, 7.5, bx + Math.sin(ry) * 2, 9.6, bz, 5);
+        t.box('lit', 0.45, 0.45, 0.45, bx + Math.sin(ry) * 2, 13.5, bz);
+        t.box('red', 0.35, 0.35, 0.35, bx - bl * 0.46, 2.6, bz + bw * 0.45);
+        t.box('coolLit', 0.35, 0.35, 0.35, bx + bl * 0.46, 2.6, bz + bw * 0.45);
       }
     }, f, side * dist);
   });
