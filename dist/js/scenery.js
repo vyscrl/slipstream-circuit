@@ -112,12 +112,13 @@ function buildScenery(scene) {
     b.put(s, 'string', p.x, y, p.z, p.a, 1, 1, 1);
     for (let u = -10.5; u <= 10.6; u += 2.1) { const t = 1 - (u / 13.4) ** 2; b.put(s, key, p.x + p.tz * u, y - 1.1 * t - 0.36, p.z - p.tx * u, p.a, 0.48, 0.48, 0.48); }
   }
-  // monorail over the left-hand facades
-  for (let s = 0; s < W.L - 4; s += 9) {
-    if (goldenGate(s, 5) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue;
-    const p = at(s + 4.5, 10.4); b.put(s, 'rail', p.x, 21.6, p.z, p.a, 1.0, 0.7, 9.4); b.put(s, 'railLight', p.x, 21.2, p.z, p.a, 0.12, 0.09, 6);
+  // monorail over the left-hand facades: Tokyo only (elsewhere it was a bright dashed bar across the sky)
+  const monorail = W.map.theme === 'tokyo';
+  for (let s = 0; monorail && s < W.L - 4; s += 9) {
+    if (goldenGate(s, 5)) continue;
+    const p = at(s + 4.5, 10.4); b.put(s, 'rail', p.x, 21.6, p.z, p.a, 1.0, 0.7, 9.4); b.put(s, 'railLight', p.x, 21.2, p.z, p.a, 0.07, 0.05, 2.4);
   }
-  for (let s = 20; s < W.L; s += 45) { if (goldenGate(s) || (W.map.landmarks && placeZone(s).city !== 'tokyo')) continue; const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
+  for (let s = 20; monorail && s < W.L; s += 45) { if (goldenGate(s)) continue; const p = at(s, 12.95), m = at(s, 11.7); b.put(s, 'rail', p.x, 11, p.z, p.a, 0.5, 22, 0.5); b.put(s, 'rail', m.x, 21.2, m.z, m.a, 2.8, 0.45, 0.6); colliderAdd({ kind: 'circle', x: p.x, z: p.z, r: 0.35 }); }
   b.finish();
   CY.neon.b.push(b.mat('railLight'));
 
@@ -126,7 +127,7 @@ function buildScenery(scene) {
 
   // monorail trains: four cars with lit windows
   const shell = std({ color: C(0xc9ced6), roughness: 0.3, metalness: 0.8, envMapIntensity: 1.6 }), glass = lit(1.9, 1.75, 1.35), stripe = lit(0.2, 2.6, 3.4);
-  for (let t = 0; t < 4; t++) {
+  for (let t = 0; monorail && t < 4; t++) {
     const cars = [0, 1, 2, 3].map(() => {
       const g = new THREE.Group(), add = (w, h, d, y, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = y; g.add(m); };
       add(2.0, 2.2, 10.5, 0, shell); add(2.04, 0.7, 9.4, 0.25, glass); add(2.06, 0.12, 10.4, -0.55, stripe); scene.add(g); return g;
@@ -164,7 +165,7 @@ function updateScenery(dt, view, ps) {
   updatePedestrians(dt, view, ps);
   for (const tr of SC.trains) {
     tr.s = (tr.s + tr.v * dt) % W.L;
-    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700) && (!W.map.landmarks || placeZone(tr.s).city === 'tokyo') && !goldenGate((tr.s - k * 11 + W.L) % W.L); });
+    tr.cars.forEach((g, k) => { const q = posAt(tr.s - k * 11, 10.4); g.position.set(q.x, 23.1, q.z); g.rotation.y = Math.atan2(q.tx, q.tz); g.visible = near(tr.s, 200, 700) && !goldenGate((tr.s - k * 11 + W.L) % W.L); });
   }
   for (const b of SC.blimps) { b.s = (b.s + 5 * dt) % W.L; const q = posAt(b.s, Math.sin(b.s * 0.008) * 14); b.g.position.set(q.x, b.y + Math.sin(t * 0.4 + b.y) * 1.2, q.z); b.g.rotation.y = Math.atan2(q.tx, q.tz); }
   for (const l of SC.lights) { l.m.visible = (l.m.position.x - view.position.x) ** 2 + (l.m.position.z - view.position.z) ** 2 < 600 * 600; l.m.rotation.set(Math.sin(t * 0.37 + l.ph) * 0.55, 0, Math.cos(t * 0.29 + l.ph) * 0.55); }
