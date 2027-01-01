@@ -14,7 +14,7 @@ function placeMaterials() {
     gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
     hill: forest(), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
-    ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('concrete', flat(0x5a5650, { roughness: 0.7 })),
+    ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('stone', flat(0x5c584f, { roughness: 0.75 }), { scale: 4.2, strength: 0.8, bump: 1.3 }),
     pane: skyGlass(), slate: skin('stone', flat(0x3a414c, { roughness: 0.5, metalness: 0.4 }), { scale: 2.2, strength: 0.7 }),
     lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
   };
