@@ -290,54 +290,6 @@ defineDistrict('nyc', api => {
   const sites = NEON.sites();
   const GOLD = flat(2.0, 1.25, 0.28), WHITE = flat(1.5, 1.6, 1.75), BLUE = flat(0.15, 0.55, 2.3), STEEL = lin('#2c3340');
 
-  // a curved screen wrapping out from the facade: flush at both ends, bulging over the pavement in the middle
-  function curved(s, sg, len, y0, h, bulge, fill) {
-    const segs = 10;
-    for (let i = 0; i < segs; i++) {
-      const u0 = i / segs, u1 = (i + 1) / segs, lat = u => sg * (13.0 - bulge * Math.sin(Math.PI * u));
-      const x0 = lat(u0), x1 = lat(u1), z0 = (u0 - 0.5) * len, z1 = (u1 - 0.5) * len, p = col.at(s);
-      const dz = z1 - z0, dx = x1 - x0, w = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz); // chord direction
-      const g = plane(w + 0.02, h), a = g.attributes.uv;
-      for (let v = 0; v < a.count; v++) { // the picture runs left to right for whoever faces the screen
-        const t = sg > 0 ? u0 + a.getX(v) * (u1 - u0) : 1 - u1 + a.getX(v) * (u1 - u0);
-        a.setX(v, t);
-      }
-      fill(g);
-      const face = yaw - Math.PI / 2; // normal points at the road on either side
-      p.put(fill.mat, p.place(g, (x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2, 0, sg > 0 ? face : face + Math.PI, 0), flat(0.98, 0.98, 0.98));
-      for (const y of [y0 - 0.18, y0 + h + 0.18]) p.box('glow', fill.trim, 0.16, 0.16, w + 0.05, (x0 + x1) / 2, y, (z0 + z1) / 2, 0, yaw, 0);
-      p.box('solid', STEEL, 0.3, h + 0.7, w, (x0 + x1) / 2 + sg * 0.2, y0 + h / 2, (z0 + z1) / 2, 0, yaw, 0);
-    }
-  }
-  const screen = (k, trim) => { const f = g => NEON.uvCell(g, NEON.adCell(k)); f.mat = 'ads'; f.trim = trim; return f; };
-  const band = () => { const f = g => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) * 1.6); }; f.mat = 'ticker'; f.trim = GOLD; return f; };
-
-  // Times Square stacks: dense around the square, then every couple of blocks
-  let n = 0;
-  for (let s = 52; s < L - 20; n++) {
-    const f = s / L, square = f < 0.13 || (f > 0.29 && f < 0.36);
-    for (const sg of square ? [-1, 1] : [n % 2 ? 1 : -1]) {
-      if (placeClear(s, sg, 12) || goldenGate(s, 20)) continue;
-      const len = 17 + r() * 7, a = (n * 3 + (sg > 0 ? 1 : 0)) % 8, bulge = 2.4 + r() * 1.3;
-      curved(s, sg, len, 7.6, 1.5, bulge + 0.25, band());
-      curved(s, sg, len, 9.8, len * 0.42, bulge, screen(a, WHITE));
-      curved(s, sg, len * 0.86, 10.8 + len * 0.42, len * 0.34, bulge * 0.75, screen((a + 3) % 8, GOLD));
-      if (square) curved(s, sg, len * 0.62, 12 + len * 0.77, len * 0.27, bulge * 0.5, screen((a + 5) % 8, BLUE));
-    }
-    s += square ? 34 : 112;
-  }
-  // zipper gantries: a running LED band right across the street, the Times Square signature
-  for (let s = 100; s < L - 40; s += 118) {
-    const f = s / L; if (!(f < 0.13 || (f > 0.29 && f < 0.36))) continue;
-    if (busy(sites, s, 16) || goldenGate(s, 20) || busy([150, 355, 560, 765], s, 26)) continue;
-    const p = col.at(s), y = 11.6;
-    const g = plane(25.6, 1.7), a = g.attributes.uv;
-    for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) * 1.5);
-    p.put('ticker', p.place(g, 0, y, -0.36, 0, Math.PI, 0), flat(1.5, 1.5, 1.5));
-    p.box('solid', STEEL, 26, 2.0, 0.55, 0, y, 0);
-    p.box('glow', GOLD, 25.8, 0.14, 0.12, 0, y - 1.08, -0.3); p.box('glow', BLUE, 25.8, 0.14, 0.12, 0, y + 1.08, -0.3);
-    for (const sg of [-1, 1]) { p.post(sg * 12.9, 0, y + 1.2, 0.3, STEEL); p.box('glow', GOLD, 0.1, y - 2, 0.1, sg * 12.6, y / 2, -0.25); }
-  }
   // glass skybridges: lit floor and roof edges, a clear tube between, people-height mullions
   for (let s = 150; s < L - 40; s += 205) {
     let at = s; for (let k = 0; k < 5 && busy(sites, at, 16); k++) at += 14;
