@@ -154,8 +154,10 @@ class RoadFleet {
     this.wheels = [true, false].map(near => batch(trafficWheel(near), rim, capacity * 8, near));
     this.road = {};
     for (const [name, data] of Object.entries(TRAFFIC_BODIES)) {
-      const set = this.road[name] = this.addSet(batch, capacity, name, data, new THREE.TextureLoader().load(data.tex), true, this.wheels[1]);
-      set.wheels = [set.wheels[0], this.wheels[1]];
+      const cleanUrus = name === 'urus';
+      const set = this.road[name] = this.addSet(batch, capacity, name, data, cleanUrus ? null : new THREE.TextureLoader().load(data.tex), !cleanUrus, this.wheels[1]);
+      set.wheels = cleanUrus ? this.wheels : [set.wheels[0], this.wheels[1]];
+      if (cleanUrus) set.bodies[1] = set.bodies[0]; // urus far mesh in traffic.js is larger than near (24k vs 14k verts)
     }
     this.axles = TRAFFIC_TYPES.map(serviceAxles);
     this.local = new THREE.Object3D();
@@ -181,13 +183,15 @@ class RoadFleet {
   }
   // One textured vehicle: near and far bodies and, where the model has its own, rolling wheels.
   addSet(batch, capacity, name, data, map, art, sharedFarWheel) {
-    map.flipY = false;
-    map.encoding = THREE.sRGBEncoding;
-    map.anisotropy = 8;
+    if (map) {
+      map.flipY = false;
+      map.encoding = THREE.sRGBEncoding;
+      map.anisotropy = 8;
+    }
     const paint = roadBodyMaterial(name === 'bus' || name === 'decker', art);
-    paint.map = map;
+    if (map) paint.map = map;
     paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
-    const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.42, metalness: 0.45, side: THREE.DoubleSide });
+    const rim = new THREE.MeshStandardMaterial({ vertexColors: true, map: map || null, roughness: 0.42, metalness: 0.45, side: THREE.DoubleSide });
     const set = { axles: data.axles, length: data.length, art: !!art };
     set.bodies = [data.near, data.far].map((level, i) => {
       const mesh = batch(heavyGeometry(level, capacity, 1000), paint, capacity, i === 0);
@@ -196,7 +200,7 @@ class RoadFleet {
     });
     const maxWheels = Math.max(4, data.axles.length * 2);
     set.wheels = [data.wheel, data.wheelFar].map((level, i) =>
-      i === 1 && sharedFarWheel ? sharedFarWheel : level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0) : null);
+      i === 1 && sharedFarWheel ? sharedFarWheel : map && level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0) : null);
     return set;
   }
   addHeavy(batch, capacity) {
