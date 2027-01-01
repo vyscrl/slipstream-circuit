@@ -113,3 +113,8 @@ avatar Male_Adult_06 (MIT, licence under People above), posed, re-shaded as ridi
 
 Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were generated for this game with Higgsfield (Nano Banana Pro; asphalt and tyre with GPT Image 2).
 - Lawn photograph: [Grass004](https://ambientcg.com/view?id=Grass004) from ambientCG, CC0.
+
+## Wall materials (dist/js/wall-maps.js)
+
+Scanned colour, normal and roughness maps from [Poly Haven](https://polyhaven.com/textures) (CC0), resized and
+embedded: Brick Wall 006, Painted Plaster Wall, Large Sandstone Blocks 01 and Concrete Wall 008.

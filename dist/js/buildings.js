@@ -145,15 +145,15 @@ vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0,
 
 function defBuildingKit(b, box, plane) {
   for (const key of new Set(CITY_FACADES[cityAt()])) b.def(key, box, facadeMaterial(key), { recv: true });
-  const trim = (hex, photo, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: C(hex), map: photoTex(photo, 'map'), normalMap: photoTex(photo, 'nor'), roughness: 0.75 }, o));
-  b.def('trimBrick', box, trim(0xc9a08c, 'concrete'), { recv: true });
-  b.def('trimLime', box, trim(0xf2e6c8, 'concrete'), { recv: true });
-  b.def('trimStone', box, trim(0xb9bdc0, 'concrete'), { recv: true });
-  b.def('trimDark', box, new THREE.MeshStandardMaterial({ color: C(0x23272c), roughness: 0.36, metalness: 0.7, envMapIntensity: 1.1 }), { recv: true });
+  const trim = (hex, set, o = {}) => weathered(new THREE.MeshStandardMaterial({ color: C(hex), roughness: 0.8, envMapIntensity: 0.5 }), set, o);
+  b.def('trimBrick', box, trim(0xb07460, 'brick', { scale: 1.6 }), { recv: true });
+  b.def('trimLime', box, trim(0xe4d8bc, 'stone', { strength: 0.5, scale: 2.2 }), { recv: true });
+  b.def('trimStone', box, trim(0xb4b6b4, 'concrete'), { recv: true });
+  b.def('trimDark', box, weathered(new THREE.MeshStandardMaterial({ color: C(0x2a2e33), roughness: 0.45, metalness: 0.7, envMapIntensity: 1.1 }), 'metal'), { recv: true });
   const pad = canvasTex(256, 256, x => { x.fillStyle = '#3a3d40'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffd23a'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 96, 0, TAU); x.stroke(); x.fillStyle = '#f2f2ee'; for (const [l, t, w, h] of [[80, 72, 24, 112], [152, 72, 24, 112], [80, 116, 96, 24]]) x.fillRect(l, t, w, h); }, { repeat: false });
   b.def('helipad', box, new THREE.MeshStandardMaterial({ map: pad, roughness: 0.7, emissive: 0xffffff, emissiveMap: pad, emissiveIntensity: 0.25 }));
   DR = localRand(2718);
-  b.def('kit', box, new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.15 }), { fx: true, recv: true });
+  b.def('kit', box, weathered(new THREE.MeshStandardMaterial({ roughness: 0.66, metalness: 0.12 }), 'plaster', { scale: 1.3, bump: 0.5 }), { fx: true, recv: true });
   b.def('fascia', plane, atlasMaterial(fasciaAtlas(), 4, 17, 1.3));
   b.def('blade', plane, atlasMaterial(bladeAtlas(), 8, 4, 1.7));
   b.def('storefront', plane, shopGlass());
@@ -161,7 +161,7 @@ function defBuildingKit(b, box, plane) {
   { const parts = [new THREE.CylinderGeometry(1.5, 1.5, 3, 16).translate(0, 4, 0), new THREE.ConeGeometry(1.75, 1.1, 16).translate(0, 6.05, 0)];
     for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(new THREE.BoxGeometry(0.16, 2.5, 0.16).translate(x, 1.25, z));
     for (const y of [2.9, 4, 5.1]) parts.push(new THREE.TorusGeometry(1.52, 0.04, 5, 20).rotateX(Math.PI / 2).translate(0, y, 0));
-    b.def('waterTank', mergeSurf(parts), trim(0x6a4c36, 'rust')); }
+    b.def('waterTank', mergeSurf(parts), trim(0x7a5a42, 'plaster', { scale: 1.2 })); }
 }
 const cityAt = () => W.map.city || 'any';
 let SIGN_SPILL = null; // additive glow on walls and pavement around anything lit; canyon.js fades it with the daylight
@@ -175,7 +175,7 @@ function defStreetDetail(b, plane) {
   const roof = new THREE.BoxGeometry(1, 1, 1), p = roof.attributes.position;
   for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.9); p.setZ(i, p.getZ(i) * 0.74); }
   roof.computeVertexNormals();
-  b.def('mansard', roof, new THREE.MeshStandardMaterial({ color: C(0x3d4654), roughness: 0.42, metalness: 0.55, envMapIntensity: 1.1 }));
+  b.def('mansard', roof, weathered(new THREE.MeshStandardMaterial({ color: C(0x465062), roughness: 0.5, metalness: 0.5, envMapIntensity: 1.1 }), 'stone', { scale: 0.9, strength: 0.6 }));
 }
 
 // what a roof and a wall collect: plant, ducts, chimneys, dormers, crowns, conduit and cameras

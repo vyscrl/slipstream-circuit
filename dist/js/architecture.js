@@ -6,8 +6,8 @@
 const FACADES = {
   brick:     { bw: 2.6, fh: 3.3, ww: 1.25, wh: 1.95, cy: 0.05, d: 0.26, mx: 2, wall: 'brick', base: 0xc08a74, frame: 0xd8d2c4, trim: 'trimLime', sill: 0xbdb2a0, lit: 0.34, extra: 'escape' },
   brownstone:{ bw: 2.9, fh: 3.5, ww: 1.3, wh: 2.2, cy: 0.0, d: 0.32, mx: 2, wall: 'brick', base: 0x8a5a48, frame: 0x24211e, trim: 'trimBrick', sill: 0x9a7f68, lit: 0.36, extra: 'sills' },
-  limestone: { bw: 3.0, fh: 3.6, ww: 1.5, wh: 2.2, cy: 0.0, d: 0.3, mx: 2, wall: 'plaster', base: 0xd8ccb0, frame: 0x3a342c, trim: 'trimLime', sill: 0xcfc4aa, lit: 0.32, extra: 'sills' },
-  haussmann: { bw: 2.5, fh: 3.4, ww: 1.2, wh: 2.45, cy: -0.12, d: 0.3, mx: 2, wall: 'plaster', base: 0xe4d8bc, frame: 0xeeeae0, trim: 'trimLime', sill: 0xd8cdb2, lit: 0.3, extra: 'rails' },
+  limestone: { bw: 3.0, fh: 3.6, ww: 1.5, wh: 2.2, cy: 0.0, d: 0.3, mx: 2, wall: 'stone', base: 0xd8ccb0, frame: 0x3a342c, trim: 'trimLime', sill: 0xcfc4aa, lit: 0.32, extra: 'sills' },
+  haussmann: { bw: 2.5, fh: 3.4, ww: 1.2, wh: 2.45, cy: -0.12, d: 0.3, mx: 2, wall: 'stone', soft: 0.55, base: 0xe4d8bc, frame: 0xeeeae0, trim: 'trimLime', sill: 0xd8cdb2, lit: 0.3, extra: 'rails' },
   pastel:    { bw: 3.0, fh: 3.3, ww: 1.4, wh: 1.85, cy: 0.05, d: 0.22, mx: 2, wall: 'plaster', base: 0xe6d8c4, frame: 0xf4f0e6, trim: 'trimLime', sill: 0xf0ead8, lit: 0.34, extra: 'balcony' },
   deco:      { bw: 3.2, fh: 3.4, ww: 2.3, wh: 1.7, cy: 0.05, d: 0.2, mx: 3, wall: 'plaster', base: 0xf0e4d4, frame: 0x2a6a72, trim: 'trimLime', sill: 0xf6efe0, lit: 0.4, extra: 'eyebrow' },
   concrete:  { bw: 3.4, fh: 3.4, ww: 2.7, wh: 1.75, cy: 0.1, d: 0.34, mx: 3, wall: 'concrete', base: 0xb4b2ac, frame: 0x1c2024, trim: 'trimStone', sill: 0x9c9a94, lit: 0.36, extra: 'ac' },
@@ -34,7 +34,7 @@ const CITY_FACADES = {
 
 // one set of uniforms for every wall: clock, window glow for the time of day, and the nearest car lamps
 const CAR_LIGHTS = 10;
-const FAC_U = { uTime: { value: 0 }, uWin: { value: 1 },
+const FAC_U = { uTime: { value: 0 }, uWin: { value: 1 }, uNight: { value: 0 }, uSkyHor: { value: new THREE.Color(0.5, 0.6, 0.7) }, uSkyMid: { value: new THREE.Color(0.2, 0.35, 0.6) },
   uCarP: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3(0, -999, 0)) }, uCarC: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3()) } };
 
 const FACADE_VS = `#include <project_vertex>
@@ -57,13 +57,67 @@ const FACADE_VS = `#include <project_vertex>
   vWp = wp; vWn = wn;
 }`;
 
+// scanned surfaces (wall-maps.js): texture set, metres per tile, how much of the scan's contrast shows
+const WALL_TEX = { brick: ['w_brick', 2.4, 0.9], plaster: ['w_plaster', 3.4, 1.0], stone: ['w_stone', 2.9, 0.6], concrete: ['w_concrete', 3.2, 0.9], metal: ['metal', 2.4, 0.35] };
+const scanMean = key => (PHOTO[key] && PHOTO[key].mean) || [0.25, 0.25, 0.25];
+applyTod = (base => function () {
+  base();
+  const t = W.tod;
+  FAC_U.uSkyHor.value.copy(t.fog); FAC_U.uSkyMid.value.copy(t.mid); FAC_U.uNight.value = t.night;
+})(applyTod);
+
+// World-space photo detail for the solid parts (trim, stonework, props, landmarks): box faces of any size keep the
+// same grain, with relief, roughness and street grime, and their painted-on floodlight only comes up after dark.
+function weathered(m, set, o = {}) {
+  const [key, metres, amount] = WALL_TEX[set], k = o.strength === undefined ? amount : o.strength, size = o.scale || metres, mean = scanMean(key);
+  const bump = o.bump === undefined ? 0.8 : o.bump;
+  m.map = m.normalMap = m.roughnessMap = null;
+  m.extensions = { derivatives: true };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { tGrain: { value: photoTex(key, 'map') }, tGrainN: { value: photoTex(key, 'nor') }, tGrainR: { value: photoTex(key, 'rough') }, uNight: FAC_U.uNight });
+    const vary = 'varying vec3 vGp; varying vec3 vGn;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+{
+  mat4 gm = modelMatrix;
+  #ifdef USE_INSTANCING
+    gm = modelMatrix * instanceMatrix;
+  #endif
+  vGp = (gm * vec4(transformed, 1.0)).xyz; vGn = normalize(mat3(gm) * objectNormal);
+}`);
+    sh.fragmentShader = vary + 'uniform sampler2D tGrain, tGrainN, tGrainR; uniform float uNight;\nvec2 gUv; vec3 gT, gB, gGrain;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 n = normalize(vGn);
+    if (abs(n.y) > 0.6) { gT = vec3(1.0, 0.0, 0.0); gB = vec3(0.0, 0.0, -1.0); gUv = vec2(vGp.x, -vGp.z); }
+    else { gT = normalize(vec3(n.z, 0.0, -n.x)); gB = vec3(0.0, 1.0, 0.0); gUv = vec2(dot(vGp, gT), vGp.y); }
+    gUv /= ${flo(size)};
+    gGrain = mix(vec3(1.0), pow(texture2D(tGrain, gUv).rgb, vec3(2.2)) / vec3(${mean.map(flo).join(', ')}), ${flo(k)});
+    float broad = dot(texture2D(tGrain, gUv * 0.173 + 0.37).rgb, vec3(0.333));
+    gGrain *= 0.82 + 0.36 * smoothstep(0.1, 0.8, broad);
+    gGrain *= 0.72 + 0.28 * smoothstep(0.0, 2.2, vGp.y);
+    diffuseColor.rgb *= gGrain;
+  }`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(0.55 + 0.6 * texture2D(tGrainR, gUv).g, 0.6, 1.15);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 nm = texture2D(tGrainN, gUv).xyz * 2.0 - 1.0;
+    normal = normalize(normal + (mat3(viewMatrix) * gT * nm.x + mat3(viewMatrix) * gB * nm.y) * ${flo(bump)});
+  }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= gGrain * mix(0.12, 1.0, uNight);`);
+  };
+  m.customProgramCacheKey = () => ['grain', set, k, size, bump].join();
+  return m;
+}
+
 const flo = v => v.toFixed(3);
 const rgb = hex => { const c = C(hex); return `vec3(${flo(c.r)}, ${flo(c.g)}, ${flo(c.b)})`; };
 function facadeFragment(f) {
+  const scan = f.wall && WALL_TEX[f.wall];
   return `
   float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + 1.0), f.x), f.y); }
-  vec3 gFacAlb, gFacLight; float gFacRough, gFacMetal, gFacGlass, gFacRelief; vec2 gFacCell;
+  vec3 gFacAlb, gFacLight, gFacTint; float gFacRough, gFacMetal, gFacGlass, gFacRelief, gFacShade; vec2 gFacCell;
   float cover(float edge, float aa) { return clamp(edge / aa + 0.5, 0.0, 1.0); }
   void facade(vec3 tint) {
     const float BW = ${flo(f.bw)}, FH = ${flo(f.fh)}, HW = ${flo(f.ww / 2)}, HH = ${flo(f.wh / 2)}, CY = ${flo(f.cy)}, DEPTH = ${flo(f.d)};
@@ -74,25 +128,26 @@ function facadeFragment(f) {
     float y = p.y - 3.8;
     vec2 cell = vec2(floor(x / BW), floor(y / FH));
     vec2 l = vec2(x - (cell.x + 0.5) * BW, y - (cell.y + 0.5) * FH - CY);
-    vec3 wall = ${f.wall ? `pow(texture2D(tWall, p / 2.4).rgb, vec3(2.2)) * 0.6 + 0.42` : `vec3(1.0)`};
+    ${scan ? `vec2 wuv = p / ${flo(scan[1])} + vec2(seed * 7.0, 0.0);
+    vec3 wall = mix(vec3(1.0), pow(texture2D(tWall, wuv).rgb, vec3(2.2)) / vec3(${scanMean(scan[0]).map(flo).join(', ')}), ${flo(scan[2] * (f.soft || 1))});
+    wall *= 0.9 + 0.2 * smoothstep(0.1, 0.8, dot(texture2D(tWall, wuv * 0.171 + 0.43).rgb, vec3(0.333))); // broad patching breaks the repeat` : 'vec3 wall = vec3(1.0);'}
     wall *= ${rgb(f.wall ? f.base : f.curtain)} * mix(vec3(1.0), tint, 0.85);
-    wall *= 0.9 + 0.2 * hs(vec2(floor(p.x * 0.35), floor(p.y * 0.2)) + seed);
-    gFacAlb = wall; gFacRough = ${f.wall ? '0.82' : '0.22'}; gFacMetal = ${f.wall ? '0.02' : '0.65'}; gFacLight = vec3(0.0);
-    gFacGlass = 0.0; gFacRelief = 1.0; gFacCell = cell + seed * 7.0;
+    gFacAlb = wall; gFacRough = ${scan ? 'clamp(texture2D(tRough, wuv).g, 0.45, 0.95)' : '0.22'}; gFacMetal = ${f.wall ? '0.02' : '0.65'}; gFacLight = vec3(0.0);
+    gFacGlass = 0.0; gFacRelief = 1.0; gFacShade = 1.0; gFacTint = vec3(1.0); gFacCell = cell + seed * 7.0;
     float grime = vn(p * 0.42 + seed * 7.0) * 0.6 + vn(p * vec2(2.3, 1.1)) * 0.4;
     ${f.wall ? `// stone dressings: sill, lintel and the shadow they throw
     vec3 dress = ${rgb(f.sill)} * mix(vec3(1.0), tint, 0.5);
     float wide = cover(HW + 0.14 - abs(l.x), aax) * inside;
     float sill = cover(0.075 - abs(l.y + HH + 0.075), aay) * wide, lintel = cover(0.11 - abs(l.y - HH - 0.11), aay) * wide;
     gFacAlb *= 1.0 - 0.45 * cover(0.13 - abs(l.y + HH + 0.28), aay) * wide;
-    gFacAlb = mix(gFacAlb, dress, max(sill, lintel));
+    gFacAlb = mix(gFacAlb, dress * (0.9 + 0.35 * grime), max(sill, lintel));
     gFacAlb = mix(gFacAlb, dress, cover(0.11 - abs(mod(y + 0.11, FH) - 0.11), aay) * 0.85);
     gFacAlb *= 0.82 + 0.18 * smoothstep(0.0, 9.0, p.y); // grime near the street
     float sx = hs(vec2(floor(p.x * 9.0), cell.y + seed * 13.0)), drop = -(l.y + HH + 0.15); // rain streaks off the sills
     float streak = step(0.5, sx) * smoothstep(0.0, 0.06, drop) * (1.0 - smoothstep(0.15, 0.25 + sx, drop)) * wide * step(0.0, y);
     float stain = smoothstep(0.56, 0.82, grime);
-    gFacAlb *= (1.0 - 0.34 * streak) * (1.0 - 0.26 * stain);
-    gFacRough = clamp(0.86 - 0.34 * smoothstep(0.42, 0.12, grime) - 0.2 * streak, 0.35, 0.95);
+    gFacAlb *= (1.0 - 0.3 * streak) * (1.0 - 0.14 * stain);
+    gFacRough = clamp(gFacRough - 0.25 * smoothstep(0.42, 0.12, grime) - 0.2 * streak, 0.35, 0.95);
     ${f.wall === 'brick' || f.wall === 'concrete' ? `float tag = floor(p.x / 7.0), th = hs(vec2(tag, seed * 53.0)); // spray paint at street level
     if (th > 0.66 && p.y < 3.2 && fw > 0.0) {
       float u = p.x - tag * 7.0 - 1.0, span = cover(u, aax) * cover(2.0 + th * 2.0 - u, aax);
@@ -165,10 +220,17 @@ function facadeFragment(f) {
     room = mix(room, lamp * on * 0.3 * power, far);
     vec3 glassAlb = ${rgb(f.glass || 0x2a3440)} * (0.45 + 0.35 * hs(cell + 21.0));
     float pane = through * (1.0 - frame);
+    // by day the blinds and curtains behind the pane still show
+    float hung = max(blind * (0.85 + 0.15 * step(0.3, fract(g.y * 11.0))), curtain) * (1.0 - far * 0.7);
+    glassAlb = mix(glassAlb, dye * (0.16 + 0.1 * hs(cell + 27.0)) * (0.8 + 0.2 * sin(g.x * 34.0)), hung * ${f.wall ? '0.9' : '0.35'});
+    // the head of the opening shades the glass below it, the jambs a little less
+    gFacShade = 1.0 - win * (0.55 * smoothstep(HH - DEPTH * 1.3, HH, g.y) + 0.25 * smoothstep(HW - DEPTH * 0.7, HW, abs(g.x)));
+    glassAlb *= gFacShade; reveal *= 0.7 + 0.3 * smoothstep(-HH, HH * 0.2, -g.y);
+    gFacTint = ${f.wall ? 'vec3(0.85, 0.93, 1.0)' : `mix(${rgb(f.glass)} * 1.7, vec3(0.9), 0.25)`};
     vec3 alb = mix(reveal, ${rgb(f.frame)}, through * frame);
     gFacAlb = mix(gFacAlb, mix(alb, glassAlb, pane), win);
     gFacRough = mix(gFacRough, mix(0.6, 0.2, pane), win); // mirror-smooth panes threw a low sun back as a white flare
-    gFacMetal = mix(gFacMetal, mix(0.2, 0.75, pane), win);
+    gFacMetal = mix(gFacMetal, mix(0.2, 0.75 - 0.6 * hung, pane), win);
     gFacLight = room * win * pane;
     gFacGlass = win * pane; gFacRelief = 1.0 - win;
   }`;
@@ -180,10 +242,11 @@ function facadeMaterial(key) {
   m.extensions = { derivatives: true };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, FAC_U);
-    if (f.wall) { sh.uniforms.tWall = { value: photoTex(f.wall, 'map') }; sh.uniforms.tNor = { value: photoTex(f.wall, 'nor') }; }
+    const scan = f.wall && WALL_TEX[f.wall];
+    if (scan) { sh.uniforms.tWall = { value: photoTex(scan[0], 'map') }; sh.uniforms.tNor = { value: photoTex(scan[0], 'nor') }; sh.uniforms.tRough = { value: photoTex(scan[0], 'rough') }; }
     const vary = 'varying vec4 vFace; varying vec3 vRay; varying float vRoof; varying vec3 vWp; varying vec3 vWn;\n';
     sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', FACADE_VS);
-    sh.fragmentShader = vary + `uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];\n` + (f.wall ? 'uniform sampler2D tWall, tNor;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
+    sh.fragmentShader = vary + `uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}]; uniform vec3 uSkyHor, uSkyMid; uniform float uNight;\n` + (f.wall ? 'uniform sampler2D tWall, tNor, tRough;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   facade(diffuseColor.rgb);
   diffuseColor.rgb = mix(gFacAlb, vec3(0.03, 0.032, 0.036), vRoof);`)
@@ -192,8 +255,8 @@ function facadeMaterial(key) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   {
     vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, side = normalize(cross(up, normal) + vec3(1e-5));
-    ${f.wall ? `vec3 nm = texture2D(tNor, vFace.xy / 2.4).xyz * 2.0 - 1.0;
-    normal = normalize(normal + (side * nm.x + up * nm.y) * 0.8 * gFacRelief * (1.0 - vRoof));` : `// no two panes of a curtain wall sit quite flat
+    ${f.wall ? `vec3 nm = texture2D(tNor, vFace.xy / ${flo(WALL_TEX[f.wall][1])} + vec2(vFace.w * 7.0, 0.0)).xyz * 2.0 - 1.0;
+    normal = normalize(normal + (side * nm.x + up * nm.y) * ${flo(1.1 * (f.soft || 1))} * gFacRelief * (1.0 - vRoof));` : `// no two panes of a curtain wall sit quite flat
     normal = normalize(normal + (side * (hs(gFacCell) - 0.5) + up * (hs(gFacCell + 3.0) - 0.5)) * 0.05 * (1.0 - vRoof));`}
   }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -207,6 +270,18 @@ function facadeMaterial(key) {
       L *= inversesqrt(d2 + 0.01);
       float glint = pow(max(dot(mirror, L), 0.0), 220.0) * gFacGlass * 7.0 / (1.0 + d2 * 0.008);
       totalEmissiveRadiance += uCarC[i] * (diffuseColor.rgb * max(dot(vWn, L), 0.0) * 2.2 / (1.0 + d2 * 0.07) + glint);
+    }
+    if (gFacGlass > 0.0) { // the pane mirrors the sky, and the roofline across the street, each a little out of true
+      vec3 view = normalize(vWp - cameraPosition);
+      vec2 tilt = vec2(hs(gFacCell + 11.0), hs(gFacCell + 17.0)) - 0.5 + 0.2 * (vec2(vn(vFace.xy * 1.3), vn(vFace.xy * 1.1 + 9.0)) - 0.5);
+      vec3 r = reflect(view, normalize(vWn + vec3(vWn.z, 0.0, -vWn.x) * tilt.x * 0.07 + vec3(0.0, tilt.y * 0.07, 0.0)));
+      float az = atan(r.z, r.x), block = floor(az * 9.0);
+      float roofline = 0.06 + 0.3 * hs(vec2(block, 3.0)) + 0.05 * step(0.6, fract(az * 31.0));
+      vec3 sky = mix(uSkyHor * 1.7, uSkyMid * 1.35, smoothstep(0.15, 0.85, r.y));
+      vec3 across = (uSkyHor * 0.16 + 0.012) * (0.45 + 1.1 * hs(vec2(block, 7.0))) * (1.0 - 0.35 * step(0.45, fract(az * 60.0)) * step(0.4, fract(r.y * 26.0)));
+      vec3 env = mix(across, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
+      float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.0);
+      totalEmissiveRadiance += env * gFacTint * fres * gFacGlass * gFacShade * (1.0 - vRoof);
     }
   }`);
   };

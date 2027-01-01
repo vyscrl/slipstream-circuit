@@ -154,7 +154,7 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
 Object.assign(FACADES, {
   tokyoWhite: Object.assign({}, FACADES.tile, { base: 0xf0eee8, frame: 0x2a3440, ww: 2.45, wh: 1.45, lit: 0.55 }),
   londonRed: Object.assign({}, FACADES.brownstone, { base: 0x9c4434, frame: 0xf2efe6, trim: 'trimLime', sill: 0xe8e2d0 }),
-  stucco: Object.assign({}, FACADES.limestone, { base: 0xf2efe4, frame: 0x17191c }),
+  stucco: Object.assign({}, FACADES.limestone, { wall: 'plaster', base: 0xece7d8, frame: 0x17191c, sill: 0xb8ac90 }),
   sand: Object.assign({}, FACADES.limestone, { base: 0xecd2a0, frame: 0x6a4a22, sill: 0xf4e2b8, ww: 1.3, wh: 2.6 }),
   hkMint: Object.assign({}, FACADES.tile, { base: 0x8fc2ae, lit: 0.5, extra: 'ac' }),
   hkRose: Object.assign({}, FACADES.tile, { base: 0xd99a90, lit: 0.5, extra: 'balcony' }),
@@ -359,7 +359,7 @@ function tickerTex(id) { // a running LED band of invented headlines
 }
 function defStreetscape(b, plane) {
   const look = lookFor(), id = W.map.city || 'any';
-  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.15, envMapIntensity: 0.6 });
+  const solid = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, envMapIntensity: 0.6 }), 'concrete', { scale: 1.4, strength: 0.75 });
   // lifted above 1 so signs.js treats it like neon and dims it under a daytime sky
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.2, 1.2, 1.2) });
   const names = Object.entries(cityProps(id));
@@ -438,7 +438,6 @@ function buildCanyon(scene) {
   b.def('shopPane', plane, roomGlass(0.72, true));
   defBuildingKit(b, box, plane);
   defStreetDetail(b, plane);
-  const concrete = { map: photoTex('concrete', 'map'), normalMap: photoTex('concrete', 'nor') };
   // fire escape landing with posts, rails and ladder
   { const l = [], bx = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); l.push(g.translate(x, y, z)); };
     for (let k = -3; k <= 3; k++) { bx(0.03, 1.0, 0.03, k, 0.5, 1.1); bx(0.02, 0.04, 1.1, k * 0.93, 0.02, 0.55); }
@@ -453,11 +452,11 @@ function buildCanyon(scene) {
   b.def('bag', new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.75, 1), new THREE.MeshStandardMaterial({ color: C(0x0c0e10), roughness: 0.28, metalness: 0.2, flatShading: true }), { fx: true });
   b.def('vend', plane, basic({ map: canvasTex(128, 192, (x, w, h) => { x.fillStyle = '#d8f2f0'; x.fillRect(0, 0, w, h); const q = localRand(8); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${q() * 360 | 0},70%,${35 + q() * 25 | 0}%)`; x.fillRect(10 + i * 19, 14 + j * 30, 13, 23); } x.fillStyle = '#17303a'; x.fillRect(8, 166, w - 16, 18); }, { repeat: false }), color: new THREE.Color(1.5, 1.5, 1.5) }));
   b.def('core', box, std({ color: C(0x14171a), roughness: 0.85 }));
-  b.def('ledge', box, std({ map: concrete.map, normalMap: concrete.normalMap, roughness: 0.7 }), { recv: true });
-  b.def('dentil', box, std({ map: concrete.map, roughness: 0.8 }), { fx: true });
+  b.def('ledge', box, weathered(std({ color: C(0xb8b4aa), roughness: 0.78 }), 'concrete'), { recv: true });
+  b.def('dentil', box, weathered(std({ color: C(0xbab4a6), roughness: 0.82 }), 'stone', { strength: 0.5 }), { fx: true });
   b.def('metal', box, std({ color: C(0x2a2f33), roughness: 0.42, metalness: 0.75, envMapIntensity: 1.1 }));
-  b.def('joinery', box, std({ color: 0xffffff, roughness: 0.38, metalness: 0.3, envMapIntensity: 0.8 }), { recv: true });
-  b.def('ac', box, std({ color: C(0x8b8d86), roughness: 0.55, metalness: 0.45 }));
+  b.def('joinery', box, weathered(std({ color: 0xffffff, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.8 }), 'plaster', { scale: 1.1, bump: 0.35 }), { recv: true });
+  b.def('ac', box, weathered(std({ color: C(0x8b8d86), roughness: 0.55, metalness: 0.45 }), 'metal', { strength: 0.6, scale: 1.0 }));
   b.def('pipe', new THREE.CylinderGeometry(0.5, 0.5, 1, 7), std({ color: C(0x3a332c), roughness: 0.5, metalness: 0.7 }));
   for (let k = 0; k < 8; k++) b.def('sign' + k, plane, basic({ map: signTexture(k), color: new THREE.Color(2.1, 2.1, 2.1), side: THREE.DoubleSide }));
   for (let k = 0; k < 6; k++) b.def('board' + k, plane, basic({ map: boardTexture(k), color: new THREE.Color(1.5, 1.5, 1.5) }));

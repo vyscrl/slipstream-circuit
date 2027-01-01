@@ -7,13 +7,14 @@ function placeMaterials() {
   const std = o => new THREE.MeshStandardMaterial(o), glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
   const flat = (hex, o = {}) => std(Object.assign({ color: C(hex), roughness: 0.65 }, o));
   const floodlit = (hex, k, o = {}) => flat(hex, Object.assign({ emissive: C(hex).multiplyScalar(k) }, o));
+  const skin = (set, m, o) => weathered(m, set, o);
   return {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
-    stone: floodlit(0xb3a58a, 0.24), dark: flat(0x2b2f34, { metalness: 0.5 }), steel: floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.24, envMapIntensity: 1.6 }),
-    gate: floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), vermilion: floodlit(0xc8321e, 0.55), white: floodlit(0xe8e6df, 0.4), copper: floodlit(0x5f8a78, 0.3),
+    stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.9, scale: 4.5 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
+    gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xe8e6df, 0.4)), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
-    hill: flat(0x3c4a2c, { roughness: 1, flatShading: true }), rock: flat(0x5a5248, { roughness: 1, flatShading: true }),
-    pink: floodlit(0xd8a2a0, 0.2), mint: floodlit(0x9cc4ae, 0.2), butter: floodlit(0xe0cb8e, 0.2), sky: floodlit(0x94b6cc, 0.2), lilac: floodlit(0xb6a2c4, 0.2), paving: flat(0x4a4742, { roughness: 0.55 }),
+    hill: skin('stone', flat(0x3c4a2c, { roughness: 1 }), { scale: 24, bump: 1.4 }), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
+    ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('concrete', flat(0x5a5650, { roughness: 0.7 })),
     lit: glow(2.6, 1.9, 1.1), coolLit: glow(1.3, 2.1, 2.6), red: glow(4, 0.2, 0.12), amber: glow(3.6, 1.7, 0.35),
   };
 }
