@@ -110,6 +110,38 @@ function weathered(m, set, o = {}) {
   return m;
 }
 
+// Glazing on modelled bays: mirrors the sky and the street opposite, with a blind or curtain showing in some lights.
+function skyGlass() {
+  const m = new THREE.MeshStandardMaterial({ color: C(0x18222c), roughness: 0.12, metalness: 0.4, envMapIntensity: 0.9 });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uSkyHor: FAC_U.uSkyHor, uSkyMid: FAC_U.uSkyMid, uNight: FAC_U.uNight });
+    const vary = 'varying vec3 vGp; varying vec3 vGn;\n';
+    sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+{
+  mat4 gm = modelMatrix;
+  #ifdef USE_INSTANCING
+    gm = modelMatrix * instanceMatrix;
+  #endif
+  vGp = (gm * vec4(transformed, 1.0)).xyz; vGn = normalize(mat3(gm) * objectNormal);
+}`);
+    sh.fragmentShader = vary + 'uniform vec3 uSkyHor, uSkyMid; uniform float uNight;\n' + sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  {
+    vec3 n = normalize(vGn), view = normalize(vGp - cameraPosition);
+    float light = fract(sin(dot(floor(vec3(vGp.x * 0.9, vGp.y / 1.1, vGp.z * 0.9)), vec3(12.99, 78.23, 37.71))) * 43758.5);
+    vec3 r = reflect(view, n);
+    float az = atan(r.z, r.x), roofline = 0.2 + 0.09 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
+    vec3 sky = mix(uSkyHor * 1.7, uSkyMid * 1.35, smoothstep(0.15, 0.85, r.y));
+    vec3 env = mix(uSkyHor * 0.16 + 0.012, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
+    float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.0);
+    totalEmissiveRadiance += env * vec3(0.85, 0.93, 1.0) * fres * (0.75 + 0.5 * light);
+    if (light > 0.62) totalEmissiveRadiance += vec3(0.16, 0.13, 0.09) * (1.0 - 0.6 * uNight) * (light - 0.5) + vec3(0.9, 0.62, 0.3) * uNight * step(0.75, light);
+  }`);
+  };
+  m.customProgramCacheKey = () => 'skyglass';
+  return m;
+}
+
 const flo = v => v.toFixed(3);
 const rgb = hex => { const c = C(hex); return `vec3(${flo(c.r)}, ${flo(c.g)}, ${flo(c.b)})`; };
 function facadeFragment(f) {

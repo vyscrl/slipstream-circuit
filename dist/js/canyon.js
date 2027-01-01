@@ -305,11 +305,11 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
     for (let i = 0; i < 40; i++) mk.ball(0.09, -0.95 + (i % 10) * 0.21, 0.88 + (i / 10 | 0) * 0.02, -0.3 + (i / 10 | 0) * 0.2, ['#f08a18', '#d82818', '#e8c820', '#58a030'][(i / 10 | 0)]);
     for (const x of [-0.7, 0.7]) { mg.ball(0.11, x, 1.95, 0, '#ffb060', 1, 3.2); mk.cyl(0.16, 0.16, 0.08, x, 2.07, 0, '#b01a14', 10); }
   } else if (id === 'sf') {
-    const by = out.bay = make(); // three storeys of projecting bay window, painted trim
+    const by = out.bay = make(), bp = out.bayPane = make(); // three storeys of projecting bay window, painted trim
     for (let f = 0; f < 3; f++) {
       const y = 4.3 + f * 3.3;
       by.cyl(1.25, 1.25, 0.32, 0, y, 0.02, '#f4f0e6', 8); by.cyl(1.25, 1.25, 0.34, 0, y + 2.75, 0.02, '#f4f0e6', 8);
-      by.cyl(1.08, 1.08, 2.45, 0, y + 1.38, 0.02, '#1c2630', 8);
+      bp.cyl(1.08, 1.08, 2.45, 0, y + 1.38, 0.02, '#1c2630', 8);
       for (let k = -2; k <= 2; k++) { const a = k * Math.PI / 4; by.add(new THREE.BoxGeometry(0.13, 2.45, 0.13).translate(Math.sin(a) * 1.1, y + 1.38, Math.cos(a) * 1.1), '#f4f0e6'); }
       for (const dy of [0.62, 1.75]) by.cyl(1.12, 1.12, 0.07, 0, y + dy, 0.02, '#e8e2d4', 8);
     }
@@ -362,13 +362,13 @@ function defStreetscape(b, plane) {
   const solid = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, envMapIntensity: 0.6 }), 'concrete', { scale: 1.4, strength: 0.75 });
   // lifted above 1 so signs.js treats it like neon and dims it under a daytime sky
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.2, 1.2, 1.2) });
-  const names = Object.entries(cityProps(id));
+  const names = Object.entries(cityProps(id)), pane = skyGlass();
   const feet = new Map();
   for (const [name, list] of names) {
     const geo = list.geo(), p = geo.attributes.position, f = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 2.2) { f.x0 = Math.min(f.x0, p.getX(i)); f.x1 = Math.max(f.x1, p.getX(i)); f.z0 = Math.min(f.z0, p.getZ(i)); f.z1 = Math.max(f.z1, p.getZ(i)); }
     feet.set(name, f);
-    b.def('p_' + name, geo, name.endsWith('Glow') ? glow : solid, { fx: true });
+    b.def('p_' + name, geo, name.endsWith('Glow') ? glow : name.endsWith('Pane') ? pane : solid, { fx: true });
   }
   if (look.holo) b.def('holo', plane, new THREE.MeshBasicMaterial({ map: holoTex(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), { order: 6, fx: true });
   if (look.ticker) { CY.ticker = tickerTex(id); b.def('ticker', plane, new THREE.MeshBasicMaterial({ map: CY.ticker, color: new THREE.Color(1.9, 1.9, 1.9) }), { fx: true }); }
@@ -390,7 +390,7 @@ function dressFront(put, has, o) {
   // nothing is stood across the front door (the shed, arcade and verandah straddle it on posts)
   const inDoor = (name, u, out, sx, sz) => { const f = has.get(name); return door && !['shed', 'arcade', 'verandah'].includes(name) && u + f.x0 * sx < door[1] && u + f.x1 * sx > door[0] && out + f.z0 * sz < 1.2; };
   let covered = 0; // half-width of frontage where something hung here takes the awnings' place
-  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz) && !inDoor(name, u, out, sx, sz)) { if (name === 'shed') covered = Math.max(covered, 3.3); put('p_' + name, u, y, out, sx, sy, sz, null, turn); if (has.has(name + 'Glow')) put('p_' + name + 'Glow', u, y, out, sx, sy, sz, null, turn); } };
+  const prop = (name, u, y, out, turn, sx = 1, sy = 1, sz = 1) => { if (has.has(name) && !taken(name, u, out, sx, sz) && !inDoor(name, u, out, sx, sz)) { if (name === 'shed') covered = Math.max(covered, 3.3); put('p_' + name, u, y, out, sx, sy, sz, null, turn); for (const extra of [name + 'Glow', name + 'Pane']) if (has.has(extra)) put('p_' + extra, u, y, out, sx, sy, sz, null, turn); } };
   const kerb = 4.9 + set, along = () => R(-width / 2 + 1, width / 2 - 1);
   // repeat a cluster across the frontage without stretching it past its own length
   const run = (name, len, out, y = 0) => { const n = Math.floor(width / len); for (let i = 0; i < n; i++) prop(name, (i - (n - 1) / 2) * len, y, out); };
