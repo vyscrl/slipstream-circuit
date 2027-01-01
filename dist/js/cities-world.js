@@ -176,7 +176,7 @@ function ifc(t) {
   for (let i = 0; i < 14; i++) { const a = i * TAU / 14; t.strut('lit', V3(Math.sin(a) * 12, 188, Math.cos(a) * 12), V3(Math.sin(a) * 8, 208, Math.cos(a) * 8), 0.45); }
 }
 function victoriaPeak(t) {
-  crag(t, 210, 105, 80, 0, -8, -30, 852, 1500);
+  crag(t, 210, 105, 80, 0, -8, -30, 852);
   const r = localRand(852); for (let i = 0; i < 260; i++) { const x = r() * 340 - 170, y = r() * r() * 62; t.box(r() < 0.6 ? 'lit' : 'coolLit', 1.2, 1.6 + r() * 3, 1.2, x, y, 45 - y * 0.55); }
   t.box('white', 20, 7, 10, 0, 100, -30); t.box('amber', 21, 2, 11, 0, 100, -30);
 }

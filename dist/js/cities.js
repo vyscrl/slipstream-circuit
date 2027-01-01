@@ -172,8 +172,8 @@ function expressway(scene, M, from, to) { // a deck running above the right-hand
 
 // ---------- Rio ----------
 function redeemer(t) { // Christ the Redeemer on the Corcovado, floodlit above the forest
-  crag(t, 105, 94, 75, 0, -6, 0, 465, 1100);
-  crag(t, 130, 46, 80, 65, -8, 14, 466, 500);
+  crag(t, 105, 94, 75, 0, -6, 0, 465);
+  crag(t, 130, 46, 80, 65, -8, 14, 466);
   t.cyl('rock', 7, 20, 26, 0, 88, 0, 9);
   t.box('stone', 9, 9, 9, 0, 104);
   t.cyl('white', 2.3, 4.4, 25, 0, 121, 0, 12);                      // robe
