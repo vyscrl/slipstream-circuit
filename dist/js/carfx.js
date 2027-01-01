@@ -88,7 +88,7 @@ updateCockpitLight = (base => function (dt) {
     c.body.localToWorld(s.position.set((i ? 1 : -1) * hw * 0.42, 0.36, rear - 0.03));
     s.scale.setScalar(0.12 + glow * 0.13); s.material.color.setRGB(glow * 1.6, glow * 0.9, glow * 0.65);
   });
-  CARFX.rim.value.setRGB(0.03, 0.22, 0.32).multiplyScalar(drive ? sstep(0.4, 0.9, night) : 0);
+  CARFX.rim.value.setRGB(0.015, 0.11, 0.16).multiplyScalar(drive ? sstep(0.4, 0.9, night) : 0);
   if (drive && CARFX.scanned !== c && (c.ready || (CARFX.scan -= dt) <= 0)) {
     CARFX.scan = 1.0;
     if (c.ready) CARFX.scanned = c;

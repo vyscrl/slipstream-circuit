@@ -6,12 +6,12 @@ const HUD = (() => {
   const css = document.createElement('style');
   css.textContent = `
 #speedo,#nitro,#tod,#asst{display:none!important}
-#dial{position:absolute;right:18px;bottom:10px;width:292px;height:292px;filter:drop-shadow(0 8px 24px rgba(0,0,0,.55))}
-#mapName{position:absolute;left:20px;bottom:20px;min-width:190px;padding:10px 14px 11px;border-left:3px solid var(--cyan);background:linear-gradient(90deg,rgba(8,10,24,.72),rgba(8,10,24,.22));backdrop-filter:blur(8px);border-radius:0 8px 8px 0;font-size:11px;font-weight:900;letter-spacing:.26em;text-transform:uppercase}
+#dial{position:absolute;right:18px;bottom:10px;width:292px;height:292px}
+#mapName{position:absolute;left:20px;bottom:20px;min-width:190px;padding:10px 14px 11px;border-left:3px solid var(--cyan);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.34));border-radius:0 8px 8px 0;font-size:11px;font-weight:900;letter-spacing:.26em;text-transform:uppercase}
 #mapName b{display:block;color:var(--amber);font-size:9.5px;letter-spacing:.18em;margin-top:3px;font-weight:800}
 #mapName .lapbar{height:3px;margin-top:7px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
 #mapName .lapbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--amber));transition:width .25s linear}
-#trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.72),rgba(8,10,24,.18));backdrop-filter:blur(8px);border-radius:0 10px 10px 0;font-size:8.5px;font-weight:800;letter-spacing:.26em;color:var(--mute)}
+#trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.3));border-radius:0 10px 10px 0;font-size:8.5px;font-weight:800;letter-spacing:.26em;color:var(--mute)}
 #trip b{display:block;margin-top:2px;font-size:18px;font-style:italic;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
 #hudState{position:absolute;right:24px;bottom:304px;padding:3px 11px;border-radius:14px;font-size:9.5px;font-weight:900;letter-spacing:.24em;background:rgba(79,230,255,.22);border:1px solid rgba(79,230,255,.55);color:#d7fbff;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #hudState.on{opacity:1;transform:none}
@@ -24,6 +24,7 @@ const HUD = (() => {
 #warnR{right:0;background:linear-gradient(270deg,rgba(255,140,30,.65),rgba(255,140,30,.12) 48%,transparent);clip-path:polygon(100% 0,0 34%,0 66%,100% 100%)}
 #ahead{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:4px 16px;border-radius:20px;border:1px solid rgba(255,150,170,.75);background:rgba(255,34,76,.88);box-shadow:0 0 24px rgba(255,34,76,.55);font-size:11px;font-weight:900;letter-spacing:.32em;opacity:0;transition:opacity .1s}
 #ahead.on{opacity:1}
+body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
 #fps{left:20px;bottom:88px}
