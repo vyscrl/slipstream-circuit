@@ -153,18 +153,21 @@ void main(){
   lights=mix(lights,glow*gate*win*(glassTower>0.5?1.0:1.3)*(1.0-roof)*(1.0-mech),uPhoto);
   // whole floor blocks go dark and no two towers burn alike
   lights*=mix(0.25,1.15,step(0.35,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.55+0.7*s3);
+  // Subtle contact AO grounding towers solidly onto the waterfront podium & quay apron
+  c*=0.62+0.38*smoothstep(3.0,12.5,y);
   // illuminated waterfront podium lobby & shopfronts along the quay edge
-  float lobby=(1.0-smoothstep(8.0,11.0,y))*(1.0-roof);
-  lights+=vec3(1.0,0.74,0.44)*lobby*pulse(u/4.0,0.08,0.92,fwidth(u/4.0))*uNight*0.62*step(0.2,h21(vec2(floor(u/10.0),seed)));
+  float lobby=(1.0-smoothstep(8.0,12.0,y))*(1.0-roof);
+  vec3 lobbyCol=mix(vec3(1.0,0.74,0.44),uCrown,step(0.68,fract(seed*17.0))*0.42);
+  lights+=lobbyCol*lobby*pulse(u/4.0,0.08,0.92,fwidth(u/4.0))*uNight*0.72*step(0.18,h21(vec2(floor(u/10.0),seed)));
 
   // ---- crown light, architectural edge fins, and media walls ----
-  float crownH=mix(2.0,9.0,s3);
+  float crownH=mix(2.0,9.5,s3);
   float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.4,y)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.38)*top*step(0.4,fract(seed*41.0))*pulse(u/3.0,0.2,0.8,fwidth(u/3.0))*uNight*1.25;
-  // Subtle vertical LED corner accent fins on modern glass towers
-  float fin=step(0.91,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,22.0,y);
-  float finEdge=step(abs(vFace.x),1.2);
-  lights+=uCrown*fin*finEdge*uNight*0.55;
+  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.48)*top*step(0.36,fract(seed*41.0))*pulse(u/3.0,0.2,0.8,fwidth(u/3.0))*uNight*1.32;
+  // Crisp vertical LED corner accent fins on modern glass towers
+  float fin=step(0.84,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,22.0,y);
+  float finEdge=step(abs(vFace.x),1.3);
+  lights+=uCrown*fin*finEdge*uNight*0.62;
   if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
@@ -325,8 +328,8 @@ function buildSkyline(scene) {
         const style = sr() < oldMix ? 1 : sr() < 0.38 ? 0 : sr() < 0.72 ? 2 : 3;
         T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
-        // Waterfront podium plinth grounding the tower onto the quay seawall
-        put('box', 0, 0, 0, w * 1.18, 8.5, d * 1.18, 0);
+        // Waterfront podium plinth grounding the tower solidly onto the landfill quay deck (y = 3.85)
+        put('box', 0, 3.2, 0, w * 1.18, 7.6, d * 1.18, 0);
         if (h > 125 && style === 0 && form < 0.24) {
           put('taper', 0, 8, 0, round, h - 8, round);
           put('cone', 0, h, 0, round * 0.34, 14 + sr() * 18, round * 0.34, 1);

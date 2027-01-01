@@ -146,29 +146,41 @@ function skylineAcross(put, fractions, side, dist) {
     for (const [bx, bz, sc, ry] of [[-96, 86, 1.15, 0.12], [6, 98, 1.45, -0.08], [94, 82, 0.98, 0.18]]) {
       boatSpots.push([q.x + bx * cs + bz * sn, q.z - bx * sn + bz * cs, ang + ry + Math.PI / 2, sc]);
     }
-    // Continuous granite quay seawall, wooden pier pilings & architectural ferry terminal pavilions
+    // Continuous coastal landfill quay apron, stepped seawall, wet tidal band, riprap toe & marina piers
+    // Spans z = -115..+52 so BOTH rows of far-shore towers sit on solid ground instead of flat water.
+    const isMiami = W.map.city === 'miami';
     put(t => {
-      t.box('stone', 320, 4.4, 18, 0, 1.6, 42);
-      t.box('paving', 322, 0.7, 21, 0, 4.0, 42);
-      t.box('dark', 322, 0.45, 0.7, 0, 4.5, 52.1); // waterfront parapet cap
-      // Warm dockside lamp posts
+      t.box('stone', 336, 5.2, 168, 0, 1.0, -32);           // solid landfill apron under both tower rows
+      t.box('paving', 338, 0.85, 170, 0, 3.85, -32);        // promenade & city-block podium deck
+      t.box('stone', 338, 5.4, 3.2, 0, 1.4, 51.6);          // vertical granite/concrete seawall bulkhead
+      t.box('dark', 340, 1.5, 1.6, 0, 0.55, 53.0);          // dark wet tidal waterline band
+      t.box('dark', 340, 0.55, 0.85, 0, 4.55, 52.8);        // waterfront parapet coping cap
+      if (isMiami) t.box('coolLit', 332, 0.16, 0.25, 0, 4.22, 53.3); // subtle Miami seawall cove LED
+      // Timber fender pilings & riprap blocks softening the seawall-to-water transition
+      for (let x = -156; x <= 156; x += 13) {
+        t.cyl('trunk', 0.34, 0.38, 5.2, x, 1.3, 54.0, 6);
+        if ((x / 13 | 0) % 2 === 0) t.box('stone', 4.4, 1.6, 3.0, x + 6.5, 0.15, 54.2, 0.12);
+      }
+      // Warm dockside lamp posts (coral/amber glow on waterfront)
       for (let x = -140; x <= 140; x += 26) {
-        t.cyl('dark', 0.16, 0.22, 5.4, x, 6.6, 49.5, 6);
-        t.box('lit', 0.65, 0.36, 0.65, x, 9.4, 49.5);
+        t.cyl('dark', 0.16, 0.22, 5.4, x, 6.8, 49.5, 6);
+        t.box(isMiami && ((x / 26 | 0) % 2 === 0) ? 'coolLit' : 'lit', 0.65, 0.36, 0.65, x, 9.6, 49.5);
       }
-      // Architectural harbour ferry terminal pavilions (dark mullion bays over warm glass — no flat white slab)
+      // Architectural harbour ferry terminal pavilions grounded on the promenade deck
       for (const tx of [-84, 72]) {
-        t.box('slate', 36, 8.2, 14, tx, 8.2, 44);
-        t.box('pane', 33, 4.2, 0.35, tx, 7.6, 51.05);
-        t.box('amber', 32, 0.6, 0.38, tx, 5.8, 51.1);
-        for (let mx = -15; mx <= 15; mx += 5) t.box('dark', 0.65, 7.8, 0.7, tx + mx, 8.1, 51.1);
-        t.box('steel', 40, 0.75, 17, tx, 12.6, 44);
+        t.box('slate', 36, 8.4, 14, tx, 8.3, 42);
+        t.box('pane', 33, 4.2, 0.35, tx, 7.8, 49.05);
+        t.box(isMiami ? 'coolLit' : 'amber', 32, 0.55, 0.38, tx, 5.9, 49.1);
+        for (let mx = -15; mx <= 15; mx += 5) t.box('dark', 0.65, 7.8, 0.7, tx + mx, 8.2, 49.1);
+        t.box('steel', 40, 0.75, 17, tx, 12.7, 42);
       }
-      // Wooden piers jutting out into the channel
+      // Marina finger piers jutting out from the seawall bulkhead into the channel
       for (const px of [-54, 24, 110]) {
-        t.box('paving', 7, 0.6, 36, px, 2.2, 68);
-        for (let z = 54; z <= 84; z += 7.5) for (const dx of [-3, 3]) t.cyl('trunk', 0.35, 0.35, 4.6, px + dx, 0.4, z, 6);
-        t.cyl('dark', 0.12, 0.16, 4, px, 4.4, 84, 5); t.box('amber', 0.5, 0.5, 0.5, px, 6.5, 84);
+        t.box('paving', 7.4, 0.65, 38, px, 2.3, 70);
+        t.box('dark', 7.6, 0.28, 0.35, px, 2.75, 88.9);
+        for (let z = 56; z <= 86; z += 7.5) for (const dx of [-3.2, 3.2]) t.cyl('trunk', 0.35, 0.35, 4.8, px + dx, 0.4, z, 6);
+        t.cyl('dark', 0.12, 0.16, 4.2, px, 4.6, 86, 5);
+        t.box(isMiami ? 'coolLit' : 'amber', 0.55, 0.55, 0.55, px, 6.8, 86);
       }
     }, f, side * dist);
   });

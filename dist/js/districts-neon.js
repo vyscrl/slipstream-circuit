@@ -453,3 +453,36 @@ defineDistrict('canyon', api => {
     amber.color.setRGB(1.22 + k * 0.38, 0.6 + k * 0.2, 0.11); teal.color.setRGB(0.07, 0.8 + (1 - k) * 0.3, 0.83 + (1 - k) * 0.3);
   });
 });
+
+// ---------- Miami: Art Deco coral/aqua causeway markers & Brickell/Collins neon blade signage ----------
+defineDistrict('miami', api => {
+  const { lin, flat, plane, busy } = NEON, L = W.L, r = localRand(30505), col = NEON.collector(api);
+  const halo = NEON.haloMat(NEON.spotTex());
+  const CORAL = flat(1.85, 0.28, 0.62), AQUA = flat(0.18, 1.65, 1.48), GOLD = flat(1.75, 1.15, 0.32), IRON = lin('#202630');
+  const PAL = [CORAL, AQUA, GOLD], sites = NEON.sites();
+  // MacArthur Causeway coastal bollards & alternating coral/aqua edge light strips
+  for (let s = L * 0.452; s < L * 0.628; s += 16) {
+    const p = col.at(s), c = ((s / 16 | 0) % 2) ? AQUA : CORAL;
+    for (const sg of [-1, 1]) {
+      p.box('solid', IRON, 0.22, 1.15, 0.22, sg * 11.4, 0.58, 0);
+      p.box('glow', c, 0.28, 0.24, 0.28, sg * 11.4, 1.18, 0);
+      p.put('halo', p.place(plane(1.8, 1.8), sg * 11.4, 1.18, -0.05, 0, Math.PI, 0), c.clone().multiplyScalar(0.11));
+    }
+  }
+  // Brickell & Collins Ave vertical Art Deco neon fin blades bolted cleanly to facades
+  let n = 0;
+  for (let s = L * 0.245; s < L * 0.96; s += 32, n++) {
+    const f = s / L;
+    if (f > 0.44 && f < 0.64) continue;
+    if (busy(sites, s, 10)) continue;
+    const sg = n % 2 ? 1 : -1;
+    if (placeClear(s, sg, 4)) continue;
+    const p = col.at(s), c = PAL[n % PAL.length], h = 6.2 + r() * 4.5, y = 7.4 + r() * 2.5 + h / 2;
+    const x = sg * 12.1;
+    p.box('solid', IRON, 0.55, h + 0.4, 0.34, x, y, 0);
+    p.box('glow', c, 0.14, h, 0.42, x - sg * 0.18, y, 0);
+    for (const dy of [h * 0.36, -h * 0.36]) p.box('solid', IRON, 1.8, 0.12, 0.12, x + sg * 0.9, y + dy, 0);
+    p.put('halo', p.place(plane(3.2, h * 1.25), x - sg * 0.3, y, -0.22, 0, Math.PI, 0), c.clone().multiplyScalar(0.08));
+  }
+  col.finish({ halo });
+});
