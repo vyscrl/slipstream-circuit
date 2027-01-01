@@ -465,17 +465,23 @@ defineDistrict('canyon', api => {
       const s = at + i * gap; if (busy(sites, s, 12)) continue;
       ring(s, (i + t) % 2 ? 'teal' : 'amber');
       if (i === count - 1 || busy(sites, s + gap / 2, 14)) continue;
-      // rails of light running ring to ring
+      // rails of light & diagonal structural bracing running ring to ring
       for (const [j, key] of [[2, 'teal'], [6, 'teal'], [4, 'amber']]) {
         const [x, y] = PROFILE[j], a = posAt(s, x * 0.98), b = posAt(s + gap, x * 0.98), p = col.at(s + gap / 2), q = p.q;
         const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.atan2(q.tx, q.tz);
         p.box(key, one, 0.14, 0.14, Math.hypot(b.x - a.x, b.z - a.z), x * 0.98, y * 0.98, 0, 0, yaw, 0);
       }
+      if (i % 2 === 0) {
+        for (const [j0, j1] of [[1, 2], [6, 7]]) {
+          const [x0, y0] = PROFILE[j0], [x1, y1] = PROFILE[j1], p = col.at(s + gap / 2);
+          p.bar('solid', DARK, x0 * 1.03, y0 * 1.02, x1 * 1.03, y1 * 1.02, 0.12, 0, 0.12);
+        }
+      }
     }
   }
   col.finish({ amber, teal });
   api.tick((dt, time) => {
-    const k = 0.5 + 0.5 * Math.sin(time * 4.2);
-    amber.color.setRGB(2.0 + k * 0.9, 0.9 + k * 0.4, 0.12); teal.color.setRGB(0.08, 1.3 + (1 - k) * 0.6, 1.3 + (1 - k) * 0.6);
+    const k = 0.5 + 0.5 * Math.sin(time * 2.8);
+    amber.color.setRGB(1.75 + k * 0.55, 0.85 + k * 0.28, 0.16); teal.color.setRGB(0.10, 1.15 + (1 - k) * 0.42, 1.18 + (1 - k) * 0.42);
   });
 });

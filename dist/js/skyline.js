@@ -422,19 +422,27 @@ function buildRidge(scene, cfg, cx, cz, reach, r) {
     float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
     float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
     void main(){ vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; if(n.y<0.0) n=-n;
-      vec2 p=vec2(atan(vW.z,vW.x)*260.0, vW.y*0.11);
-      float tex=vn(p)*0.55+vn(p*3.1)*0.3+vn(p*9.0)*0.15;
-      vec3 c=uRock*uRock*0.4+uRock*0.22; c*=0.55+tex*0.95;
-      c*=uMid*1.5+uHor*0.6+uSun*max(dot(n,uSunDir),0.0)*1.8*(1.0-uNight*0.85)+0.05;
-      // house lights scattered on the lower slopes
-      vec2 cell=floor(vec2(atan(vW.z,vW.x)*520.0,vW.y/5.0));
-      float lamp=step(0.975,h21(cell))*smoothstep(130.0,10.0,vW.y);
+      float az=atan(vW.z,vW.x);
+      vec2 p=vec2(az*260.0, vW.y*0.11);
+      float tex=vn(p)*0.5+vn(p*3.1)*0.3+vn(p*9.0)*0.2;
+      float rockMask=smoothstep(0.45,0.82,1.0-n.y); // steeper cliffs show paler granite
+      vec3 canopy=uRock*uRock*0.42+uRock*0.24;
+      vec3 granite=vec3(0.28,0.25,0.22)*(0.75+0.4*tex);
+      vec3 c=mix(canopy,granite,rockMask*0.55)*(0.58+tex*0.92);
+      float ndl=max(dot(n,uSunDir),0.0);
+      c*=uMid*1.55+uHor*0.68+uSun*ndl*2.0*(1.0-uNight*0.84)+0.05;
+      // Clustered terraced hillside neighbourhood lights (Rio favelas / HK Mid-Levels)
+      float hood=smoothstep(0.46,0.74,vn(vec2(az*18.0,vW.y*0.018)));
+      vec2 cell=floor(vec2(az*620.0,vW.y/4.2));
+      float lamp=step(mix(0.985,0.88,hood),h21(cell))*smoothstep(165.0,8.0,vW.y);
+      vec3 lampCol=mix(vec3(1.0,0.68,0.34),vec3(0.85,0.92,1.0),step(0.86,h21(cell+9.1)));
       float d=length(cameraPosition-vW);
-      // the same air as the towers in front, a touch thicker so ridges always sit behind them
-      vec3 T=max(exp(-d*uHaze*(1.0-0.6*smoothstep(10.0,280.0,vW.y))*vec3(0.86,1.0,1.18)),vec3(0.2));
+      vec3 T=max(exp(-d*uHaze*(1.0-0.6*smoothstep(10.0,280.0,vW.y))*vec3(0.86,1.0,1.18)),vec3(0.22));
       vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,vW.y)*0.7)+uSun*pow(max(dot(normalize(vW-cameraPosition),uSunDir),0.0),6.0)*0.24*(1.0-uNight*0.92);
       c=c*T+air*(1.0-T);
-      c+=vec3(1.0,0.66,0.34)*lamp*uNight*1.4*mix(1.0,T.g,0.5);
+      // Warm urban skyglow climbing softly up lower mountain slopes at night
+      c+=vec3(0.26,0.16,0.09)*smoothstep(95.0,0.0,vW.y)*hood*uNight*0.45*T;
+      c+=lampCol*lamp*uNight*1.6*mix(1.0,T.g,0.3);
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>

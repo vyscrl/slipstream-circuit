@@ -243,17 +243,87 @@ function holoGantry(scene, s, k) {
   scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
 }
 
+// Curved wrap-around corner LED spectacular (Times Square & Shibuya iconic bent screen)
+function holoCurved(scene, s, lat, rad, h, y, k) {
+  const H = holoMaterials(), m = H.mats[k % H.mats.length], q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
+  g.position.set(q.x, 0, q.z);
+  // Orient the convex arc inward toward the oncoming lane
+  g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.42, -q.tz - side * q.tx * 0.42) + Math.PI;
+  const arc = Math.PI * 0.58;
+  const bodyGeo = new THREE.CylinderGeometry(rad, rad, h, 20, 1, true, -arc / 2, arc);
+  const backGeo = new THREE.CylinderGeometry(rad - 0.38, rad - 0.38, h + 0.5, 16, 1, false, -arc / 2, arc);
+  const scr = new THREE.Mesh(bodyGeo, m.screen); scr.position.y = y + h / 2; g.add(scr);
+  const bak = new THREE.Mesh(backGeo, H.steel); bak.position.y = y + h / 2; g.add(bak);
+  for (const ry of [y - 0.25, y + h + 0.25]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.16, rad + 0.16, 0.34, 20, 1, true, -arc / 2, arc), H.trim);
+    cap.position.y = ry; g.add(cap);
+  }
+  if (typeof makeTickerTex === 'function') {
+    if (!H.tickerMat) {
+      const tk = makeTickerTex(); H.tickerTex = tk;
+      H.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.05, 1.05, 1.05) });
+    }
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), H.tickerMat);
+    band.position.y = y - 0.85; g.add(band);
+  }
+  // Support columns under the curved corner cabinet
+  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+  for (const ang of [-arc * 0.36, arc * 0.36]) {
+    const col = new THREE.Mesh(box, H.steel);
+    col.scale.set(0.36, y, 0.36);
+    col.position.set(Math.sin(ang) * (rad - 0.45), y / 2, Math.cos(ang) * (rad - 0.45));
+    g.add(col);
+  }
+  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+  colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.45 });
+  (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
+}
+
+// Tall stacked vertical portrait LED monolith (classic Times Square / Shinjuku skyscraper media facade)
+function holoTower(scene, s, lat, w, h, y, k) {
+  const H = holoMaterials(), mA = H.mats[k % H.mats.length], mB = H.mats[(k + 4) % H.mats.length];
+  const q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
+  g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.36, -q.tz - side * q.tx * 0.36);
+  const box = holoBoard.box || (holoBoard.box = new THREE.BoxGeometry(1, 1, 1));
+  const part = (geo, mat, sx, sy, sz, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); g.add(o); return o; };
+  part(box, H.steel, w + 0.55, y + h + 0.6, 0.85, 0, (y + h) / 2, -0.45);
+  part(box, H.trim, w + 0.85, 0.32, 1.05, 0, y + h + 0.32, -0.32);
+  part(box, H.trim, w + 0.85, 0.28, 1.12, 0, y + h * 0.5, -0.25);
+  part(box, H.trim, w + 0.85, 0.32, 1.15, 0, y - 0.16, -0.25);
+  // Two stacked vertical screens with slim anodized divider
+  const sh = h * 0.48;
+  part(H.plane, mA.screen, w, sh, 1, 0, y + sh / 2 + 0.05, 0.02);
+  part(H.plane, mB.screen, w, sh, 1, 0, y + h - sh / 2 - 0.05, 0.02);
+  scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+  colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.45 });
+  (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: mA.tint });
+}
+
 buildBillboards = function (scene) {
   const H = holoMaterials(), r = localRand(8086);
   const soft = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, { repeat: false });
   H.spill = HOLO_TINTS.map(hex => new THREE.MeshBasicMaterial({ map: soft, color: C(hex), transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
   let k = 0;
-  const nyc = W.map.city === 'nyc';
+  const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo';
   if (nyc) {
     // Dramatic overhead Times Square LED media gantries
     for (const f of [0.055, 0.088, 0.118, 0.312]) {
       const gs = f * W.L;
       if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++);
+    }
+    // Signature curved corner wrap-around screens & tall vertical portrait LED monoliths
+    for (const [f, side, kind] of [[0.032, 1, 'curve'], [0.068, 1, 'tower'], [0.098, -1, 'curve'], [0.114, 1, 'tower'], [0.304, -1, 'curve'], [0.328, 1, 'tower']]) {
+      const ss = f * W.L;
+      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
+      if (kind === 'curve') holoCurved(scene, ss, side * (WALK + 0.9), 6.2, 7.6, 8.2, k++);
+      else holoTower(scene, ss, side * (WALK + 0.6), 6.4, 16.5, 6.2, k++);
+    }
+  } else if (tokyo) {
+    // Shinjuku & Shibuya curved corner media screens
+    for (const [f, side] of [[0.045, 1], [0.11, 1], [0.32, -1], [0.38, 1]]) {
+      const ss = f * W.L;
+      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
+      holoCurved(scene, ss, side * (WALK + 1.0), 5.8, 7.2, 8.8, k++);
     }
   }
   for (let s = 55; s < W.L - 40;) {
