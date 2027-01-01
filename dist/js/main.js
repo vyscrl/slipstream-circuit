@@ -14,10 +14,12 @@ W.scene = scene; W.renderer = renderer;
 const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
 // sharpness is capped by total pixels, so a big window costs no more than a small one
 const PR_MIN = 0.65;
-const pixelCap = () => { const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [3.4e6, 1.6] : [1.75e6, 1.15]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
+const ultra = () => QS.get('q') === 'ultra' || OPT.quality === 'ultra';
+const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (innerWidth * innerHeight))); // 7x the pixels of AUTO, drawn above screen size and scaled down
+  const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
 let prMax = pixelCap(), pr = prMax;
 let post = null;
-function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * pr, innerHeight * pr); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 initMats();
@@ -547,7 +549,8 @@ function frame(now) {
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
-    if (ms > 17.3 && (msaa || !lean || pr > PR_MIN)) { // multisampling goes first, then refresh rates, then resolution
+    if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
+    else if (ms > 17.3 && (msaa || !lean || pr > PR_MIN)) { // multisampling goes first, then refresh rates, then resolution
       if (msaa) post.setSamples(0); else if (!lean) lean = true; else { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;

@@ -378,7 +378,7 @@
   time.onchange = () => { OPT.time = time.value; OPT.save(); todIdx(OPT.tod() ?? W.map.tod); };
   const done = el('button', 'b done', 'DONE'); done.type = 'button'; done.onclick = () => dialog.close();
   dialog.append(el('h2', '', 'OPTIONS'),
-    row('GRAPHICS', 'Auto holds 60 fps', choice('quality', [['smooth', 'PERFORMANCE'], ['auto', 'AUTO'], ['sharp', 'SHARP']], () => { prMax = pixelCap(); pr = prMax; if (post) post.setSamples(OPT.quality === 'smooth' ? 0 : 2); resize(); })),
+    row('GRAPHICS', 'Auto holds 60 fps; 7x is sharpest and much slower', choice('quality', [['smooth', 'PERFORMANCE'], ['auto', 'AUTO'], ['sharp', 'SHARP'], ['ultra', 'ULTRA 7X']], () => { prMax = pixelCap(); pr = prMax; if (post) post.setSamples(OPT.quality === 'smooth' ? 0 : 2); resize(); })),
     row('TIME & WEATHER', 'Any route, any sky', time),
     row('CAMERA', 'V swaps while driving', choice('camera', [['auto', 'AUTO'], ['0', 'COCKPIT'], ['1', 'HOOD'], ['2', 'CHASE'], ['3', 'FAR']])),
     row('UNITS', '', choice('units', [['mph', 'MPH'], ['kmh', 'KM/H']], v => { units = v === 'mph' ? 1 : 0; })),
