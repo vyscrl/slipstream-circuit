@@ -144,7 +144,7 @@ class Precip {
   }
 }
 
-// ---------- post-processing: HDR scene -> bloom -> ACES grade, motion blur, aberration, grain ----------
+// ---------- post-processing: HDR scene -> contact shade -> bloom -> filmic curve and grade, motion blur, aberration, grain ----------
 class Post {
   constructor(renderer) {
     this.r = renderer; this.ok = false;
@@ -157,7 +157,8 @@ class Post {
           if (!all(greaterThanEqual(c,vec3(0.0)))) return vec3(0.0);
           c = min(c, vec3(4.0)); // one very hot lamp must not grow into a white ball
           float l = max(c.r,max(c.g,c.b));
-          return c * max(l-thr,0.0) / max(l,1e-4);
+          float knee = clamp(l-thr+0.35,0.0,0.7); // eases in, so a surface near the limit does not flicker
+          return c * max(l-thr,knee*knee/1.4) / max(l,1e-4);
         }
         void main(){ vec3 a=texture2D(t,vUv+px*vec2(-1.,-1.)).rgb+texture2D(t,vUv+px*vec2(1.,-1.)).rgb+texture2D(t,vUv+px*vec2(-1.,1.)).rgb+texture2D(t,vUv+px*vec2(1.,1.)).rgb; a*=0.25;
           gl_FragColor=vec4(thr>0.0?pre(a):a,1.0); }` });
@@ -182,10 +183,38 @@ class Post {
           }
           gl_FragColor=vec4(vec3(clamp(1.0-occ/16.0*2.6,0.0,1.0)),1.0);
         }` });
-      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, shaft: { value: 1 }, sunPos: { value: new THREE.Vector3() }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
-        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,shaft,fxaa; uniform vec2 px; uniform vec3 tint,lift,sunPos; uniform sampler2D ao; uniform float aoAmt;
-        vec3 rrt(vec3 v){ vec3 a=v*(v+0.0245786)-0.000090537; vec3 b=v*(0.983729*v+0.4329510)+0.238081; return a/b; }
-        vec3 aces(vec3 c){ const mat3 mIn=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777); const mat3 mOut=mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602); c*=exposure/0.6; return clamp(mOut*rrt(mIn*c),0.0,1.0); }
+      // contact shading for the street: where walls, kerbs, wheels and posts meet the ground, from the frame's own depth.
+      // Half size; red is how open the spot is, green its distance, which the blur uses to stop at edges.
+      const depthIn = { d: { value: null }, near: { value: 0.15 }, far: { value: 3600 }, proj: { value: new THREE.Vector2(1, 1) }, px: { value: new THREE.Vector2() } };
+      this.mStreet = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: depthIn, fragmentShader: `varying vec2 vUv; uniform sampler2D d; uniform float near, far; uniform vec2 proj, px;
+        float lin(vec2 u){ float z=texture2D(d,u).x; return near*far/(far-z*(far-near)); }
+        vec3 at(vec2 u){ float z=lin(u); return vec3((u*2.0-1.0)*z/proj, -z); }
+        void main(){
+          float z0=lin(vUv); if(z0>140.0){ gl_FragColor=vec4(1.0,z0,0.0,1.0); return; }
+          vec3 p=at(vUv);
+          vec3 ax=at(vUv+vec2(px.x,0.0))-p, bx=p-at(vUv-vec2(px.x,0.0)), ay=at(vUv+vec2(0.0,px.y))-p, by=p-at(vUv-vec2(0.0,px.y));
+          vec3 n=normalize(cross(abs(ax.z)<abs(bx.z)?ax:bx, abs(ay.z)<abs(by.z)?ay:by));
+          vec2 cell=mod(floor(gl_FragCoord.xy),4.0); float spin=(cell.x+cell.y*4.0)*0.3927, occ=0.0;
+          for(float i=0.0;i<12.0;i++){
+            float k=(i+0.5+fract(spin*1.7)*0.5)/12.0, a=spin+i*2.39996, rad=1.7*k*k+0.06;
+            vec2 o=vec2(cos(a),sin(a))*min(rad*0.5/z0,0.14)*proj;
+            vec3 v=at(vUv+o)-p; float l=length(v);
+            occ+=max(dot(v/max(l,1e-4),n)-0.1-0.0016*z0,0.0)*(1.0-smoothstep(rad*1.1,rad*2.6+0.15,l));
+          }
+          gl_FragColor=vec4(mix(pow(clamp(1.0-occ/12.0*2.7,0.0,1.0),1.25),1.0,smoothstep(70.0,140.0,z0)*0.7),z0,0.0,1.0);
+        }` });
+      this.mSmooth = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
+        void main(){ vec2 c=texture2D(t,vUv).rg; float s=0.0, w=0.0; for(float y=-1.5;y<2.0;y++) for(float x=-1.5;x<2.0;x++){ vec2 q=texture2D(t,vUv+vec2(x,y)*px).rg; float k=max(0.0,1.0-abs(q.g-c.g)/(0.04*c.g+0.06)); s+=q.r*k; w+=k; } gl_FragColor=vec4(w>0.0?s/w:c.r,c.g,0.0,1.0); }` });
+      this.streetAO = new URLSearchParams(location.search).get('ao') !== '0';
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { street: { value: null }, streetAmt: { value: 0 }, airSun: { value: new THREE.Vector3() }, airCol: { value: new THREE.Color(0, 0, 0) }, proj: { value: new THREE.Vector2(1, 1) }, t: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, b4: { value: null }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, shaft: { value: 1 }, sunPos: { value: new THREE.Vector3() }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,b1,b2,b3,b4; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,shaft,fxaa; uniform vec2 px; uniform vec3 tint,lift,sunPos; uniform sampler2D ao, street; uniform float aoAmt, streetAmt; uniform vec2 proj; uniform vec3 airSun, airCol;
+        // Uchimura's filmic curve: a short toe that keeps true black, a straight middle, and a long shoulder so highlights roll off
+        vec3 film(vec3 x){ const float P=1.0,a=1.08,m=0.2,l=0.34,c=1.36; const float l0=((P-m)*l)/a, S0=m+l0, S1=m+a*l0, C2=(a*P)/(P-S1);
+          vec3 w0=1.0-smoothstep(vec3(0.0),vec3(m),x), w2=step(vec3(m+l0),x), w1=1.0-w0-w2;
+          return m*pow(x/m,vec3(c))*w0+(m+a*(x-m))*w1+(P-(P-S1)*exp(-C2*(x-S0)/P))*w2; }
+        vec3 grade3(vec3 c){ c=max(c,0.0)*exposure*1.18; float pk=max(c.r,max(c.g,c.b));
+          vec3 each=film(c), held=c/max(pk,1e-4)*film(vec3(pk)).r; // per channel, and with the hue held: half of each keeps neon coloured without going plastic
+          return mix(each,held,0.45); }
         float luma(vec2 u){ float l=dot(texture2D(t,u).rgb,vec3(0.2126,0.7152,0.0722)); return l/(1.0+l); }
         float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
         void main(){
@@ -204,6 +233,14 @@ class Post {
             }
           }
           if(aoAmt>0.0) c*=mix(1.0, texture2D(ao,vUv).r, aoAmt);
+          float reach=1e4;
+          if(streetAmt>0.0){
+            vec2 sa=texture2D(street,vUv).rg; reach=sa.g; float lit=max(c.r,max(c.g,c.b))*exposure;
+            c*=mix(1.0, sa.r, streetAmt*(1.0-smoothstep(0.9,2.0,lit))*smoothstep(1.3,2.6,sa.g)); // lamps and signs are never shaded; the cabin has its own pass
+            // sunlight scattered by the air between: distance turns gold towards the sun
+            vec3 ray=normalize(vec3((vUv*2.0-1.0)/proj,-1.0)); float mu=max(dot(ray,airSun),0.0);
+            if(reach<3000.0) c+=airCol*(pow(mu,6.0)*0.5+pow(mu,48.0)*0.7)*(1.0-exp(-reach*0.0016));
+          }
           if(wet>0.0 && vUv.y<horizon){
             float dy=horizon-vUv.y; vec3 rf=vec3(0.0); float rw=0.0;
             for(float i=0.0;i<10.0;i++){ float k=1.0+i*0.2; float ry=horizon+dy*k; float wob=sin(vUv.x*90.0+i*2.0+time*6.0)*0.0012*(1.0+dy*6.0); if(ry>0.995) continue; rf+=texture2D(t,vec2(vUv.x+wob,ry)).rgb; rw+=1.0; }
@@ -211,7 +248,7 @@ class Post {
             float fade=smoothstep(0.0,0.04,dy)*(1.0-smoothstep(0.12,0.42,dy));
             c+=rf*wet*road*fade*0.42;
           }
-          vec3 bl=(texture2D(b1,vUv).rgb*0.45+texture2D(b2,vUv).rgb*0.7+texture2D(b3,vUv).rgb*0.9+texture2D(b4,vUv).rgb*1.1);
+          vec3 bl=(texture2D(b1,vUv).rgb*0.7+texture2D(b2,vUv).rgb*0.65+texture2D(b3,vUv).rgb*0.45+texture2D(b4,vUv).rgb*0.3);
           c+=bl*bloom;
           if(grade*shaft>0.0 && distance(vUv,vec2(0.5,horizon))<0.8){ // light shafts streaming from the far end of the street
             vec2 vp=vec2(0.5,horizon); vec3 sh=vec3(0.0); float jit=h(vUv*417.0);
@@ -221,14 +258,14 @@ class Post {
           if(sunPos.z>0.0){ // low sun or moon: rays break around the skyline
             vec3 sr=vec3(0.0); float jit=h(vUv*531.0);
             for(float i=0.0;i<12.0;i++){ vec3 s=texture2D(b1,mix(vUv,sunPos.xy,(i+jit)/12.0*0.85)).rgb; sr+=s*(1.0-i/13.0); }
-            c+=sr/12.0*vec3(1.0,0.78,0.55)*sunPos.z*(1.0-smoothstep(0.1,0.95,distance(vUv,sunPos.xy)));
+            c+=sr/12.0*vec3(1.0,0.85,0.68)*sunPos.z*0.7*(1.0-smoothstep(0.1,0.95,distance(vUv,sunPos.xy)));
           }
-          if(grade>0.0){ vec2 dd=(vUv-vec2(0.5,horizon))*vec2(1.3,1.7); float m=exp(-dot(dd,dd)*16.0); c+=vec3(0.2,0.15,0.085)*m*grade; } // lit mist at the end of the street
-          c=c*tint+lift; c=aces(c); c=mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,0.86); c=(c-0.5)*contrast+0.5;
+          if(grade>0.0){ vec2 dd=(vUv-vec2(0.5,horizon))*vec2(1.3,1.7); float m=exp(-dot(dd,dd)*16.0); c+=vec3(0.2,0.15,0.085)*m*grade*(1.0-0.6*night); } // lit mist at the end of the street
+          c=grade3(c*tint+lift*0.2); c=mix(c,c*c*(3.0-2.0*c),(contrast-1.0)*1.6); // contrast as an S-curve, which cannot clip either end
           if(grade>0.0){ // teal shadows, amber highlights, soft filmic toe
             c=max(c,0.0); float l=dot(c,vec3(0.2126,0.7152,0.0722));
-            vec3 g=c*mix(vec3(0.82,1.02,1.1),vec3(1.12,1.0,0.82),smoothstep(0.02,0.45,l));
-            g=mix(g,g*g*(3.0-2.0*g),0.18*step(l,1.0))+vec3(0.001,0.004,0.005);
+            vec3 g=c*mix(vec3(0.88,1.01,1.06),vec3(1.07,1.0,0.88),smoothstep(0.02,0.45,l));
+            g=mix(g,g*g*(3.0-2.0*g),0.18*step(l,1.0));
             c=mix(c,g,grade);
           }
           c*=1.0-vig*smoothstep(0.18,0.75,r2*2.2);
@@ -245,7 +282,10 @@ class Post {
     if (!this.ok) return; w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
     const gl2 = this.r.capabilities.isWebGL2;
     ['rt', 'bA', 'bB'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
-    const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false };
+    // the stencil bit is unused: asking for it is how r128 gives 24-bit depth instead of 16, which z-fought anything a few cm apart past 20 m
+    const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: true };
+    // the same 24 bits, readable: the contact shade works from them
+    if (gl2) { opt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type); opt.depthTexture.format = THREE.DepthStencilFormat; }
     this.rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, opt) : new THREE.WebGLRenderTarget(w, h, opt);
     if (this.rt.samples !== undefined && gl2) this.rt.samples = this.samples;
     this.bA = []; this.bB = [];
@@ -267,6 +307,19 @@ class Post {
     this.mBlur.uniforms.t.value = this.aoA.texture; this.mBlur.uniforms.dir.value.set(1 / w, 0); this.pass(this.mBlur, this.aoB);
     this.mBlur.uniforms.t.value = this.aoB.texture; this.mBlur.uniforms.dir.value.set(0, 1 / h); this.pass(this.mBlur, this.aoA);
   }
+  // contact shade for the whole street, at half size. Returns the texture to multiply by
+  contact(camera) {
+    const r = this.r, w = Math.max(2, this.w >> 1), h = Math.max(2, this.h >> 1), e = camera.projectionMatrix.elements;
+    if (!this.sA || this.sA.width !== w || this.sA.height !== h) {
+      if (this.sA) { this.sA.dispose(); this.sB.dispose(); }
+      const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+      this.sA = new THREE.WebGLRenderTarget(w, h, o); this.sB = new THREE.WebGLRenderTarget(w, h, o);
+    }
+    const u = this.mStreet.uniforms; u.d.value = this.rt.depthTexture; u.near.value = camera.near; u.far.value = camera.far; u.proj.value.set(e[0], e[5]); u.px.value.set(1 / w, 1 / h);
+    this.pass(this.mStreet, this.sA);
+    this.mSmooth.uniforms.t.value = this.sA.texture; this.mSmooth.uniforms.px.value.set(1 / w, 1 / h); this.pass(this.mSmooth, this.sB);
+    return this.sB.texture;
+  }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scn, this.cam); }
   render(scene, camera, p) {
     const r = this.r;
@@ -284,6 +337,9 @@ class Post {
     }
     const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.b1.value = this.bA[0].texture; u.b2.value = this.bA[1].texture; u.b3.value = this.bA[2].texture; u.b4.value = this.bA[3].texture;
     u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.ca.value = p.ca; u.time.value = (performance.now() % 1000) / 1000; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = p.wet || 0; u.horizon.value = p.horizon == null ? 0.5 : p.horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.shaft.value = p.shaft == null ? 1 : p.shaft; if (p.sun) u.sunPos.value.copy(p.sun); u.fxaa.value = this.samples ? 0 : 1; u.px.value.set(1 / this.w, 1 / this.h);
+    const street = this.streetAO && scene === W.scene && this.rt.depthTexture ? this.contact(camera) : null, k = W.tod || {}, look = street ? LIGHT.bloom * (k.bloom === undefined ? 1 : k.bloom) : 1;
+    u.street.value = street; u.streetAmt.value = street ? 0.95 : 0; u.bloom.value = p.bloom * look; u.grade.value *= u.grade.value; // below full strength the amber and teal drop away fast
+    if (street) { const e = camera.projectionMatrix.elements; u.proj.value.set(e[0], e[5]); u.airSun.value.copy(W.sunDir).transformDirection(camera.matrixWorldInverse); u.airCol.value.copy(k.sun).multiplyScalar(k.sunI * 0.07 * (1 - W.night)); }
     u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
     this.pass(this.mComp, null);
   }

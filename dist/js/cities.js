@@ -102,13 +102,16 @@ function waterRibbon(scene, from, to, side, near = WALK + 0.6, far = 420) {
 }
 
 // ---------- shared pieces ----------
-function skylineAcross(put, fractions, side, dist) { // lit towers on the far shore
+function skylineAcross(put, fractions, side, dist) { // towers on the far shore: stepped shafts of brick, stone and glass
+  const old = { nyc: 0.65, london: 0.5, paris: 0.9, rio: 0.5, miami: 0.35, sf: 0.5 }[W.map.city] || 0.25;
   fractions.forEach((f, i) => put(t => {
     const r = localRand(400 + i * 37 + (side > 0 ? 3 : 9));
-    for (let k = 0; k < 11; k++) {
-      const x = (k - 5) * 24 + r() * 8, h = 30 + r() * r() * 130, w = 11 + r() * 10, z = -r() * 70;
-      t.box(k % 3 ? 'office' : 'glass', w, h, w, x, h / 2, z); t.box(r() < 0.5 ? 'lit' : 'coolLit', w + 0.3, 0.8, w + 0.3, x, h, z);
-      if (h > 90) { t.cyl('steel', 0.2, 0.3, 16, x, h + 8, z, 6); t.box('red', 0.8, 0.8, 0.8, x, h + 16, z); }
+    for (let k = 0; k < 12; k++) {
+      const x = (k - 5.5) * 23 + r() * 9, h = 28 + r() * r() * 132, w = 12 + r() * 11, d = 12 + r() * 9, z = -r() * 70, mat = r() < old ? (r() < 0.5 ? 'limestone' : 'brick') : r() < 0.5 ? 'office' : 'glass', stone = mat === 'glass' || mat === 'office' ? 'dark' : 'stone';
+      let y = 0, ww = w, dd = d;
+      for (const [share, grow] of h > 70 ? [[0.55, 0.78], [0.3, 0.7], [0.15, 0.6]] : h > 45 ? [[0.75, 0.72], [0.25, 0.6]] : [[1, 1]]) { const hh = h * share; t.box(mat, ww, hh, dd, x, y + hh / 2, z); y += hh; t.box(stone, ww + 0.6, 1.2, dd + 0.6, x, y, z); ww *= grow; dd *= grow; }
+      t.box('dark', ww * 0.8, 4, dd * 0.8, x, y + 2, z);
+      if (h > 90) { t.cyl('steel', 0.15, 0.5, 22, x, y + 14, z, 6); t.box('red', 0.8, 0.8, 0.8, x, y + 25, z); if (mat !== 'glass' && r() < 0.6) t.cyl('copper', 0.2, ww * 0.62, 9, x, y + 5, z, 4, Math.PI / 4); }
     }
   }, f, side * dist));
 }
@@ -143,12 +146,6 @@ function brooklynBridge(scene, M, centre) {
       if (Math.abs(u - tower) < 70 && (u / 7 | 0) % 2 === 0) t.strut('steel', at(tower, lat, 56), at(u, lat, 1.2), 0.045); // diagonal stay
       t.strut('dark', at(u, lat * 0.85, 1.2), at(u + 7, lat * 0.85, 1.2), 0.1);
       t.strut('dark', at(u, lat * 0.85, 0), at(u, lat * 0.85, 1.2), 0.1);
-    }
-    for (let u = from; u < from + 70; u += 14) {
-      t.strut('dark', at(u, -12.6, 7.8), at(u, 12.6, 7.8), 0.21);
-      for (const side of [-1, 1]) {
-        t.strut('steel', at(u, side * 12.6, 6.1), at(u, side * 8, 7.8), 0.13);
-      }
     }
     for (let u = from; u < from + 70; u += 14) for (const lat of [-11, 11]) t.add('lit', new THREE.SphereGeometry(0.22, 6, 4).translate(...at(u, lat, 3.2).toArray()));
     t.done();
@@ -222,29 +219,115 @@ function beach(scene, M, from, to, side) { // promenade wave mosaic, sand, then 
 }
 
 // ---------- Miami ----------
-function decoHotel(t, k) { // pastel Art Deco: stacked eyebrow ledges, a central name fin and neon trim
-  const body = ['decoPink', 'decoMint', 'decoButter', 'decoSky', 'decoLilac', 'decoWhite'][k % 6], neon = ['neonPink', 'neonCyan', 'amber'][k % 3];
-  const floors = 3 + (k * 7 % 3), h = floors * 3.5 + 1.2, w = 23;
-  t.box(body, w, h + 0.4, 11, 0, h / 2 + 0.2, -3);
-  for (const x of [-w / 2, w / 2]) t.cyl(body, 1.6, 1.6, h, x * 0.9, h / 2, 2.3, 16);
-  for (let f = 1; f <= floors; f++) {
-    const y = f * 3.5 + 0.4;
-    // The eyebrow and its neon follow the rounded corner bays.
-    t.box('white', w * 0.9, 0.22, 1.87, 0, y, 3.235);
-    t.box(neon, w * 0.9, 0.065, 0.07, 0, y - 0.11, 4.1);
-    for (const x of [-w * 0.45, w * 0.45]) {
-      t.cyl('white', 1.87, 1.87, 0.22, x, y, 2.3, 24);
-      t.cyl(neon, 1.81, 1.81, 0.065, x, y - 0.11, 2.3, 24);
+// A floor plan seen from above: a block w wide whose two street corners are rounded to radius r, front at z.
+// Returns the outline from the back left round the front to the back right, with a smooth normal at each point.
+function roundPlan(w, d, r, z, seg = 7) {
+  const h = w / 2, pts = [[-h, z - d, -1, 0], [-h, z - r, -1, 0]];
+  for (let i = 1; i < seg; i++) { const a = Math.PI - i / seg * Math.PI / 2; pts.push([-h + r + Math.cos(a) * r, z - r + Math.sin(a) * r, Math.cos(a), Math.sin(a)]); }
+  pts.push([-h + r, z, 0, 1], [h - r, z, 0, 1]);
+  for (let i = 1; i < seg; i++) { const a = Math.PI / 2 - i / seg * Math.PI / 2; pts.push([h - r + Math.cos(a) * r, z - r + Math.sin(a) * r, Math.cos(a), Math.sin(a)]); }
+  pts.push([h, z - r, 1, 0], [h, z - d, 1, 0]);
+  return pts;
+}
+// walls and, if asked for, a flat top and underside on that plan
+function planSolid(pts, y0, y1, caps = true) {
+  const P = [], N = [], v = (x, y, z, nx, ny, nz) => { P.push(x, y, z); N.push(nx, ny, nz); };
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, az, an, am] = pts[i], [bx, bz, bn, bm] = pts[i + 1];
+    v(ax, y0, az, an, 0, am); v(bx, y0, bz, bn, 0, bm); v(bx, y1, bz, bn, 0, bm); v(ax, y0, az, an, 0, am); v(bx, y1, bz, bn, 0, bm); v(ax, y1, az, an, 0, am); }
+  if (caps) for (const [y, n] of [[y1, 1], [y0, -1]]) for (let i = 1; i < pts.length - 1; i++) { const a = pts[0], b = pts[i], c = pts[i + 1]; for (const p of n > 0 ? [a, b, c] : [a, c, b]) v(p[0], y, p[1], 0, n, 0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g;
+}
+// neon runs: 24 mm glass tube bent along a line of points, a square section being plenty at that size
+function tubeRun(points, r = 0.03) {
+  const P = [], N = [], ring = points.map((p, i) => { const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], t = V3(...b).sub(V3(...a)).normalize(), up = Math.abs(t.y) > 0.8 ? V3(1, 0, 0) : V3(0, 1, 0), u = t.clone().cross(up).normalize(), w = u.clone().cross(t); return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([s, q]) => V3(...p).addScaledVector(u, s * r).addScaledVector(w, q * r)); });
+  for (let i = 0; i < ring.length - 1; i++) for (let k = 0; k < 4; k++) { const a = ring[i][k], b = ring[i][(k + 1) % 4], c = ring[i + 1][(k + 1) % 4], d = ring[i + 1][k]; for (const p of [a, b, c, a, c, d, a, c, b, a, d, c]) { P.push(p.x, p.y, p.z); N.push(0, 0, 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g;
+}
+// The light a tube throws on the plaster behind it: strips of soft colour that fade away from the tube, added to the wall.
+const NEON_WASH = { value: 1 };
+let washMat = null;
+function neonWash(strips) { // strips: { a, b: [x, y, z] ends, out: [nx, nz], up: [x, y, z] spread, c: colour, k: strength }
+  if (!washMat) washMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uOn: NEON_WASH },
+    vertexShader: 'attribute vec3 tone; attribute vec2 at; varying vec3 vC; varying vec2 vAt; void main(){ vC=tone; vAt=at; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: 'uniform float uOn; varying vec3 vC; varying vec2 vAt; void main(){ float d=abs(vAt.y), e=min(vAt.x,1.0-vAt.x); float f=(0.3/(0.09+d)-0.275)*smoothstep(0.0,0.1,e); gl_FragColor=vec4(vC*max(f,0.0)*uOn,1.0); }' });
+  const P = [], T = [], A = [];
+  for (const { a, b, up, c, k = 1, join } of strips) { const q = [[a, 0, -1], [b, 1, -1], [b, 1, 1], [a, 0, -1], [b, 1, 1], [a, 0, 1]]; for (const [p, u, v] of q) { P.push(p[0] + up[0] * v, p[1] + up[1] * v, p[2] + up[2] * v); T.push(c.r * k, c.g * k, c.b * k); A.push(join ? 0.5 : u, v); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('tone', new THREE.Float32BufferAttribute(T, 3)); g.setAttribute('at', new THREE.Float32BufferAttribute(A, 2));
+  const m = new THREE.Mesh(g, washMat); m.renderOrder = 4; return m;
+}
+applyTod = (base => function () { base(); NEON_WASH.value = 0.02 + 0.98 * sstep(0.2, 0.8, W.tod.night); })(applyTod);
+
+// Ocean Drive: three- and four-storey Streamline hotels. Rounded corners with wrap-round windows, eyebrows over every
+// storey, a fluted pylon or stepped parapet, portholes, a raised terrazzo porch on slim columns, and neon bent along the edges.
+function decoHotel(t, k) {
+  const r = localRand(3100 + k * 17), body = ['decoPink', 'decoMint', 'decoWhite', 'decoButter', 'decoSky', 'decoPeach'][(k * 5 + 1) % 6], trim = 'decoTrim', accent = ['decoTeal', 'decoCoral', 'decoSand'][(k * 2) % 3];
+  const neon = ['neonPink', 'neonCyan', 'neonAmber', 'neonViolet'][(k * 3 + (k >> 2)) % 4], tone = { neonPink: C(0xff2f8c), neonCyan: C(0x14e0dc), neonAmber: C(0xff8a2c), neonViolet: C(0x7a4cff) }[neon];
+  const floors = 2 + (k * 7) % 3, G = 4.3, F = 3.35, H = G + floors * F, w = 24, z = 2.4, form = k % 4, R = form === 1 ? 4.2 : 2.5, strips = [], panes = [];
+  const pane = (x, y, zz, ry, pw, ph) => panes.push([x, y, zz, ry, pw, ph]);
+  const plan = (grow, zz = z) => roundPlan(w + grow * 2, 11 + grow, R + grow, zz + grow);
+  const line = (pts, y, out = 0) => pts.slice(1, -1).map(p => [p[0] + p[2] * out, y, p[1] + p[3] * out]);
+  const front = (y, hgt, k2 = 1) => { const pts = line(plan(0.03), y); for (let i = 0; i < pts.length - 1; i++) strips.push({ a: pts[i], b: pts[i + 1], up: [0, hgt, 0], c: tone, k: k2, join: true }); };
+  t.add(body, planSolid(plan(0), 0, H + 0.9, false)); t.add('paving', planSolid(plan(-0.2), H, H + 0.05)); t.add(trim, planSolid(plan(0.12), H + 0.82, H + 1.02)); // coping
+  t.add(accent, planSolid(plan(0.05), 0, 0.75, false));
+  // a window with its frame, mullions and sill, standing in the wall at (x, z) and turned by ry
+  const windowAt = (x, zz, ry, y, ww, hh) => {
+    const put = (mat, bw, bh, bd, u, v, out) => t.add(mat, new THREE.BoxGeometry(bw, bh, bd).translate(u, v, out).rotateY(ry).translate(x, y, zz));
+    pane(x + Math.sin(ry) * 0.03, y, zz + Math.cos(ry) * 0.03, ry, ww, hh);
+    for (const s of [-1, 1]) { put(trim, 0.09, hh + 0.1, 0.14, s * ww / 2, 0, 0.05); put(trim, ww + 0.1, 0.09, 0.14, 0, s * hh / 2, 0.05); }
+    const n = Math.max(1, Math.round(ww / 0.95)); for (let i = 1; i < n; i++) put(trim, 0.05, hh, 0.09, (i / n - 0.5) * ww, 0, 0.05);
+    put(trim, ww, 0.045, 0.09, 0, hh * 0.18, 0.05); put(trim, ww + 0.22, 0.09, 0.26, 0, -hh / 2 - 0.06, 0.1);
+  };
+  const pylon = form !== 2 ? 4.4 : 0, px = form === 1 ? w / 2 - R - 2.6 : 0, straight = w - R * 2;
+  for (let f = 0; f < floors; f++) {
+    const y = G + f * F + 1.72, wh = 1.55;
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { // three lights round each corner
+      const a = (i + 0.5) / 3 * Math.PI / 2, x = s * (w / 2 - R + Math.sin(a) * R * 0.985), zz = z - R + Math.cos(a) * R * 0.985; if (i < 2 || R < 3) windowAt(x, zz, s * a, y, R * Math.PI / 6 * 0.9, wh);
     }
+    const slots = form === 1 ? [[-straight / 2, px - pylon / 2]] : pylon ? [[-straight / 2, -pylon / 2], [pylon / 2, straight / 2]] : [[-straight / 2, straight / 2]];
+    for (const [a, b] of slots) { const n = Math.max(1, Math.round((b - a) / 3.3)); for (let i = 0; i < n; i++) windowAt(a + (i + 0.5) * (b - a) / n, z, 0, y, form === 2 ? 2.5 : 2.05, wh); }
+    // eyebrow: a thin slab shading the windows, with its tube tucked under the lip
+    const ey = y + wh / 2 + 0.26; t.add(trim, planSolid(plan(0.62), ey, ey + 0.13)); t.add(neon, tubeRun(line(plan(0.56), ey - 0.05), 0.028)); front(ey - 0.1, 1.15, 0.55);
+    for (const dy of form === 3 ? [-0.42, -0.58, -0.74] : [-0.5]) t.add(accent, planSolid(plan(0.05), y - wh / 2 + dy, y - wh / 2 + dy + 0.07, false)); // painted speed lines
   }
-  t.box(body, 4.2, h + 5, 1.4, 0, (h + 5) / 2, 3.1);
-  for (const x of [-2.2, 2.2]) t.box(neon, 0.12, h + 5, 0.12, x, (h + 5) / 2, 3.85);
-  for (let i = 0; i < 3; i++) t.box('white', 3.4 - i * 1.1, 0.7, 1.2, 0, h + 5.3 + i * 0.7, 3.1);
-  const name = ['COLONY', 'BREAKWATER', 'CARLYLE', 'AVALON', 'CAVALIER', 'STARLITE', 'MARLIN', 'CRESCENT'][k % 8];
-  const hue = ['#ff5ac0', '#4ff0e0', '#ffc04a'][k % 3];
-  t.panel(textPanel(128, 512, '#12101c', hue, [...name.slice(0, 6)].map((c, i) => [c, 70, 0.1 + i * 0.16]), '900'), 2.6, Math.min(h - 1, 11), 0, h - Math.min(h - 1, 11) / 2 + 3, 3.82);
-  t.box('white', 9, 0.3, 3.4, 0, 3.5, 4.4); t.box(neon, 9.1, 0.12, 0.12, 0, 3.3, 6.1); t.box('lit', 7, 2.7, 0.2, 0, 1.5, 2.56);
-  for (const x of [-7.5, 7.5]) { t.cyl('steel', 0.04, 0.04, 2.6, x, 1.3, 5, 5); t.add(body, new THREE.ConeGeometry(1.5, 0.6, 10).translate(x, 2.8, 5)); }
+  // pylon: fluted, stepped and carried well above the roof; or a stepped parapet where there is none
+  const tube = (pts, wall) => { t.add(neon, tubeRun(pts, 0.03)); if (wall) strips.push({ a: [pts[0][0], pts[0][1], wall], b: [pts[pts.length - 1][0], pts[pts.length - 1][1], wall], up: [0.85, 0, 0], c: tone, k: 0.8 }); };
+  if (pylon) {
+    const top = H + (form === 1 ? 5.2 : 3.4), zz = z + 0.55;
+    t.box(body, pylon, top - G + 0.4, 1.5, px, (top + G - 0.4) / 2, z - 0.2);
+    for (let i = 0; i < 3; i++) t.box(trim, pylon - 0.9 - i * 1.0, 0.55, 1.5 - i * 0.2, px, top + 0.27 + i * 0.55, z - 0.2);
+    if (form === 0) for (const s of [-1, 0, 1]) { t.box(trim, 0.26, top - G + 1.4 - Math.abs(s) * 0.9, 0.5, px + s * 0.95, (top + G + 1 - Math.abs(s) * 0.9) / 2, zz + 0.22); }
+    else for (let f = 0; f < floors + 1; f++) { const y = G + f * F + 1.7; // portholes in moulded rings
+      const ring = new THREE.TorusGeometry(0.62, 0.1, 6, 20).translate(px, y, zz + 0.04); t.add(trim, ring); panes.push([px, y, zz + 0.03, 0, 1.18, 1.18, true]); }
+    for (const s of [-1, 1]) tube([[px + s * (pylon / 2 - 0.12), G + 0.4, zz + 0.1], [px + s * (pylon / 2 - 0.12), top - 0.1, zz + 0.1]], zz + 0.02);
+    tube([[px - pylon / 2 + 0.12, top - 0.1, zz + 0.1], [px + pylon / 2 - 0.12, top - 0.1, zz + 0.1]]);
+    if (form === 1) { t.cyl('steel', 0.04, 0.09, 6, px, top + 4.4, z - 0.2, 6); for (let i = 0; i < 3; i++) t.cyl(trim, 1.1 - i * 0.28, 1.1 - i * 0.28, 0.12, px, top + 2 + i * 0.5, z - 0.2, 20); }
+  } else { // ziggurat parapet with reeded panels
+    for (const [ww, up] of [[13, 0.9], [8.6, 1.8], [4.4, 2.7]]) t.box(body, ww, up + 0.9, 0.7, 0, H + (up + 0.9) / 2, z - 0.33);
+    for (const [ww, up] of [[13, 0.9], [8.6, 1.8], [4.4, 2.7]]) t.box(trim, ww + 0.16, 0.14, 0.86, 0, H + up + 0.96, z - 0.33);
+    for (let i = -4; i <= 4; i++) t.box(trim, 0.16, floors * F + 1.6 - Math.abs(i) * 0.18, 0.2, i * 0.34, G + (floors * F + 1.6) / 2, z + 0.1);
+    for (const s of [-1, 1]) tube([[s * 1.9, G + 0.5, z + 0.12], [s * 1.9, H + 2.6, z + 0.12]], z + 0.04);
+  }
+  tube(line(plan(0.16), H + 0.9).map(p => p)); front(H + 0.86, 0.8, 0.45); // roof line
+  // ground floor: tall glazing behind the porch, wide doors, and lamps in the porch ceiling
+  for (const [x, ww] of [[-7.6, 3.6], [-3.5, 3.2], [3.5, 3.2], [7.6, 3.6]]) windowAt(x, z, 0, 2.15, ww, 2.5);
+  pane(0, 1.95, z + 0.02, 0, 2.6, 2.9); for (const x of [-1.34, 0, 1.34]) t.box(trim, 0.1, 3, 0.16, x, 1.9, z + 0.06); t.box(trim, 2.9, 0.16, 0.2, 0, 3.4, z + 0.06);
+  // porch: terrazzo terrace up three steps, slim columns, and a canopy whose corners are rounded like the house
+  const pz = z + 4.1, porch = (grow, y0, y1, mat) => t.add(mat, planSolid(roundPlan(w - 1 + grow * 2, 4.1 + grow, 1.5 + grow, pz + grow), y0, y1));
+  porch(0, 0, 0.5, 'terrazzo'); porch(0.06, 0.44, 0.54, trim); porch(0.35, 3.72, 3.98, trim); porch(0.1, 3.6, 3.72, body);
+  for (let i = 0; i < 3; i++) t.box('terrazzo', 4.2, 0.17, 0.35, 0, 0.42 - i * 0.16, pz + 0.18 + i * 0.34);
+  const edge = roundPlan(w - 0.3, 4.4, 1.85, pz + 0.37).slice(1, -1); t.add(neon, tubeRun(edge.map(p => [p[0], 3.84, p[1]]), 0.032));
+  for (let i = 0; i < edge.length - 1; i++) strips.push({ a: [edge[i][0], 3.84, edge[i][1]], b: [edge[i + 1][0], 3.84, edge[i + 1][1]], up: [0, 0.35, 0], c: tone, k: 0.5 });
+  for (const x of [-10.2, -5.6, -2.3, 2.3, 5.6, 10.2]) { t.cyl(trim, 0.13, 0.15, 3.1, x, 2.05, pz - 0.35, 12); t.cyl(trim, 0.24, 0.13, 0.16, x, 3.55, pz - 0.35, 12); t.cyl(trim, 0.2, 0.24, 0.14, x, 0.6, pz - 0.35, 12); }
+  for (const s of [-1, 1]) for (const y of [0.85, 1.15, 1.4]) t.box('steel', 7.6, 0.035, 0.035, s * 6.3, y, pz - 0.3); // porch rail
+  for (let i = -3; i <= 3; i++) { t.cyl('lit', 0.09, 0.09, 0.03, i * 3.3, 3.58, pz - 1.7, 8); strips.push({ a: [i * 3.3 - 1.5, 2.2, z + 0.1], b: [i * 3.3 + 1.5, 2.2, z + 0.1], up: [0, 1.9, 0], c: C(0xffb978), k: 0.22 }); }
+  for (const x of [-9, -6.6, 6.4, 8.8]) { // café tables, chairs and planted tubs
+    t.cyl('white', 0.38, 0.38, 0.04, x, 1.24, pz - 1.5, 14); t.cyl('steel', 0.03, 0.05, 0.7, x, 0.88, pz - 1.5, 6); for (const s of [-1, 1]) { t.box(accent, 0.4, 0.05, 0.4, x + s * 0.62, 0.97, pz - 1.5); t.box(accent, 0.05, 0.5, 0.4, x + s * 0.82, 1.22, pz - 1.5); for (const q of [-0.16, 0.16]) t.cyl('steel', 0.015, 0.015, 0.45, x + s * 0.62 + q, 0.74, pz - 1.5, 5); } }
+  for (const x of [-3, 3]) { t.cyl(trim, 0.36, 0.28, 0.6, x, 0.84, pz - 0.75, 12); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + r(); t.add('leaf', new THREE.ConeGeometry(0.07, 1.0 + r() * 0.4, 4).translate(0, 0.5, 0).rotateZ(0.35 + r() * 0.5).rotateY(a).translate(x, 1.1, pz - 0.75)); } }
+  // roof: lift house, tanks and a rail, set back from the street
+  t.box(body, 5, 2.6, 4, -4.5, H + 1.3, z - 7); t.box(trim, 5.3, 0.2, 4.3, -4.5, H + 2.7, z - 7); t.box('steel', 2, 1.1, 1.4, 4.5, H + 0.6, z - 6);
+  const glass = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), t.M.hotelGlass, panes.length), m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
+  panes.forEach(([x, y, zz, ry, pw, ph, disc], i) => { m.compose(V3(x, y, zz), q.setFromEuler(e.set(0, ry, 0)), V3(pw, ph, 1)); glass.setMatrixAt(i, m); const on = r() < (y < 4 ? 0.95 : 0.42); glass.setColorAt(i, new THREE.Color(1 + (y < 4 ? 20 + (k % 3) : (r() * 13) | 0) + (on ? (y < 4 ? 0.5 : 0.25 + 0.6 * r()) : 0.02), y < 4 ? (k * 0.37) % 1 : r(), disc ? 1 : y < 4 ? 40 + x * 0.6 : 0)); });
+  glass.geometry.boundingSphere = new THREE.Sphere(V3(0, 9, 2), 20); t.group.add(glass); t.group.add(neonWash(strips));
 }
 function lifeguard(t) {
   for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) t.cyl('white', 0.14, 0.14, 2.6, x, 1.3, z, 6);
@@ -273,7 +356,14 @@ function buildPlaces(scene) {
   M.granite = weathered(std({ color: C(0x9a8a78), roughness: 0.92, emissive: C(0x3a2a1c) }), 'stone', { scale: 6.5, strength: 0.45, bump: 1.1 });
   M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
-  for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) { M[name] = facadeMaterial('deco'); M[name].color.copy(C(hex)).multiplyScalar(1.3); }
+const plaster = (hex, k = 0.1, o = {}) => weathered(std({ color: C(hex), roughness: 0.82, envMapIntensity: 0.5, emissive: C(hex).multiplyScalar(k) }), 'plaster', Object.assign({ scale: 4.2, strength: 0.7, bump: 0.5 }, o));
+  if (W.map.city === 'miami') {
+    for (const [name, hex] of [['decoPink', 0xe3b9ae], ['decoMint', 0xb6d4c6], ['decoButter', 0xe9dcae], ['decoSky', 0xb4cdd6], ['decoPeach', 0xe8c6a4], ['decoWhite', 0xe6e1d4], ['decoTrim', 0xf0ebde], ['decoTeal', 0x4f8f8c], ['decoCoral', 0xc4756a], ['decoSand', 0xbfa06c]]) M[name] = plaster(hex, 0.02);
+    M.terrazzo = weathered(std({ color: C(0xb9aca0), roughness: 0.3, envMapIntensity: 0.9 }), 'concrete', { scale: 1.1, strength: 0.9, bump: 0.1 });
+    M.hotelGlass = roomWindow();
+    M.neonAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.7, 0.5) }); M.neonViolet = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.1, 4.2) });
+    for (const n of ['neonPink', 'neonCyan', 'neonAmber', 'neonViolet']) M[n].side = THREE.DoubleSide;
+  }
   // floodlights only read after dark: dim them under the daytime skies
   for (const k in M) if (M[k].emissive && !M[k].extensions?.derivatives) M[k].userData.flood = M[k].emissive.clone(); // signs.js dims these by the current sky
   const put = (build, f, lat) => { const t = landmark(scene, M, f * L, lat); build(t); t.done(); };

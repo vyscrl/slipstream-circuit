@@ -1,34 +1,107 @@
 'use strict';
 // ---------- grounding: long sun shadows, contact shade where things meet the floor, and real grass ----------
 // Runs after buildWorld; it only reads what the other files built.
-const GROUND = { half: 45, lawnTris: [], cells: new Map(), grass: null, mat: null, u: { value: 0 }, at: null };
+const GROUND = { half: 42, far: 150, lawnTris: [], cells: new Map(), grass: null, mat: null, u: { value: 0 }, at: null };
+
+// Two shadow maps for one sun. The near one is redrawn every frame and is sharp to about 2.5 cm; the far one covers the
+// street out to some 250 m with everything that does not move, and is redrawn only after the car has gone a little way.
+// The far map hangs off a second, black directional light; these patches read it instead of lighting anything twice.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/#endif\s*$/, `
+  #if NUM_DIR_LIGHT_SHADOWS == 2
+  float sunShadow() {
+    vec2 e = abs(vDirectionalShadowCoord[0].xy - 0.5) * 2.0, g = abs(vDirectionalShadowCoord[1].xy - 0.5) * 2.0;
+    float out1 = smoothstep(0.84, 0.97, max(e.x, e.y)), out2 = smoothstep(0.8, 0.98, max(g.x, g.y)), s = 1.0;
+    if (out1 < 1.0) s = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
+    if (out1 > 0.0 && out2 < 1.0) s = mix(s, mix(getShadow(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, directionalLightShadows[1].shadowBias, directionalLightShadows[1].shadowRadius, vDirectionalShadowCoord[1]), 1.0, out2), out1);
+    return s;
+  }
+  #endif
+#endif`);
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && defined( RE_Direct )
+  getDirectionalDirectLightIrradiance( directionalLights[ 0 ], geometry, directLight );
+  if ( dot( geometry.normal, directLight.direction ) > 0.0 ) {
+    if ( receiveShadow ) directLight.color *= sunShadow();
+    RE_Direct( directLight, geometry, material, reflectedLight );
+  }
+#elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`);
 
 function setupShadows(renderer, quality) {
-  const low = quality.shadow <= 1024, s = W.sun.shadow, c = s.camera;
-  GROUND.half = low ? 30 : 45;
-  const size = Math.min(low ? 1536 : 3072, renderer.capabilities.maxTextureSize);
-  s.mapSize.set(size, size); c.left = c.bottom = -GROUND.half; c.right = c.top = GROUND.half; c.near = 1; c.far = 800; c.updateProjectionMatrix();
-  s.bias = -0.00015; s.normalBias = 0.05;
+  const low = quality.shadow <= 1024, most = renderer.capabilities.maxTextureSize;
+  GROUND.half = low ? 30 : 42; GROUND.far = low ? 110 : 150;
+  const far = W.sunFar = new THREE.DirectionalLight(0x000000, 0); far.castShadow = true;
+  W.scene.add(far, far.target); // after the sun, so the sun stays light number one
+  for (const [l, half, size] of [[W.sun, GROUND.half, low ? 1536 : 3072], [far, GROUND.far, low ? 1024 : 2048]]) {
+    const s = l.shadow, c = s.camera, px = Math.min(size, most);
+    s.mapSize.set(px, px); c.left = c.bottom = -half; c.right = c.top = half; c.near = 1; c.far = 520; c.updateProjectionMatrix();
+  }
+  W.sun.shadow.bias = -0.00006; W.sun.shadow.normalBias = 0.03; // 3 cm each: more, and thin posts let go of their shadows
+  far.shadow.bias = -0.0009; far.shadow.normalBias = 0.22; far.shadow.autoUpdate = false;
+  castShadows(renderer);
+}
+
+// which blocks can throw a shadow into a light's box: a tower reaches it from well outside, and from behind the camera
+const _lp = new THREE.Vector3(), _ld = new THREE.Vector3(), _lx = new THREE.Vector3(), _ly = new THREE.Vector3();
+function lightReaches(light, half, x, z, radius, tall) {
+  _ld.subVectors(light.position, light.target.position).normalize(); _lx.set(_ld.z, 0, -_ld.x).normalize(); _ly.crossVectors(_ld, _lx);
+  _lp.set(x, 0, z).sub(light.target.position);
+  const u = _lp.dot(_lx), v = _lp.dot(_ly), top = v + _ly.y * tall, r = half + radius;
+  return Math.abs(u) < r && Math.min(v, top) < r && Math.max(v, top) > -r;
+}
+function castShadows(renderer) {
+  const map = renderer.shadowMap, base = map.render, flags = [], hide = [];
+  let moving = null, at = null;
+  const pass = (lights, scn, cam, light, half, still) => {
+    for (const c of CY.chunks) { flags.push(c.g.visible); c.g.visible = lightReaches(light, half, c.x, c.z, 70, 110); }
+    if (still) {
+      // cars, people and trains would leave their shadows behind in a map that is not redrawn
+      const skip = o => { if (o.visible) { hide.push(o); o.visible = false; } };
+      for (const o of scn.children) if (o === cur.root || o.userData.low || (o.instanceMatrix && o.instanceMatrix.usage === THREE.DynamicDrawUsage)) skip(o);
+      for (const c of CY.chunks) if (c.g.visible) for (const m of c.g.children) if (m.userData.low) skip(m);
+    }
+    map.needsUpdate = true; base.call(map, lights, scn, cam);
+    CY.chunks.forEach((c, i) => { c.g.visible = flags[i]; }); flags.length = 0;
+    for (const o of hide) o.visible = true; hide.length = 0;
+  };
+  map.render = (lights, scn, cam) => {
+    const far = W.sunFar;
+    if (scn !== W.scene || !map.needsUpdate || !W.map.canyon || !lights.includes(far)) return base.call(map, lights, scn, cam);
+    pass(lights.filter(l => l !== far), scn, cam, W.sun, GROUND.half, false);
+    const p = W.sun.target.position, d = _sd, moved = !at || Math.hypot(GROUND.centre.x - at.x, GROUND.centre.z - at.z) > 36 || d.dot(at.d) < 0.9998;
+    if (!moved) return;
+    at = { x: GROUND.centre.x, z: GROUND.centre.z, d: d.clone() };
+    aimShadow(far, GROUND.centre.fx, GROUND.centre.fz, GROUND.far, d); far.updateMatrixWorld();
+    far.shadow.needsUpdate = true; pass([far], scn, cam, far, GROUND.far, true);
+  };
 }
 
 const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3();
-const sunShadowFloor = () => lerp(0.67, 0.84, sstep(0.35, 0.85, W.tod.night));
-// the shadow box sits ahead of the camera and moves in whole texels, so edges do not crawl
+// the lowest the shadow sun may stand, and how far (per metre of height) a shadow may reach across the street
+const SUN_FLOOR = 0.5, SUN_ACROSS = 0.46, _sq = { i: 0 };
+const sunRise = { y: null, hint: -1 };
+const sunShadowFloor = () => (sunRise.y === null ? SUN_FLOOR : sunRise.y); // where the lifted sun stands now
+// A street between towers only gets sun from fairly high up. The compass bearing stays that of the sun in the sky;
+// only the height changes: low while it shines along the street (long shadows of cars, trees and people down a lit
+// road), higher while it crosses it (one side shaded, the rest in sun).
+function sunHeight(car, d) {
+  roadQuery(car.x, car.z, sunRise.hint, _sq); sunRise.hint = _sq.i;
+  const t = W.T[_sq.i], flat = Math.hypot(d.x, d.z) || 1, across = Math.abs(d.x * t[1] - d.z * t[0]) / flat;
+  const cot = SUN_ACROSS / Math.max(across, 0.05), want = Math.max(d.y, SUN_FLOOR, 1 / Math.sqrt(1 + cot * cot));
+  sunRise.y = sunRise.y === null ? want : sunRise.y + (want - sunRise.y) * 0.04; // eased, so corners do not make shadows jump
+  return sunRise.y;
+}
+// a shadow box moves in whole texels, so edges do not crawl
+function aimShadow(l, x, z, half, d) {
+  _sc.set(x, 0, z); _sr.set(d.z, 0, -d.x).normalize(); _su.crossVectors(d, _sr).normalize();
+  const texel = half * 2 / l.shadow.mapSize.x, u = _sc.dot(_sr), v = _sc.dot(_su);
+  _sc.addScaledVector(_sr, Math.round(u / texel) * texel - u).addScaledVector(_su, Math.round(v / texel) * texel - v);
+  l.target.position.copy(_sc); l.position.copy(_sc).addScaledVector(d, 300); l.target.updateMatrixWorld();
+}
 function followSun(car) {
-  const s = W.sun, d = _sd.copy(W.sunDir), e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, lead = GROUND.half * 0.6;
-  // a street between towers only gets sun from fairly high up; a low light direction left every road in the dark
-  const floor = sunShadowFloor();
-  if (d.y < floor) {
-    const flat = Math.hypot(d.x, d.z) || 1;
-    const k = Math.sqrt(1 - floor * floor) / flat;
-    d.set(d.x * k, floor, d.z * k);
-  }
-  d.normalize();
-  _sc.set(car.x - e[8] / l * lead, 0, car.z - e[10] / l * lead);
-  _sr.set(d.z, 0, -d.x).normalize(); _su.crossVectors(d, _sr).normalize();
-  const texel = GROUND.half * 2 / s.shadow.mapSize.x, x = _sc.dot(_sr), y = _sc.dot(_su);
-  _sc.addScaledVector(_sr, Math.round(x / texel) * texel - x).addScaledVector(_su, Math.round(y / texel) * texel - y);
-  s.target.position.copy(_sc); s.position.copy(_sc).addScaledVector(d, 400); s.target.updateMatrixWorld();
+  const d = _sd.copy(W.sunDir), e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l;
+  const up = sunHeight(car, d), k = Math.sqrt(Math.max(0, 1 - up * up)) / (Math.hypot(d.x, d.z) || 1);
+  d.set(d.x * k, up, d.z * k).normalize();
+  GROUND.centre = { x: car.x + fx * 20, z: car.z + fz * 20, fx: car.x + fx * GROUND.far * 0.72, fz: car.z + fz * GROUND.far * 0.72 };
+  aimShadow(W.sun, car.x + fx * GROUND.half * 0.6, car.z + fz * GROUND.half * 0.6, GROUND.half, d);
 }
 
 // everything solid and standing throws a shadow; lit panels, glass cards and the far backdrop do not
@@ -37,9 +110,13 @@ function castFrom(mesh) {
   if (!m || Array.isArray(m) || m.transparent || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
   if (mesh === W.ground || mesh === W.hills || m === W.seaMat || m === W.waterMat) return;
   const g = mesh.geometry; if (!g.boundingBox) g.computeBoundingBox();
+  let tall = 0;
   const h = g.boundingBox.max.y - g.boundingBox.min.y, span = g.boundingBox.max.x - g.boundingBox.min.x;
   if (!mesh.isInstancedMesh && (h < 1 || span > 600)) return;
-  if (mesh.isInstancedMesh && !mesh.instanceMatrix.array.some((v, i) => i % 16 === 5 && v * h > 1.2)) return; // nothing in the batch stands tall
+  if (mesh.isInstancedMesh && mesh.instanceMatrix.usage === THREE.DynamicDrawUsage) tall = h; // filled in as it drives by
+  else if (mesh.isInstancedMesh) { const a = mesh.instanceMatrix.array; for (let i = 5; i < a.length; i += 16) tall = Math.max(tall, a[i] * h); } else tall = h;
+  if (tall < 0.5) return; // nothing in the batch stands up
+  mesh.userData.low = tall < 4.5; // too small to show in the far shadow map
   mesh.castShadow = true;
 }
 
@@ -162,8 +239,6 @@ function tendGrass(view) {
 
 function finishGround(scene, renderer, quality) {
   setupShadows(renderer, quality);
-  // open sky fills what the buildings shade. The colour is lifted, since weather.js rewrites the intensity every frame
-  if (W.map.canyon) applyTod = (base => function () { base(); const k = 1 + 0.45 * (1 - W.tod.night); W.hemi.color.multiplyScalar(k); W.hemi.groundColor.multiplyScalar(k); })(applyTod);
   scene.traverse(o => { if (o.isMesh) castFrom(o); });
   if (!W.map.canyon) return;
   contactPatches();

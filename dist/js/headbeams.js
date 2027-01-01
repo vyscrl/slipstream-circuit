@@ -11,7 +11,7 @@ function buildHeadBeams(scene) {
 }
 // ---------- light on the ground: lamp pools, our own headlights and shop spill, worked out in the road and pavement shaders ----------
 // No extra lights or draws: every term is a few sums, and it multiplies the surface's own colour, so grain and paint stay readable.
-const STREET_U = { uStCar: { value: new THREE.Vector4(0, 0, 0, 1) }, uStHead: { value: 0 }, uStLamp: { value: 0 }, uStShop: { value: 0 }, uStNight: { value: 0 } };
+const STREET_U = { uStCar: { value: new THREE.Vector4(0, 0, 0, 1) }, uStHead: { value: 0 }, uStLamp: { value: 0 }, uStShop: { value: 0 }, uStNight: { value: 0 }, uStSky: { value: new THREE.Color() } };
 function lightStreet(mat, road) {
   const base = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.customProgramCacheKey = () => key + '-street';
@@ -20,9 +20,9 @@ function lightStreet(mat, road) {
     Object.assign(sh.uniforms, STREET_U);
     sh.vertexShader = 'attribute vec2 aSL; varying vec2 vSL; varying vec2 vStW;\n' + sh.vertexShader
       .replace('#include <project_vertex>', '#include <project_vertex>\n vSL = aSL; vStW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = 'uniform vec4 uStCar; uniform float uStHead, uStLamp, uStShop, uStNight; varying vec2 vSL; varying vec2 vStW;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform vec4 uStCar; uniform vec3 uStSky; uniform float uStHead, uStLamp, uStShop, uStNight; varying vec2 vSL; varying vec2 vStW;\n' + sh.fragmentShader
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  if (uStNight + uStLamp + uStHead + uStShop > 0.0) { // by day the whole thing is skipped
+  if (uStNight + uStLamp + uStHead + uStShop > 0.0) {
     // lamps stand every 42 m from s = 10, alternating sides (buildWorld)
     float k = floor((vSL.x - 10.0) / 42.0 + 0.5);
     float side = mod(k, 2.0) > 0.5 ? 1.0 : -1.0;
@@ -46,14 +46,17 @@ function lightStreet(mat, road) {
     glow += mix(vec3(1.0, 0.62, 0.34), vec3(0.55, 0.72, 1.0), step(0.78, bay)) * frontage * frontage * smoothstep(0.25, 0.85, bay) * uStShop;`}
     reflectedLight.directDiffuse += diffuseColor.rgb * glow;
     // a little skylight, so the surface never sinks to plain black between the lamps
-    reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.55, 0.62, 0.9) * uStNight;
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * uStSky * uStNight;
   }`);
   };
   mat.needsUpdate = true;
 }
 function updateStreetLight() {
   const night = W.night, U = STREET_U;
-  U.uStLamp.value = W.tod.lamp * 5.5; U.uStShop.value = W.tod.win * 1.6; U.uStNight.value = night / W.tod.exp * (1 + W.tod.wet * 0.7); // low exposure and soaked tarmac both sink the road, so give it back here
+  const k = (W.tod.lamps === undefined ? 1 : W.tod.lamps) * LIGHT.lamps;
+  U.uStLamp.value = W.tod.lamp * 3.4 * k; U.uStShop.value = W.tod.win * night * 0.55 * k;
+  // the sky's own light on the road; soaked tarmac sinks it, so give some back
+  U.uStSky.value.copy(W.tod.mid).add(W.tod.glow).multiplyScalar(lerp(0.5, 0.75, night)); U.uStNight.value = lerp(1.1, 1, night) * (1 + W.tod.wet * 0.7); // by day it is the open sky filling the shade between the towers
   U.uStHead.value = state === 'drive' && lightsOn ? sstep(0.1, 0.85, night) * 4.2 / W.tod.exp : 0;
   U.uStCar.value.set(veh.x, veh.z, Math.sin(veh.yaw), Math.cos(veh.yaw));
 }

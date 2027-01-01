@@ -223,43 +223,30 @@ function makeWorldTextures() {
 
 // ---------- sky ----------
 const SKY_VS = 'varying vec3 vP; void main(){ vP=position; vec4 p=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*p; }';
-const SKY_FS = `varying vec3 vP; uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uNight,uTime;
-float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-void main(){
-  vec3 d=normalize(vP); float h=d.y;
-  vec3 c=mix(uHor,uMid,smoothstep(0.0,0.28,h)); c=mix(c,uTop,smoothstep(0.2,0.85,h));
-  if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,-0.3,h));
-  float sd=max(dot(d,uSunDir),0.0);
-  c+=uSun*(pow(sd,900.0)*5.0+pow(sd,24.0)*0.22+pow(sd,6.0)*0.14);
-  if(h>0.0){
-    vec2 uv=d.xz/(h+0.22)*1.4+uTime*0.004; float n=vn(uv*2.0)*0.55+vn(uv*4.3)*0.3+vn(uv*9.0)*0.15; float cl=smoothstep(0.52,0.85,n)*smoothstep(0.0,0.2,h);
-    vec3 cc=mix(uHor*1.15+uSun*0.25,uMid*1.1,0.35)*(0.55+0.6*pow(sd,2.0)); c=mix(c,cc,cl*0.75*(1.0-uNight*0.8));
-    vec2 sg=floor(d.xz/(h+0.05)*60.0); float st=step(0.9965,h21(sg))*smoothstep(0.05,0.3,h); c+=vec3(st)*uNight*(0.6+0.4*h21(sg+3.));
-  }
-  gl_FragColor=vec4(c,1.0);
-  #include <tonemapping_fragment>
-  #include <encodings_fragment>
-}`;
+const SKY_FS = `varying vec3 vP; uniform vec3 uTop,uMid,uHor; // stand-in until photoreal.js swaps in the real one
+void main(){ float h=normalize(vP).y; gl_FragColor=vec4(mix(mix(uHor,uMid,smoothstep(0.0,0.28,h)),uTop,smoothstep(0.2,0.85,h)),1.0); }`;
+// Each row is one hour. tr/tg/tb white balance, lr/lg/lb black lift, con contrast, el/az the sun (el is its height, 0-1),
+// sun/sunI its colour and strength, hemi* fill light, fog/fogD haze, night 0-1, win/lamp how lit windows and lamps are, exp exposure.
+// The sky and the fill are driven by the `look` of the hour: see LIGHT LOOKS at the top of photoreal.js.
 const TODS = [
-  { name: 'Morning', tr: 1.05, tg: 1.0, tb: 0.93, lr: 0, lg: 0.002, lb: 0.006, con: 1.06, el: 0.32, az: 0.9, top: '#2f68c0', mid: '#7fb0e0', hor: '#f4cfa8', sun: '#ffe6c0', sunI: 2.8, hemiS: '#bcd4ff', hemiG: '#6a6a58', hemiI: 0.55, fog: '#d4c4b0', fogD: 0.00095, night: 0, win: 0.0, lamp: 0, exp: 0.82 },
-  { name: 'Midday', tr: 1.0, tg: 1.0, tb: 1.0, lr: 0, lg: 0, lb: 0.004, con: 1.1, el: 0.95, az: 0.4, top: '#3069b4', mid: '#7ba9d6', hor: '#c9dbe8', sun: '#fff6e8', sunI: 3.4, hemiS: '#cfe3ff', hemiG: '#80806a', hemiI: 0.65, fog: '#bfd1de', fogD: 0.0008, night: 0, win: 0.0, lamp: 0, exp: 0.7 },
-  { name: 'Sunset', tr: 1.06, tg: 0.98, tb: 0.9, lr: 0.012, lg: 0.01, lb: 0.02, con: 1.03, el: 0.085, az: 2.6, top: '#33396a', mid: '#a9667e', hor: '#ee925c', sun: '#ffac6c', sunI: 3.0, hemiS: '#dfaab4', hemiG: '#5c5054', hemiI: 0.6, fog: '#cc8a72', fogD: 0.0011, night: 0.2, win: 0.55, lamp: 0.45, exp: 1.05 },
-  { name: 'Night', tr: 0.94, tg: 0.99, tb: 1.08, lr: 0.014, lg: 0.018, lb: 0.028, con: 1.04, el: 0.55, az: 3.6, top: '#03040e', mid: '#0a0f28', hor: '#18204a', sun: '#8fa8ff', sunI: 0.42, hemiS: '#3c4c96', hemiG: '#303649', hemiI: 0.53, fog: '#0f1633', fogD: 0.0012, night: 1, win: 1.5, lamp: 1, exp: 1.25 },
-  { name: 'Downpour', wet: 1, rain: 0.58, tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.004, lg: 0.01, lb: 0.012, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.35, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0068, night: 0.9, win: 1.1, lamp: 0.75, exp: 0.86 },
-  { name: 'Dawn', tr: 1.04, tg: 0.98, tb: 1.0, lr: 0.01, lg: 0.008, lb: 0.022, con: 1.02, el: 0.07, az: 1.1, top: '#27457e', mid: '#8a86b4', hor: '#f2b4a0', sun: '#ffc3a0', sunI: 2.2, hemiS: '#c4c0ee', hemiG: '#544c50', hemiI: 0.62, fog: '#bda2aa', fogD: 0.0017, night: 0.25, win: 0.4, lamp: 0.35, exp: 0.98 },
-  { name: 'Golden Hour', tr: 1.1, tg: 1.0, tb: 0.86, lr: 0.008, lg: 0.005, lb: 0.008, con: 1.07, el: 0.3, az: 2.2, top: '#3560a8', mid: '#96a8c4', hor: '#ffc47a', sun: '#ffc070', sunI: 3.5, hemiS: '#e8ccaa', hemiG: '#6c5a44', hemiI: 0.8, fog: '#d9ad7c', fogD: 0.00085, night: 0.05, win: 0.15, lamp: 0.1, exp: 1.0 },
-  { name: 'Blue Hour', tr: 0.95, tg: 0.99, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.05, az: 3.9, top: '#0b1540', mid: '#27408a', hor: '#8a6ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.68, fog: '#2c3a70', fogD: 0.0013, night: 0.8, win: 1.3, lamp: 0.9, exp: 1.15 },
-  { name: 'Overcast', tr: 0.99, tg: 1.0, tb: 1.02, lr: 0.006, lg: 0.008, lb: 0.012, con: 1.0, el: 0.7, az: 1.8, top: '#8b97a6', mid: '#aab4be', hor: '#c6ccd0', sun: '#dfe4ea', sunI: 1.2, hemiS: '#d6dee8', hemiG: '#6a6c68', hemiI: 0.95, fog: '#b4bcc2', fogD: 0.0017, night: 0, win: 0.1, lamp: 0, exp: 0.8 },
-  { name: 'Fog', tr: 1.0, tg: 1.0, tb: 0.99, lr: 0.012, lg: 0.014, lb: 0.016, con: 0.98, el: 0.3, az: 0.9, top: '#98a6ae', mid: '#b6c0c4', hor: '#cdd2d2', sun: '#fff0d8', sunI: 1.3, hemiS: '#d0dae0', hemiG: '#666a62', hemiI: 0.85, fog: '#c2c9c9', fogD: 0.0065, night: 0.15, win: 0.3, lamp: 0.5, exp: 0.78 },
-  { name: 'Neon Night', tr: 1.02, tg: 0.97, tb: 1.08, lr: 0.014, lg: 0.008, lb: 0.03, con: 1.06, el: 0.55, az: 3.6, top: '#07031a', mid: '#1c0a38', hor: '#4a1450', sun: '#b08cff', sunI: 0.45, hemiS: '#7a46aa', hemiG: '#1c2030', hemiI: 0.62, fog: '#2a0f3e', fogD: 0.0045, night: 0.95, win: 1.3, lamp: 0.8, exp: 1.0 },
-  { name: 'Neon Sunset', tr: 1.07, tg: 0.98, tb: 0.95, lr: 0.014, lg: 0.008, lb: 0.022, con: 1.05, el: 0.09, az: 2.6, top: '#2a1c52', mid: '#a04a78', hor: '#ff8a4a', sun: '#ffa060', sunI: 2.4, hemiS: '#e0a0a8', hemiG: '#40282c', hemiI: 0.68, fog: '#a8525c', fogD: 0.0028, night: 0.6, win: 1.1, lamp: 0.7, exp: 0.95 },
-  { name: 'Rio Dusk', tr: 1.07, tg: 1.0, tb: 0.93, lr: 0.008, lg: 0.008, lb: 0.022, con: 1.06, el: 0.09, az: 2.4, top: '#152a66', mid: '#7a4f8e', hor: '#ff9d55', sun: '#ffb46a', sunI: 2.5, hemiS: '#c8a8d0', hemiG: '#3c4038', hemiI: 0.68, fog: '#8a5a68', fogD: 0.0016, night: 0.65, win: 1.2, lamp: 0.75, exp: 0.98 },
-  { name: 'Tokyo Rain', wet: 0.86, rain: 0.37, tr: 0.99, tg: 0.98, tb: 1.08, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.08, el: 0.5, az: 3.6, top: '#060818', mid: '#151a3a', hor: '#3a2a58', sun: '#9fb0ff', sunI: 0.4, hemiS: '#5a62b0', hemiG: '#2a2430', hemiI: 0.58, fog: '#1d1a38', fogD: 0.0046, night: 1, win: 1.45, lamp: 0.85, exp: 1.05 },
+  { name: 'Morning', tr: 1.03, tg: 1.0, tb: 0.97, lr: 0, lg: 0.002, lb: 0.006, con: 1.03, el: 0.5, az: 0.9, top: '#2f68c0', mid: '#7fb0e0', hor: '#f4cfa8', sun: '#ffe7c6', sunI: 3.7, hemiS: '#bcd4ff', hemiG: '#6a6a58', hemiI: 0.55, fog: '#d4c4b0', fogD: 0.00095, night: 0, win: 0.0, lamp: 0, exp: 0.94 },
+  { name: 'Midday', tr: 1.0, tg: 1.0, tb: 1.0, lr: 0, lg: 0, lb: 0.004, con: 1.04, el: 0.95, az: 0.4, top: '#3069b4', mid: '#7ba9d6', hor: '#c9dbe8', sun: '#fff4e4', sunI: 4.3, hemiS: '#cfe3ff', hemiG: '#80806a', hemiI: 0.65, fog: '#bfd1de', fogD: 0.0008, night: 0, win: 0.0, lamp: 0, exp: 0.84 },
+  { name: 'Sunset', tr: 1.03, tg: 0.99, tb: 0.97, lr: 0.004, lg: 0.003, lb: 0.006, con: 1.04, el: 0.1, az: 2.6, top: '#33396a', mid: '#a9667e', hor: '#ee925c', sun: '#ffb985', sunI: 4.2, hemiS: '#b9b4d2', hemiG: '#5c5054', hemiI: 0.7, fog: '#cc8a72', fogD: 0.0011, night: 0.15, win: 0.55, lamp: 0.45, exp: 0.98 },
+  { name: 'Night', tr: 1.0, tg: 1.0, tb: 1.03, lr: 0.0, lg: 0.0, lb: 0.002, con: 1.04, el: 0.24, az: 3.6, top: '#03040e', mid: '#0a0f28', hor: '#18204a', sun: '#a9bcf0', sunI: 0.24, hemiS: '#3a4a80', hemiG: '#2c2a2c', hemiI: 0.5, fog: '#0f1633', fogD: 0.0012, night: 1, win: 1.5, lamp: 1, exp: 1.15 },
+  { name: 'Downpour', wet: 1, rain: 0.58, tr: 1.03, tg: 1.0, tb: 0.96, lr: 0.0, lg: 0.002, lb: 0.003, con: 1.05, el: 0.6, az: 3.6, top: '#0b1c27', mid: '#213c46', hor: '#8c7c60', sun: '#9fc4d8', sunI: 0.3, hemiS: '#5f8796', hemiG: '#3c2e20', hemiI: 0.55, fog: '#6b604a', fogD: 0.0042, night: 0.9, win: 1.1, lamp: 0.75, exp: 1.05 },
+  { name: 'Dawn', tr: 1.02, tg: 0.99, tb: 1.0, lr: 0.003, lg: 0.003, lb: 0.007, con: 1.03, el: 0.12, az: 1.1, top: '#27457e', mid: '#8a86b4', hor: '#f2b4a0', sun: '#ffc79a', sunI: 3.1, hemiS: '#c4c0ee', hemiG: '#544c50', hemiI: 0.85, fog: '#bda2aa', fogD: 0.0017, night: 0.15, win: 0.4, lamp: 0.35, exp: 0.98 },
+  { name: 'Golden Hour', tr: 1.02, tg: 1.0, tb: 0.98, lr: 0.002, lg: 0.001, lb: 0.002, con: 1.04, el: 0.2, az: 2.2, top: '#3560a8', mid: '#96a8c4', hor: '#ffc47a', sun: '#ffd4a0', sunI: 4.4, hemiS: '#c8d2ea', hemiG: '#6c5a44', hemiI: 0.9, fog: '#d4b494', fogD: 0.00085, night: 0.05, win: 0.15, lamp: 0.1, exp: 0.84 },
+  { name: 'Blue Hour', tr: 0.99, tg: 0.99, tb: 1.04, lr: 0.001, lg: 0.002, lb: 0.006, con: 1.06, el: 0.05, az: 3.9, top: '#0b1540', mid: '#27408a', hor: '#8a6ab0', sun: '#90a8f0', sunI: 0.3, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.68, fog: '#2c3a70', fogD: 0.0013, night: 0.8, win: 1.3, lamp: 0.9, exp: 1.15 },
+  { name: 'Overcast', tr: 0.99, tg: 1.0, tb: 1.02, lr: 0.002, lg: 0.002, lb: 0.003, con: 1.03, el: 0.7, az: 1.8, top: '#8b97a6', mid: '#aab4be', hor: '#c6ccd0', sun: '#dfe4ea', sunI: 1.3, hemiS: '#d6dee8', hemiG: '#6a6c68', hemiI: 0.95, fog: '#b4bcc2', fogD: 0.0017, night: 0, win: 0.1, lamp: 0, exp: 1.04 },
+  { name: 'Fog', tr: 1.0, tg: 1.0, tb: 0.99, lr: 0.003, lg: 0.003, lb: 0.003, con: 1.0, el: 0.3, az: 0.9, top: '#98a6ae', mid: '#b6c0c4', hor: '#cdd2d2', sun: '#fff0d8', sunI: 1.4, hemiS: '#d0dae0', hemiG: '#666a62', hemiI: 0.85, fog: '#c2c9c9', fogD: 0.0065, night: 0.15, win: 0.3, lamp: 0.5, exp: 0.84 },
+  { name: 'Neon Night', tr: 1.01, tg: 0.99, tb: 1.04, lr: 0.001, lg: 0.0, lb: 0.003, con: 1.06, el: 0.3, az: 3.6, top: '#07031a', mid: '#1c0a38', hor: '#4a1450', sun: '#b6b0f0', sunI: 0.22, hemiS: '#4a4684', hemiG: '#2a2630', hemiI: 0.55, fog: '#2a0f3e', fogD: 0.0026, night: 0.95, win: 1.3, lamp: 0.8, exp: 1.1 },
+  { name: 'Neon Sunset', tr: 1.04, tg: 0.98, tb: 0.95, lr: 0.004, lg: 0.002, lb: 0.006, con: 1.05, el: 0.09, az: 2.6, top: '#2a1c52', mid: '#a04a78', hor: '#ff8a4a', sun: '#ffa060', sunI: 3.0, hemiS: '#e0a0a8', hemiG: '#40282c', hemiI: 0.68, fog: '#a8525c', fogD: 0.0028, night: 0.6, win: 1.1, lamp: 0.7, exp: 1.0 },
+  { name: 'Rio Dusk', tr: 1.03, tg: 1.0, tb: 0.98, lr: 0.002, lg: 0.002, lb: 0.005, con: 1.06, el: 0.14, az: 2.4, top: '#152a66', mid: '#7a4f8e', hor: '#ff9d55', sun: '#ffb26e', sunI: 3.4, hemiS: '#c8a8d0', hemiG: '#3c4038', hemiI: 0.82, fog: '#8a5a68', fogD: 0.0012, night: 0.4, win: 0.9, lamp: 0.6, exp: 1.02 },
+  { name: 'Tokyo Rain', wet: 0.86, rain: 0.37, tr: 1.0, tg: 0.99, tb: 1.04, lr: 0.001, lg: 0.001, lb: 0.004, con: 1.05, el: 0.5, az: 3.6, top: '#060818', mid: '#151a3a', hor: '#3a2a58', sun: '#9fb0ff', sunI: 0.2, hemiS: '#40467c', hemiG: '#28242c', hemiI: 0.5, fog: '#1d1a38', fogD: 0.0034, night: 1, win: 1.45, lamp: 0.85, exp: 1.12 },
   { name: 'New York Night', tr: 1.02, tg: 1.0, tb: 1.04, lr: 0.01, lg: 0.012, lb: 0.026, con: 1.06, el: 0.14, az: 4.1, top: '#071030', mid: '#1c2e62', hor: '#b06a4a', sun: '#ffb884', sunI: 1.2, hemiS: '#6c80c0', hemiG: '#332c2a', hemiI: 0.66, fog: '#343a5c', fogD: 0.0017, night: 0.88, win: 1.4, lamp: 0.9, exp: 1.08 },
-  { name: 'Bay Fog', tr: 1.05, tg: 1.0, tb: 0.95, lr: 0.014, lg: 0.014, lb: 0.022, con: 1.02, el: 0.11, az: 2.0, top: '#2a4470', mid: '#8496ac', hor: '#f0b088', sun: '#ffc28a', sunI: 2.4, hemiS: '#c6ccd8', hemiG: '#54483c', hemiI: 0.75, fog: '#a8a0a2', fogD: 0.0033, night: 0.35, win: 0.8, lamp: 0.6, exp: 0.9 },
+  { name: 'Bay Fog', tr: 1.03, tg: 1.0, tb: 0.98, lr: 0.004, lg: 0.004, lb: 0.006, con: 1.02, el: 0.12, az: 2.0, top: '#2a4470', mid: '#8496ac', hor: '#f0b088', sun: '#ffc28a', sunI: 3.4, hemiS: '#c6ccd8', hemiG: '#54483c', hemiI: 0.75, fog: '#a8a0a2', fogD: 0.0026, night: 0.25, win: 0.6, lamp: 0.5, exp: 1.06 },
   { name: 'Miami Twilight', tr: 1.04, tg: 0.98, tb: 1.06, lr: 0.012, lg: 0.01, lb: 0.03, con: 1.05, el: 0.06, az: 2.8, top: '#1c1a5c', mid: '#8a4a9e', hor: '#ff8a8a', sun: '#ff9a7a', sunI: 1.9, hemiS: '#b090d8', hemiG: '#3a3448', hemiI: 0.72, fog: '#7a4c7a', fogD: 0.0017, night: 0.7, win: 1.25, lamp: 0.8, exp: 1.0 },
-  { name: 'Skyway Blue', tr: 0.96, tg: 1.0, tb: 1.1, lr: 0.01, lg: 0.016, lb: 0.035, con: 1.06, el: 0.08, az: 3.9, top: '#06102e', mid: '#1c2f7a', hor: '#6a4ab0', sun: '#90a8f0', sunI: 0.9, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.7, fog: '#1c2860', fogD: 0.0026, night: 0.85, win: 1.4, lamp: 0.85, exp: 1.1 },
+  { name: 'Skyway Blue', tr: 0.99, tg: 1.0, tb: 1.05, lr: 0.001, lg: 0.002, lb: 0.006, con: 1.06, el: 0.08, az: 3.9, top: '#06102e', mid: '#1c2f7a', hor: '#6a4ab0', sun: '#90a8f0', sunI: 0.3, hemiS: '#6a82d8', hemiG: '#2c3048', hemiI: 0.7, fog: '#1c2860', fogD: 0.0026, night: 0.85, win: 1.4, lamp: 0.85, exp: 1.12 },
 ];
 function todCopy(t) {
   const c = { wet: 0, rain: 0, ...t }; ['top', 'mid', 'hor', 'sun', 'hemiS', 'hemiG', 'fog'].forEach(k => c[k] = C(t[k])); return c;
@@ -606,7 +593,7 @@ function applyTod() {
   u.uTop.value.copy(t.top); u.uMid.value.copy(t.mid); u.uHor.value.copy(t.fog); u.uSun.value.copy(t.sun); u.uNight.value = t.night;
   const ce = Math.cos(Math.asin(clamp(t.el, -1, 1)) ), dir = V3(Math.sin(t.az) * ce, t.el, Math.cos(t.az) * ce).normalize();
   W.sunDir = dir; u.uSunDir.value.copy(dir);
-  W.sun.color.copy(t.sun); W.sun.intensity = t.sunI; W.hemi.color.copy(t.hemiS); W.hemi.groundColor.copy(t.hemiG); W.hemi.intensity = t.hemiI;
+  W.sun.color.copy(t.sun); W.sun.intensity = t.sunI; W.hemi.color.copy(t.hemiS); W.hemi.groundColor.copy(t.hemiG); W.hemi.intensity = W.hemiBase = t.hemiI;
   W.scene.fog.color.copy(t.fog); W.scene.fog.density = t.fogD;
   W.bMat.emissiveIntensity = t.win; W.shopMat.emissiveIntensity = t.win * 0.75; W.poolMat.opacity = t.lamp * 0.15; W.glowMat.uniforms.uInt.value = t.lamp * 0.9; // lamps are off by day; the pools are a faint haze, the light on the road itself is in headbeams.js
   if (W.map.canyon) {
@@ -617,21 +604,10 @@ function applyTod() {
   if (W.waterMat) W.waterMat.color.copy(t.hor).multiplyScalar(0.12).add(C(0x04202e));
   if (W.hills) W.hills.material.color.copy(t.fog).multiplyScalar(0.4).add(C(0x10141c)).lerp(C(W.map.hill), 0.35).multiplyScalar(0.55 + 0.45 * (1 - t.night));
 }
+// reflections and fill light come from the sky on screen and a rough street under it (streetEnv, photoreal.js)
 function regenEnv() {
-  // Reserve the photographed night environment for dark presets.
-  let rt = W.map.canyon && W.tod.night >= 0.72 ? CY.envRT : null;
-  if (!rt) {
-    const sc = new THREE.Scene();
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), W.sky.mat);
-    sc.add(sky);
-    (W.envExtras || []).forEach(o => sc.add(o));
-    const pm = new THREE.PMREMGenerator(W.renderer);
-    rt = pm.fromScene(sc, 0.02);
-    pm.dispose();
-    sky.geometry.dispose();
-  }
-  if (W.envRT && W.envRT !== rt && (!W.map.canyon || W.envRT !== CY.envRT)) W.envRT.dispose();
+  const pm = W.pmrem || (W.pmrem = new THREE.PMREMGenerator(W.renderer)), rt = pm.fromScene(streetEnv(), 0.015, 0.1, 100);
+  if (W.envRT) W.envRT.dispose();
   W.envRT = rt; W.scene.environment = rt.texture;
-  ENV_MATS.forEach(mt => { mt.envMap = rt.texture; mt.needsUpdate = true; });
-  W.bMat.envMap = rt.texture; W.shopMat.envMap = rt.texture; W.waterMat.envMap = rt.texture; W.waterMat.needsUpdate = true;
+  for (const m of [...ENV_MATS, W.bMat, W.shopMat, W.waterMat]) { if (!m.envMap) m.needsUpdate = true; m.envMap = rt.texture; }
 }

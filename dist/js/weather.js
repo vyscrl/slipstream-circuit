@@ -32,10 +32,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin
   .replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );');
 
-const CLOUD_COVER = { Morning: 0.42, Midday: 0.34, Sunset: 0.5, Night: 0.3, Downpour: 0.92, Dawn: 0.45, 'Golden Hour': 0.46, 'Blue Hour': 0.42, Overcast: 0.88, Fog: 0.7,
-  'Neon Night': 0.5, 'Neon Sunset': 0.52, 'Rio Dusk': 0.46, 'Tokyo Rain': 0.82, 'New York Night': 0.48, 'Bay Fog': 0.55, 'Miami Twilight': 0.5, 'Skyway Blue': 0.4 };
-
-// tiling fractal noise, baked once: red is the cloud body, green the fine breakup
+// tiling fractal noise, baked once: red is broad, green the fine breakup (the sea and the moon use it)
 function cloudNoise() {
   const N = 256, data = new Uint8Array(N * N * 4), r = localRand(90210);
   const octave = cells => {
@@ -56,71 +53,7 @@ function cloudNoise() {
   return t;
 }
 
-const SKY2_FS = `varying vec3 vP; uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uNight,uTime,uCover,uFlash; uniform sampler2D uNoise;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float dens(vec2 uv){ float a=texture2D(uNoise,uv).r, b=texture2D(uNoise,uv*3.1+0.37).g; return a+(b-0.5)*0.28; }
-void main(){
-  vec3 d=normalize(vP); float h=d.y; float sd=max(dot(d,uSunDir),0.0);
-  vec3 c=mix(uHor,uMid,smoothstep(0.0,0.26,h)); c=mix(c,uTop,smoothstep(0.18,0.8,h));
-  float day=1.0-uNight;
-  // warm forward scatter round the sun, strongest along the horizon
-  c+=uSun*(pow(sd,6.0)*0.13+pow(sd,40.0)*0.22)*(1.0-uCover*0.6);
-  c+=uSun*pow(sd,3.0)*exp(-max(h,0.0)*9.0)*0.22*day;
-  float moon=smoothstep(0.72,0.95,uNight);
-  float disc=smoothstep(0.99985,0.99993,sd);
-  float crater=texture2D(uNoise,d.xz*9.0).r;
-  c+=mix(uSun*7.0*disc, vec3(0.9,0.93,1.0)*disc*(0.55+crater*0.9), moon)*(1.0-uCover*0.85);
-  if(h>0.0){
-    // stars sit behind the cloud
-    vec2 sg=d.xz/(h+0.35)*240.0; float sr=h21(floor(sg));
-    float star=step(0.992,sr)*smoothstep(0.45,0.05,length(fract(sg)-0.5))*(0.65+0.35*sin(uTime*2.3+sr*90.0));
-    c+=vec3(star)*smoothstep(0.55,1.0,uNight)*smoothstep(0.05,0.35,h)*(1.0-uCover*0.7)*1.3;
-    vec2 flat_=d.xz/(h+0.11);
-    // thin high streaks
-    float ci=texture2D(uNoise,flat_*vec2(0.09,0.34)+vec2(uTime*0.0012,0.0)).r;
-    c=mix(c,mix(uHor,uSun,0.35)*(0.75+0.5*day),smoothstep(0.52,0.85,ci)*0.34*smoothstep(0.04,0.3,h)*(1.0-uNight*0.7));
-    // cumulus layer, lit by marching one step toward the sun
-    vec2 uv=flat_*0.16+vec2(uTime*0.0021,uTime*0.0008);
-    float lo=1.0-uCover*0.95;
-    float n=dens(uv); float cl=smoothstep(lo*0.72,lo*0.72+0.24,n);
-    if(cl>0.002){
-      vec2 toSun=normalize(uSunDir.xz-d.xz*0.6+0.0001)*0.035;
-      float n2=dens(uv+toSun);
-      float lit=clamp(0.55+(n-n2)*4.2,0.0,1.0); float thick=smoothstep(lo*0.72,1.0,n);
-      vec3 shade=mix(uMid,uTop,0.35)*0.72+uHor*0.16;
-      vec3 face=mix(uHor*1.1,uSun,0.5)*(0.8+0.45*day);
-      vec3 cc=mix(shade,face,lit*(1.0-thick*0.55));
-      cc+=uSun*pow(sd,12.0)*(1.0-thick)*1.1;
-      cc=mix(cc,uHor*0.55+vec3(0.09,0.05,0.035),uNight*0.82); // at night the city lights the undersides
-      cc*=1.0-uCover*uCover*0.22;
-      cc+=vec3(0.7,0.76,1.0)*uFlash*(0.5+n*1.8);
-      c=mix(c,cc,cl*smoothstep(0.0,0.16,h)*0.94);
-    }
-  }
-  // haze band that meets the fog colour, plus the glow of the city under it
-  c=mix(c,uHor,exp(-max(h,0.0)*22.0)*0.85);
-  c+=vec3(0.16,0.085,0.05)*exp(-max(h,0.0)*8.0)*uNight;
-  c+=vec3(0.5,0.55,0.75)*uFlash*0.4;
-  if(h<0.0) c=mix(c,uHor*0.35,smoothstep(0.0,-0.3,h));
-  c+=(h21(gl_FragCoord.xy)-0.5)/255.0;
-  gl_FragColor=vec4(c,1.0);
-  #include <tonemapping_fragment>
-  #include <encodings_fragment>
-}`;
-
-const SKYFX = { flash: { value: 0 }, cover: { value: 0.4 }, next: 6, t: 0 };
-buildSky = (base => function (scene) {
-  base(scene);
-  const m = W.sky.mat;
-  m.uniforms.uNoise = { value: cloudNoise() }; m.uniforms.uCover = SKYFX.cover; m.uniforms.uFlash = SKYFX.flash;
-  m.fragmentShader = SKY2_FS;
-  // the sky stays first in the draw order (no depth write), so far hills paint over it and road reflections keep their buildings
-})(buildSky);
-applyTod = (base => function () {
-  base();
-  SKYFX.cover.value = CLOUD_COVER[W.tod.name] !== undefined ? CLOUD_COVER[W.tod.name] : 0.45;
-})(applyTod);
-
+const SKYFX = { flash: { value: 0 }, next: 6, t: 0 };
 // ---------- rain: streaks and splashes that live entirely on the GPU ----------
 const RAIN_U = { uTime: { value: 0 }, uOpacity: { value: 0 }, uWind: { value: new THREE.Vector3(1.6, -24, 0.7) }, uAhead: { value: new THREE.Vector2(0, 1) } };
 function rainSeeds(count) {
@@ -178,5 +111,5 @@ Precip.prototype.update = function (dt, cam, vx, vz) {
     SKYFX.next = SKYFX.t + (Math.random() < 0.35 ? 0.16 : 9 + Math.random() * 16);
   }
   SKYFX.flash.value = flash < 0.004 ? 0 : flash;
-  W.hemi.intensity = W.tod.hemiI + SKYFX.flash.value * 1.8;
+  W.hemi.intensity = W.hemiBase + SKYFX.flash.value * 1.8;
 };

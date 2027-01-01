@@ -56,7 +56,8 @@ function buildScenery(scene) {
   const menu = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#2a1205'; x.fillRect(0, 0, w, h); const q = localRand(44); x.fillStyle = '#ffd9a0'; for (let j = 0; j < 4; j++) { x.fillRect(16, 16 + j * 28, 60 + q() * 90, 9); x.fillRect(w - 56, 16 + j * 28, 36, 9); } }, { repeat: false });
   b.def('menu', plane, basic({ map: menu, color: new THREE.Color(2.2, 2.0, 1.6), side: THREE.DoubleSide }), { fx: true });
   const ad = canvasTex(128, 192, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ff5fa2'); g.addColorStop(1, '#3a1a9a'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.beginPath(); x.arc(64, 70, 34, 0, TAU); x.fill(); x.font = 'italic 900 26px sans-serif'; x.textAlign = 'center'; x.fillText('NOVA', 64, 146); x.fillText('COLA', 64, 174); }, { repeat: false });
-  b.def('poster', plane, basic({ map: ad, color: new THREE.Color(1.5, 1.5, 1.5), side: THREE.DoubleSide }), { fx: true });
+  // two faces back to back, so the lettering reads from either side
+  b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.5, 1.5, 1.5) }), { fx: true });
   b.def('pot', new THREE.CylinderGeometry(0.5, 0.38, 1, 8), std({ color: C(0x55534d), roughness: 0.8 }), { fx: true });
   b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
   b.def('hydrant', mergeSurf([cylY(0.13, 0.16, 0.6, 0, 0.3, 0, 10), new THREE.SphereGeometry(0.14, 10, 6).translate(0, 0.6, 0), cylZ(0.06, 0.06, 0.42, 0, 0.38, 0, 8)]), std({ color: C(0xb8281c), roughness: 0.4, metalness: 0.4 }), { fx: true });

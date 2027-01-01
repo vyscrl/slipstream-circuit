@@ -106,6 +106,33 @@ function pedestrianFrames(avatar, bones) {
   return tex;
 }
 
+// bone matrices for this vertex, read from the animation texture
+const pedestrianSkin = influences => `  vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+  for (int i = 0; i < ${influences}; i++) {
+    float w = aWeight[i];
+    if (w <= 0.0) continue;
+    float x = aBone[i] * 3.0 + 0.5;
+    for (int f = 0; f < 2; f++) {
+      float k = w * (f == 0 ? 1.0 - aAnim.z : aAnim.z), y = ((f == 0 ? aAnim.x : aAnim.y) + 0.5) / uFrameSize.y;
+      r0 += k * texture2D(uFrames, vec2(x / uFrameSize.x, y));
+      r1 += k * texture2D(uFrames, vec2((x + 1.0) / uFrameSize.x, y));
+      r2 += k * texture2D(uFrames, vec2((x + 2.0) / uFrameSize.x, y));
+    }
+  }
+`;
+// the same pose seen from the sun, so the people near the car throw real walking shadows
+function pedestrianDepth(frames, size, influences) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uFrames = { value: frames }; sh.uniforms.uFrameSize = { value: size };
+    sh.vertexShader = 'attribute vec4 aBone, aWeight; attribute vec3 aAnim; uniform sampler2D uFrames; uniform vec2 uFrameSize;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', `${pedestrianSkin(influences)}
+  vec4 bind = vec4(position, 1.0); vec3 transformed = vec3(dot(r0, bind), dot(r1, bind), dot(r2, bind));`);
+  };
+  m.customProgramCacheKey = () => 'pedestrian-depth-' + influences;
+  return m;
+}
+
 function pedestrianMaterial(map, frames, size, influences) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0, side: THREE.DoubleSide,
     emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.07 });
@@ -121,19 +148,7 @@ varying vec3 vTop, vLegs, vLit, vRim;
 varying float vBindY;
 ` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `
-  vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
-  for (int i = 0; i < ${influences}; i++) {
-    float w = aWeight[i];
-    if (w <= 0.0) continue;
-    float x = aBone[i] * 3.0 + 0.5;
-    for (int f = 0; f < 2; f++) {
-      float k = w * (f == 0 ? 1.0 - aAnim.z : aAnim.z), y = ((f == 0 ? aAnim.x : aAnim.y) + 0.5) / uFrameSize.y;
-      r0 += k * texture2D(uFrames, vec2(x / uFrameSize.x, y));
-      r1 += k * texture2D(uFrames, vec2((x + 1.0) / uFrameSize.x, y));
-      r2 += k * texture2D(uFrames, vec2((x + 2.0) / uFrameSize.x, y));
-    }
-  }
-  vec3 objectNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));`)
+${pedestrianSkin(influences)}  vec3 objectNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));`)
       .replace('#include <begin_vertex>', `
   vec4 bind = vec4(position, 1.0);
   vec3 transformed = vec3(dot(r0, bind), dot(r1, bind), dot(r2, bind));
@@ -199,6 +214,7 @@ function loadPedestrians() {
       const lod = (data, capacity, influences) => pedestrianInstances(crowd.scene,
         pedestrianGeometry(data, capacity, influences), pedestrianMaterial(map, frames, size, influences), capacity);
       const near = lod(avatar.near, PED_NEAR, 4);
+      near.castShadow = near.receiveShadow = true; near.customDepthMaterial = pedestrianDepth(frames, size, 4);
       crowd.avatars[slot] = {
         clips: avatar.clips, hand: avatar.hand, near, far: lod(avatar.far, PED_FAR, 2),
         frames: frames.image.data, bones: PEOPLE_DATA.bones, anchor: pedestrianAnchors(near.geometry),
@@ -377,7 +393,7 @@ function updatePedestrians(dt, view, ps) {
     };
     // walkers' patches stretch along the stride
     blob(person.x, person.z, heading, speed ? 0.78 : 0.9, speed ? 1.25 : 0.78, PED_Y + 0.014);
-    if (cast > 0.01) {
+    if (cast > 0.01 && !close) { // near people are in the real shadow map
       local.makeRotationY(castHeading).scale(V3(k, 1, castLength * k)).setPosition(person.x, PED_Y + 0.012, person.z);
       casts.setMatrixAt(casts.count++, local);
     }

@@ -132,35 +132,33 @@ void main(){
 
   // ---- lit windows: single rooms near, lit floors and wings far off ----
   float office=glassTower+corp;
-  float share=min(mix(0.05,0.36,uNight)*(0.45+1.1*s4),0.34);
+  float share=min(mix(0.05,0.36,uNight)*(0.2+1.2*s4*s4),0.34);
   float wing=h21(vec2(floor(id.x/5.0),id.y)+seed*71.0), room=h21(id+seed*157.0), flr=h21(vec2(id.y,seed*91.0));
   float onNear=step(1.0-share,mix(room*0.55+wing*0.45,flr*0.6+wing*0.4,office));
   float onMid=clamp(share+(mix(wing,flr,office)-0.5)*share*2.6,0.0,1.0);
   float blockLit=share*(0.4+1.2*h21(floor(vec2(id.x/11.0,cy/6.0))+seed*17.0));
   float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
-  vec3 lampC=mix(vec3(1.0,0.58,0.27),vec3(0.70,0.84,1.0),step(1.0-0.3-0.4*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
+  vec3 lampC=mix(vec3(1.0,0.58,0.27),vec3(0.70,0.84,1.0),step(1.0-0.12-0.3*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
   float win=step(0.1,uNight)*(0.15+uNight*1.5)*mix(1.0,0.62,smoothstep(0.4,1.6,max(wx,wy))); // distant windows bloom less
   vec3 lights=lampC*pane*on*win*(0.55+0.75*h21(id*1.7+seed))*(1.0-roof);
   float bay=mix(0.2+0.8*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.6,clamp(wx*2.0-0.4,0.0,1.0));
   lights*=bay*1.25*(1.0-0.4*office)*(1.0-0.7*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
   vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
-  float keep=glassTower>0.5?1.0:share*1.7;
+  float keep=glassTower>0.5?min(0.25+1.5*share,0.8):share*1.7;
   float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.4*office));
   gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
-  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.7,0.42),vec3(0.82,0.92,1.0),step(1.0-0.25-0.4*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
+  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.7,0.42),vec3(0.82,0.92,1.0),step(1.0-0.1-0.3*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
   lights=mix(lights,glow*gate*win*(glassTower>0.5?1.5:1.9)*(1.0-roof)*(1.0-mech),uPhoto);
   // lobby and shopfronts at the foot
   float lobby=(1.0-smoothstep(6.0,8.0,y))*(1.0-roof);
-  lights+=vec3(1.0,0.7,0.4)*lobby*pulse(u/4.0,0.1,0.9,fwidth(u/4.0))*(0.15+uNight);
+  lights+=vec3(1.0,0.7,0.4)*lobby*pulse(u/4.0,0.1,0.9,fwidth(u/4.0))*uNight*0.3*step(0.3,h21(vec2(floor(u/12.0),seed)));
 
   // ---- crown light, a blade of colour and the odd media wall ----
   float top=step(vFace.z-2.2,vFace.y)*step(towerH-4.0,y+2.2)*(1.0-roof);
-  lights+=uCrown*top*step(0.55,fract(seed*41.0))*(0.25+uNight*2.2);
-  float blade=step(0.86,fract(seed*17.9))*pulse(u/23.0+0.5,0.485,0.515,fwidth(u/23.0))*(1.0-roof)*step(60.0,towerH);
-  lights+=uCrown*blade*uNight*1.7;
-  if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.91 && towerH>70.0){
+  lights+=mix(vec3(1.0,0.72,0.42),uCrown,0.25)*top*step(0.86,fract(seed*41.0))*uNight*0.9; // a few crowns are floodlit
+  if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
     float band=vn(vec2(q.x*2.2+uTime*0.12,q.y*3.0-uTime*0.21)+seed*20.0);

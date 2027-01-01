@@ -10,7 +10,7 @@ function placeMaterials() {
   const skin = (set, m, o) => weathered(m, set, o);
   return {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
-    stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
+    stone: skin('stone', floodlit(0xb3a58a, 0.12), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
     gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
     hill: forest(), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
@@ -40,7 +40,7 @@ function landmark(scene, M, s, lat) {
     for (const [name, list] of parts) { const m = new THREE.Mesh(mergeSurf(list, 1 / 26), M[name]); m.receiveShadow = true; m.castShadow = m.material.isMeshStandardMaterial; group.add(m); }
     scene.add(group); PLACES.groups.push({ g: group, x: q.x, z: q.z });
   };
-  return { group, add, box, cyl, strut, panel, done, q };
+  return { group, add, box, cyl, strut, panel, done, q, M };
 }
 
 function textPanel(w, h, bg, fg, lines, font = 'bold') {
@@ -370,16 +370,22 @@ function placeWalls(scene, M) {
   }
 }
 
-function cullPlaces(x, z) { for (const p of PLACES.groups) p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < 620 * 620; }
+function cullPlaces(x, z) {
+  for (const p of PLACES.groups) {
+    p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < 620 * 620 && !CM.chunks.get(p.modelChunk)?.live;
+  }
+}
 
 // Shared window bays keep the street-facing detail to one draw per material.
 function buildNycKit(scene, M) {
+  const importBlock = cityModelsEnabled();
+  if (importBlock) claimBlock(8, 109, 1, 1.6);
   const sites = [[16, 4], [33, 5], [50, 4], [67, 6], [84, 5], [101, 4]];
   const shell = new THREE.Group();
   shell.name = 'Central Park South storefronts';
   scene.add(shell);
   const center = posAt(56, 15.1);
-  PLACES.groups.push({ g: shell, x: center.x, z: center.z });
+  PLACES.groups.push({ g: shell, x: center.x, z: center.z, modelChunk: importBlock ? 0 : undefined });
   const front = [], signs = [], apartments = [[], []];
   for (const [s, floors] of sites) {
     const q = posAt(s, 15.1), angle = Math.atan2(-q.tz, q.tx);

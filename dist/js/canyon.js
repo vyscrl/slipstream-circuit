@@ -114,18 +114,37 @@ function kitBuilder(scene) {
   return {
     def(key, geo, mat, opts = {}) { kit[key] = { geo, mat, opts }; },
     mat: key => kit[key].mat,
-    put(s, key, x, y, z, ry, sx, sy, sz, color) {
-      const c = Math.floor((((s % W.L) + W.L) % W.L) / CHUNK); let ch = chunks.get(c); if (!ch) chunks.set(c, ch = {});
-      o.position.set(x, y, z); if (ry instanceof THREE.Euler) o.rotation.copy(ry); else o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); (ch[key] || (ch[key] = [])).push({ m: o.matrix.clone(), c: color });
+    put(s, key, x, y, z, ry, sx, sy, sz, color, fallback = false) {
+      const c = Math.floor((((s % W.L) + W.L) % W.L) / CHUNK);
+      let ch = chunks.get(c);
+      if (!ch) chunks.set(c, ch = { street: {}, fallback: {} });
+      const batch = fallback ? ch.fallback : ch.street;
+      o.position.set(x, y, z);
+      if (ry instanceof THREE.Euler) o.rotation.copy(ry); else o.rotation.set(0, ry, 0);
+      o.scale.set(sx, sy, sz); o.updateMatrix();
+      (batch[key] || (batch[key] = [])).push({ m: o.matrix.clone(), c: color });
     },
-    finish() {
+    finish(fallbacks) {
       let total = 0;
+      const addBatches = (g, batch) => {
+        for (const [key, list] of Object.entries(batch)) {
+          const k = kit[key], m = new THREE.InstancedMesh(k.geo, k.mat, list.length);
+          const tinted = list.some(e => e.c);
+          list.forEach((e, i) => { m.setMatrixAt(i, e.m); if (tinted) m.setColorAt(i, e.c || WHITE); });
+          m.frustumCulled = false; m.receiveShadow = !!k.opts.recv;
+          if (k.opts.order) m.renderOrder = k.opts.order;
+          if (k.opts.fx) m.userData.fx = true;
+          g.add(m); total += list.length;
+        }
+      };
       for (const [c, ch] of chunks) {
         const g = new THREE.Group(), q = posAt((c + 0.5) * CHUNK, 0);
-        for (const key in ch) {
-          const k = kit[key], list = ch[key], m = new THREE.InstancedMesh(k.geo, k.mat, list.length);
-          list.forEach((e, i) => { m.setMatrixAt(i, e.m); if (e.c) m.setColorAt(i, e.c); });
-          m.frustumCulled = false; m.receiveShadow = !!k.opts.recv; if (k.opts.order) m.renderOrder = k.opts.order; if (k.opts.fx) m.userData.fx = true; g.add(m); total += list.length;
+        addBatches(g, ch.street);
+        if (fallbacks && Object.keys(ch.fallback).length) {
+          const fallback = new THREE.Group();
+          addBatches(fallback, ch.fallback);
+          g.add(fallback);
+          fallbacks.set(c, fallback);
         }
         scene.add(g); CY.chunks.push({ g, x: q.x, z: q.z });
       }
@@ -148,21 +167,21 @@ void main(){ float d=length(vV); float edge=pow(abs(dot(normalize(vN),vV/d)),2.2
 // ---------- one street, ten cities: facade mix, heights, shopfronts, furniture and paving per map ----------
 // Extra wall styles (same shader as architecture.js, different proportions and paint).
 Object.assign(FACADES, {
-  tokyoWhite: Object.assign({}, FACADES.tile, { base: 0xf0eee8, frame: 0x2a3440, ww: 2.45, wh: 1.45, lit: 0.55 }),
-  londonRed: Object.assign({}, FACADES.brownstone, { base: 0x9c4434, frame: 0xf2efe6, trim: 'trimLime', sill: 0xe8e2d0 }),
-  stucco: Object.assign({}, FACADES.limestone, { wall: 'plaster', base: 0xece7d8, frame: 0x17191c, sill: 0xb8ac90 }),
-  sand: Object.assign({}, FACADES.limestone, { base: 0xecd2a0, frame: 0x6a4a22, sill: 0xf4e2b8, ww: 1.3, wh: 2.6 }),
-  hkMint: Object.assign({}, FACADES.tile, { base: 0x8fc2ae, lit: 0.5, extra: 'ac' }),
-  hkRose: Object.assign({}, FACADES.tile, { base: 0xd99a90, lit: 0.5, extra: 'balcony' }),
-  sfSage: Object.assign({}, FACADES.pastel, { base: 0xa8c4a8, extra: 'sills' }),
-  sfBlue: Object.assign({}, FACADES.pastel, { base: 0x9cb8d8, extra: 'sills' }),
-  sfButter: Object.assign({}, FACADES.pastel, { base: 0xf0d890, extra: 'sills' }),
-  decoPink: Object.assign({}, FACADES.deco, { base: 0xf8b4b8, frame: 0xffffff }),
-  decoAqua: Object.assign({}, FACADES.deco, { base: 0x9ce4d8, frame: 0xffffff }),
-  rioSun: Object.assign({}, FACADES.pastel, { base: 0xf6c23c }),
-  rioCoral: Object.assign({}, FACADES.pastel, { base: 0xe8704c }),
-  rioTeal: Object.assign({}, FACADES.pastel, { base: 0x2fa89a }),
-  sandstone: Object.assign({}, FACADES.limestone, { base: 0xd8a868, frame: 0xf2ecdc }),
+  tokyoWhite: Object.assign({}, FACADES.tile, { base: 0xc9c6bd, frame: 0x2a3440, ww: 2.35, wh: 1.45, lit: 0.4, paints: [0xc9c6bd, 0xb5b2aa, 0xbfb7a6, 0x9fa09c] }),
+  londonRed: Object.assign({}, FACADES.brownstone, { wall: 'brick', base: 0x84402f, frame: 0xd9d5c9, sill: 0xc4bba6, mx: 2, paints: [0x84402f, 0x73382b, 0x8f5238, 0x9a8460] }),
+  stucco: Object.assign({}, FACADES.limestone, { wall: 'plaster', base: 0xcfc8b6, frame: 0x17191c, sill: 0xc2b9a2, paints: [0xcfc8b6, 0xd6d0c2, 0xbdb39c, 0xc8bda6] }),
+  sand: Object.assign({}, FACADES.limestone, { base: 0xc8ac7c, frame: 0x4a3620, sill: 0xd0b88c, ww: 1.25, wh: 2.6, paints: [0xc8ac7c, 0xb89a6c, 0xd2ba92] }),
+  hkMint: Object.assign({}, FACADES.tile, { base: 0x8ea397, lit: 0.42, extra: 'ac', paints: [0x8ea397, 0xa39e90, 0x7f8f8a] }),
+  hkRose: Object.assign({}, FACADES.tile, { base: 0xb08c82, lit: 0.42, extra: 'balcony', paints: [0xb08c82, 0xa89c88, 0x94786c] }),
+  sfSage: Object.assign({}, FACADES.pastel, { base: 0x9cab98, extra: 'sills', paints: [0x9cab98, 0x8a9a8c, 0xb4b8a4] }),
+  sfBlue: Object.assign({}, FACADES.pastel, { base: 0x92a4b4, extra: 'sills', paints: [0x92a4b4, 0x7c8c9a, 0xa9b4ba] }),
+  sfButter: Object.assign({}, FACADES.pastel, { base: 0xd6c492, extra: 'sills', paints: [0xd6c492, 0xcbb488, 0xded2ac] }),
+  decoPink: Object.assign({}, FACADES.deco, { base: 0xe0b6ac, frame: 0xe6e2d8, paints: [0xe0b6ac, 0xe3c3b2, 0xd9a89c, 0xe6ddd0] }),
+  decoAqua: Object.assign({}, FACADES.deco, { base: 0xa9cdc4, frame: 0xe6e2d8, paints: [0xa9cdc4, 0xbcd6d2, 0xc9dccb, 0xe2dccb] }),
+  rioSun: Object.assign({}, FACADES.pastel, { base: 0xd6b060, paints: [0xd6b060, 0xd9c08a, 0xcaa35a] }),
+  rioCoral: Object.assign({}, FACADES.pastel, { base: 0xc27c62, paints: [0xc27c62, 0xcc9478, 0xb56c56] }),
+  rioTeal: Object.assign({}, FACADES.pastel, { base: 0x6c9c94, paints: [0x6c9c94, 0x8cb0a6, 0x5d8a8c] }),
+  sandstone: Object.assign({}, FACADES.limestone, { base: 0xb88e5c, frame: 0xd2ccbc, sill: 0xbf9868, paints: [0xb88e5c, 0xa87f50, 0xc49f6e] }),
 });
 Object.assign(CITY_FACADES, {
   tokyo: ['tokyoWhite', 'tile', 'glassDark', 'glassDark', 'office', 'tokyoWhite'],
@@ -314,8 +333,8 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
     const pt = out.planter = make(); pt.box(1.8, 0.55, 0.6, 0, 0.28, 0, '#6a4428'); for (let i = 0; i < 16; i++) pt.ball(0.14 + r() * 0.12, -0.75 + r() * 1.5, 0.68 + r() * 0.16, (r() - 0.5) * 0.3, ['#4c7c3a', '#3c6a34', '#e8a0b8', '#d8d040'][i % 4]);
   } else if (id === 'miami') {
     const fn = out.fin = make(), fg = out.finGlow = make(); // deco tower fin with neon
-    fn.box(0.55, 11, 0.7, 0, 9.3, 0, '#fff0e8'); fn.box(0.95, 8.6, 0.42, 0, 8.1, -0.1, '#f8b0b8'); fn.box(1.35, 6.4, 0.22, 0, 7.0, -0.2, '#9ce4d8'); fn.ball(0.32, 0, 15.1, 0, '#fff0e8');
-    for (const x of [-0.19, 0.19]) fg.box(0.06, 10.6, 0.06, x, 9.3, 0.37, x < 0 ? '#ff3a9a' : '#20e8e0', 3.4);
+    fn.box(0.55, 11, 0.7, 0, 9.3, 0, '#fff0e8'); fn.box(0.95, 8.6, 0.42, 0, 8.1, -0.1, '#dfc4b8'); fn.box(1.35, 6.4, 0.22, 0, 7.0, -0.2, '#b8cec6'); fn.ball(0.32, 0, 15.1, 0, '#fff0e8');
+    fg.box(0.035, 10.4, 0.035, 0, 9.3, 0.38, '#ff8fc0', 1.5); // one slim tube up the middle
     const um = out.umbrella = make(); um.cyl(0.4, 0.4, 0.04, 0, 0.74, 0, '#f4f0e8', 14); um.cyl(0.03, 0.03, 2.3, 0, 1.15, 0, '#d8d8d8', 6); for (let i = 0; i < 10; i++) um.add(new THREE.ConeGeometry(1.2, 0.4, 3, 1, true, i / 10 * TAU, TAU / 10).translate(0, 2.4, 0), i % 2 ? '#fff4ee' : '#ff6a8a');
     for (const x of [-0.65, 0.65]) { um.box(0.42, 0.06, 0.42, x, 0.45, 0, '#20b8b0'); um.box(0.05, 0.45, 0.42, x + Math.sign(x) * 0.2, 0.7, 0, '#20b8b0'); um.box(0.36, 0.44, 0.04, x, 0.22, 0, '#d8d8d8'); }
   } else if (id === 'rio') {
@@ -394,7 +413,7 @@ function dressFront(put, has, o) {
   if (has.has('lanterns') && r() < 0.6) { run('lanterns', 3.0, R(0.55, 0.9)); covered = Infinity; }
   if (has.has('noren')) for (let i = 0; i < bays; i++) if (r() < 0.45) prop('noren', -width / 2 + bw * (i + 0.5), 0, 0.2);
   if (has.has('shed') && width > 8 && r() < 0.3) prop('shed', 0, 0, 1.75);
-  else if (has.has('stoop') && r() < 0.5) prop('stoop', along(), 0, 0.35);
+  else if (has.has('stoop') && r() < 0.5) along(); // a stoop belongs at a door, and every door here opens at the pavement
   if (has.has('hydrant') && r() < 0.45) prop('hydrant', along(), 0.15, kerb);
   if (has.has('news') && r() < 0.3) prop('news', along(), 0.15, kerb - 0.2);
   if (has.has('phone') && r() < 0.24) prop('phone', along(), 0.15, kerb - 0.3);
@@ -415,7 +434,7 @@ function dressFront(put, has, o) {
   if (has.has('bench') && r() < 0.3) prop('bench', along(), 0.15, kerb - 0.2, Math.PI);
   if (has.has('planter') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('planter', along(), 0.15, set > 1 ? R(set - 0.2, set + 0.6) : 0.55);
   // futuristic layer: lit floor lines, projected hologram adverts, running LED bands
-  if (look.bands && r() < look.bands) { const key = r() < 0.5 ? 'edgeA' : 'edgeB', every = 1 + (r() * 3 | 0); for (let y = 3.8 + 3.4 * every; y < top - 1; y += 3.4 * every) put(key, 0, y, 0.45, width - 0.2, 0.06, 0.06); }
+  if (look.bands && r() < look.bands) { r(); r(); } // were lit floor lines
   if (look.holo && r() < look.holo && top > 16) { const h = R(7, 12); put('holo', R(-width / 3, width / 3), R(7, Math.max(8, top - h)) + h / 2, 1.5, h / 4, h, 1, null, r() < 0.5 ? Math.PI / 2 : 0); }
   if (look.ticker && r() < look.ticker && width > 8) { const y = R(7.6, 11); put('metal', 0, y, 0.55, width - 0.2, 1.15, 0.2); put('ticker', 0, y, 0.67, width - 0.4, 0.85, 1); }
   return covered;
@@ -490,7 +509,10 @@ function buildCanyon(scene) {
       const floors = 5 + (r() * r() * 18 | 0);
       let top = BASE + floors * FH; const depth = 12, city = cityAt(mid), photo = pickFacade(city, r);
       const at = (u, out) => [q.x + ax * u + nx * out, q.z + az * u + nz * out];
-      const put = (key, u, y, out, sx, sy, sz, color, turn = 0) => { const p = at(u, out); b.put(mid, key, p[0], y, p[1], a + turn, sx, sy, sz, color); };
+      const put = claimFrontage(s, width, side, set, (key, u, y, out, sx, sy, sz, color, turn = 0, fallback = false) => {
+        const p = at(u, out);
+        b.put(mid, key, p[0], y, p[1], a + turn, sx, sy, sz, color, fallback);
+      });
       const bay = (style, u, y, out, color) => {
         const o = OPEN[style]; put(style + 'Wall', u, y, out, 1, 1, 1, color); put(style + 'Frame', u, y, out, 1, 1, 1);
         put('pane', u + (o[0] + o[1]) / 2, y + (o[2] + o[3]) / 2, out - DEPTH, o[1] - o[0], o[3] - o[2], 1);
@@ -499,7 +521,7 @@ function buildCanyon(scene) {
       let first = true; const height = () => (first ? (first = false, Math.pow(r(), look.tall)) : r());
       // held back until the furniture is placed: a scaffolding shed or lantern string replaces the awnings and canopy under it
       const front = [];
-      if (photo) { top = raiseFacade((...p) => front.push(p), photo, { width, base: BASE, city, r: height, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.45, width, BASE, depth - 0.2); }
+      if (photo) { top = raiseFacade((...p) => front.push(p), photo, { width, base: BASE, city, r: height, tint }); put('core', 0, BASE / 2, -depth / 2 - 0.8, width, BASE, depth - 1.7); }
       else put('core', 0, top / 2, -depth / 2 - 0.45, width, top, depth - 0.2);
       // what already stands on the ground floor: [key, u, y, out, sx, sy, sz]
       const low = front.filter(([key, , y, out, , sy, sz]) => key !== 'glowWall' && y - sy / 2 < 2.2 && out + sz / 2 > 0.1);
@@ -507,12 +529,11 @@ function buildCanyon(scene) {
       const entry = low.filter(([key, , , , sx]) => key === 'kit' && sx >= 1);
       const door = entry.length ? [Math.min(...entry.map(p => p[1] - p[4] / 2)), Math.max(...entry.map(p => p[1] + p[4] / 2))] : null;
       // each frontage gets its own mix: neon corner strips, balconies, giant screens, roof masts, a glass tower behind
-      if (r() < 0.4) { const k = r() < 0.5 ? 'edgeA' : 'edgeB'; for (const u of [-width / 2 + 0.12, width / 2 - 0.12]) put(k, u, BASE + (top - BASE) / 2, 0.55, 0.1, top - BASE, 0.1); put(k, 0, top + 0.56, 0.6, width, 0.09, 0.09); }
-      else if (r() < 0.3) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, BASE + FH * (1 + (r() * 3 | 0)), 0.62, width - 0.4, 0.07, 0.07);
+      if (r() < 0.4) r(); else if (r() < 0.3) { r(); r(); } // were light strips; the street's dice still count them
       if (!photo && r() < 0.32) { const col = r() * bays | 0; for (let f = 1; f < Math.min(floors, 9); f++) if (r() < 0.7) put('balcony', -width / 2 + BW * (col + 0.5), BASE + FH * f + 0.02, 0.1, 1, 1, 1); }
       if (r() < look.screen && floors > 5 && width > 8) { const sw = Math.min(width - 1, R(7, 11)); wallBillboard(put, 'screen' + (r() * 4 | 0), R(10, Math.max(10.5, Math.min(top - 4, 20))), sw); }
       if (r() < 0.5) { const u = R(-width / 3, width / 3), h = R(3, 9); put('pipe', u, top + h / 2, -1.2, 0.14, h, 0.14); put('beacon', u, top + h, -1.2, 0.28, 0.28, 0.28); }
-      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); put(pick(CITY_FACADES[city]), R(-3, 3), th / 2, -depth - R(12, 26), tw, th, tw * 0.8, tints[0]); if (r() < 0.5) put(r() < 0.5 ? 'edgeA' : 'edgeB', 0, th, -depth - 12, tw, 0.25, 0.25); }
+      if (r() < 0.45) { const th = R(46, 120), tw = R(9, 18); const k = pick(CITY_FACADES[city]), u = R(-3, 3), back = -depth - R(12, 26); backTower(put, k, u, th, back, tw, tw * 0.8); if (r() < 0.5) r(); }
       r(); const bare = r() < 0.3; // two draws the street layout depends on
       const paint = C(look.join ? look.join[Math.floor(mid / 7) % look.join.length] : '#2a2f33');
       colliderAdd({ kind: 'box', x: q.x - nx * depth / 2, z: q.z - nz * depth / 2, hw: width / 2, hd: depth / 2, c: Math.cos(a), s: Math.sin(a) });
@@ -520,32 +541,16 @@ function buildCanyon(scene) {
         for (let i = 0; i < bays; i++) bay(st, -width / 2 + BW * (i + 0.5), BASE + FH * (f + 0.5), 0, tint);
         if (f % (st === 'panel' ? 5 : 3) === 0) put('ledge', 0, BASE + FH * f, 0.22, width, 0.24, 0.5);
       }
-      // Low storefronts change profiles independently of the tower's window grid.
-      const frontage = Math.floor(mid / 10) % 4;
-      if (frontage === 0) {
-        put('ledge', 0, BASE + 0.24, 0.28, width, 0.42, 0.55);
-        for (let i = 0; i <= bays; i++) put(st + 'Wall', -width / 2 + BW * i, BASE / 2, 0.22, 0.16, 1, 1, tint);
-      } else if (frontage === 2) {
-        for (let i = 0; i < bays; i += 2) {
-          const u = -width / 2 + BW * (i + 0.5);
-          if (blocked(u - BW / 2 + 0.15, u + BW / 2 - 0.15)) continue;
-          put('joinery', u, 0.45, 0.34, BW - 0.42, 0.9, 0.24, paint);
-          put('ledge', u, 0.93, 0.36, BW - 0.3, 0.085, 0.36);
-        }
-      }
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
-      else put(FACADES[photo].trim, 0, BASE + 0.05, 0.3, width, 0.34, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
       for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
-      for (let i = 0; i < bays; i++) { // ground floor
+      shopFronts(put, { width, bays, bw: BW, span: shopSpan, city, blocked, door });
+      for (let i = 0; i < bays; i++) { // what stands in front of them
         const u = -width / 2 + BW * (i + 0.5);
-        put('storefront', u, 1.55, -0.12, BW - 0.34, 2.75, 1);
-        put('joinery', u - BW / 2, 1.6, 0.06, 0.26, 3.2, 0.3, paint); put('joinery', u, 3.02, 0.02, BW, 0.2, 0.22, paint); put('ledge', u, 0.1, 0.12, BW, 0.2, 0.3);
-        put('joinery', u - 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put('joinery', u + 0.5, 1.5, -0.04, 0.07, 2.8, 0.1, paint); put(st + 'Wall', u, BASE - 0.28, 0.1, 1, 0.17, 1, tint);
         if (r() < 0.14) { if (!blocked(u + 0.1, u + 1.1) && !onParked(at, u + 0.1, u + 1.1, 0.1, 0.82)) { put('metal', u + 0.6, 1.0, 0.45, 1.0, 2.0, 0.7); put('vend', u + 0.6, 1.05, 0.81, 0.86, 1.75, 1); } }
         else if (r() < 0.3) for (let c = 0, n = 1 + (r() * 4 | 0); c < n; c++) { const sz = R(0.35, 0.75), crate = r() < 0.55, cu = u + R(-1.2, 1.2), out = R(0.35, 0.9), turn = crate ? R(-0.5, 0.5) : R(0, 3); if (!blocked(cu - sz / 2, cu + sz / 2) && !onParked(at, cu - sz / 2, cu + sz / 2, out - sz / 2, out + sz / 2)) put(crate ? 'crate' : 'bag', cu, sz * (crate ? 0.5 : 0.34), out, sz, sz, sz, null, turn); }
         r(); if (!bare) r(); // were this file's canopy slab and awning; raiseFacade draws both now
-        if (r() < 0.12) put(pick(['tubeR', 'tubeC', 'tubeA']), u, 3.86, 0.4, BW - 0.6, 0.09, 0.09);
+        if (r() < 0.12) r(); // was a tube lamp
       }
       if (!photo) for (let i = 0, n = bays * 2; i < n; i++) { const f = r() * floors | 0; const u = -width / 2 + BW * ((r() * bays | 0) + 0.5) + R(-0.6, 0.6), y = BASE + FH * f + 0.45; put('ac', u, y, 0.3, 0.9, 0.6, 0.55); put('fan', u + 0.14, y, 0.585, 1, 1, 1); put('metal', u, y - 0.36, 0.3, 1.0, 0.05, 0.6); }
       if (!photo) for (let x = -width / 2 + 0.2; x < width / 2; x += 0.55) put('dentil', x, top - 0.12, 0.3, 0.22, 0.24, 0.45);
@@ -602,7 +607,7 @@ function buildCanyon(scene) {
   W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.86, l.hz, 0, 0.6, 0.08, 0.6); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
   if (W.map.city) buildPlaces(scene);
   buildBillboards(scene);
-  b.finish();
+  b.finish(CM.fallback);
   // the street never moves: do not recompose thousands of matrices every frame
   for (const c of CY.chunks) c.g.traverse(o => { if (o.isInstancedMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); } });
   CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
@@ -912,7 +917,7 @@ function cullChunks(view, far, detail) { // only the blocks this camera can see;
 function updateCanyon(dt, view, ps) {
   CY.time += dt; CY.refl.u.uReflT.value = CY.time;
   SIGN_SPILL.opacity = 0.05 + 0.45 * (W.tod ? W.tod.night : 1);
-  FAC_U.uTime.value = CY.time; FAC_U.uWin.value = 0.12 + (W.tod ? W.tod.win : 1) * 0.95;
+  FAC_U.uTime.value = CY.time; if (W.sun) FAC_U.uSunV.value.copy(W.sun.position).sub(W.sun.target.position).normalize(); FAC_U.uWin.value = 0.12 + (W.tod ? W.tod.win : 1) * 0.95;
   const cam = view.position; cullChunks(view, 310, 130); cullPlaces(cam.x, cam.z); updateScenery(dt, view, ps);
   W.camX = cam.x; W.camZ = cam.z; updateBillboards(dt); updateHeadBeams();
   if (CY.ticker) CY.ticker.offset.x = (CY.time * 0.045) % 1;

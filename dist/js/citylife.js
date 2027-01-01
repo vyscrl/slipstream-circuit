@@ -86,7 +86,10 @@ function seaMaterial() {
     void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
     }`,
-    fragmentShader: `${PHOTO_SKY_GLSL}
+    fragmentShader: `${SKY_PHOTO_SAMPLE}
+    uniform sampler2D uPicA,uPicB;
+    uniform float uOffA,uOffB,uFade,uPic,uGain,uTintK;
+    uniform vec3 uTint,uGlow;
     uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uWave; varying vec3 vW;
     #include <fog_pars_fragment>
     void main(){
@@ -102,6 +105,7 @@ function seaMaterial() {
         float light=dot(reflected,vec3(0.2126,0.7152,0.0722));
         sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.77);
       }
+      sky+=uGlow*exp(-R.y*6.0)*0.52;
       float f=0.04+0.96*pow(1.0-max(dot(n,V),0.0),5.0);
       vec3 deep=mix(vec3(0.012,0.055,0.075),vec3(0.004,0.012,0.028),uNight)+uTop*0.06;
       vec3 c=mix(deep,sky*0.85,clamp(f,0.0,0.9));

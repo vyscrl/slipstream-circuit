@@ -2,17 +2,76 @@
 // ---------- photographs: a real sky overhead and real facades on the far city (assets: photo-world.js) ----------
 // Loads after weather.js (sky) and skyline.js (FAR_U). Everything keeps its drawn look until the images arrive.
 
-// hour: [photograph, brightness, colour kept from the hour's own palette, share of the photograph, how much of that colour is the sun's]
-const SKY_PICS = {
-  Morning: ['day', 1.0, 0.3, 0.92], Midday: ['day', 1.0, 0.0, 0.95], Sunset: ['sunset', 0.95, 0.2, 0.92], Night: ['night', 0.16, 0.7, 0.8],
-  Downpour: ['grey', 0.34, 0.65, 0.85], Dawn: ['sunset', 0.9, 0.35, 0.9], 'Golden Hour': ['day', 1.15, 0.5, 0.95, 0.75], 'Blue Hour': ['sunset', 0.28, 0.65, 0.85],
-  Overcast: ['grey', 0.9, 0.0, 0.95], Fog: ['grey', 0.95, 0.25, 0.55], 'Neon Night': ['night', 0.2, 0.8, 0.75], 'Neon Sunset': ['sunset', 0.75, 0.4, 0.85],
-  'Rio Dusk': ['sunset', 0.7, 0.3, 0.9], 'Tokyo Rain': ['grey', 0.16, 0.85, 0.8], 'New York Night': ['sunset', 0.22, 0.5, 0.88], 'Bay Fog': ['sunset', 0.9, 0.5, 0.75],
-  'Miami Twilight': ['sunset', 0.7, 0.4, 0.85], 'Skyway Blue': ['dusk', 0.3, 0.6, 0.8],
+// LIGHT LOOKS. Every hour in TODS (world.js) gets a sky photograph and a handful of light levels here, by name.
+// Another file can light its own hour without touching this one: put the same keys in a `look` object on its TODS row,
+// for example { name: 'New York Night', ..., look: { sky: 'evening', level: 0.012, glow: '#ff9a5a', glowI: 0.05 } }.
+// A row with no look and no entry here gets the plain night or day one.
+//   sky    picture in js/skies/ (SKY_META lists them)
+//   level  average brightness of that sky, in the same units as sunI. About 0.9 by day, 0.3 at dusk, 0.01-0.03 at night
+//   tint, tintK   colour the picture is pulled towards, and how far (0 leaves the photograph alone)
+//   glow, glowI   light the city throws up at the bottom of the sky, and how strong
+//   stars  0-1
+//   moon   most the directional light may reach at night (0.24)
+//   fill   multiplies the hemisphere light (the row's hemiI); env multiplies the lit street in reflections after dark
+//   bloom  multiplies the bloom; lamps multiplies the lamp pools and shop light drawn on the road and pavement
+// LIGHT holds live multipliers on top of all that, for a map or an event: set LIGHT.ambient = 0.6 at any time.
+const LIGHT = { ambient: 1, sky: 1, sun: 1, bloom: 1, lamps: 1, exposure: 1 };
+const LOOKS = {
+  Morning: { sky: 'morning', level: 0.8 }, Midday: { sky: 'day', level: 0.85 }, Overcast: { sky: 'overcast', level: 0.8 },
+  'Golden Hour': { sky: 'golden', level: 0.6 }, Fog: { sky: 'white', level: 0.75 },
+  Dawn: { sky: 'miami', level: 0.55, tint: '#ffc8b0', tintK: 0.15, glow: '#ffb48a', glowI: 0.06 }, Sunset: { sky: 'desert', level: 0.42, tint: '#ffb080', tintK: 0.24 },
+  'Rio Dusk': { sky: 'rio', level: 0.3, tint: '#ffb890', tintK: 0.1, glow: '#ff9a5a', glowI: 0.05 },
+  'Bay Fog': { sky: 'bay', level: 0.5, tint: '#ffd8b8', tintK: 0.1 }, 'Neon Sunset': { sky: 'neonset', level: 0.3, tint: '#ff9c78', tintK: 0.3 },
+  Night: { sky: 'night', level: 0.016, tint: '#8ea6e0', tintK: 0.6, glow: '#ffa66a', glowI: 0.05, stars: 1 },
+  Downpour: { sky: 'rain', level: 0.05, tint: '#8fb0ba', tintK: 0.5, glow: '#d8a468', glowI: 0.09 },
+  'Blue Hour': { sky: 'dusk', level: 0.07, tint: '#7f9cf0', tintK: 0.45, glow: '#ffb080', glowI: 0.06, stars: 0.35 },
+  'Skyway Blue': { sky: 'dusk', level: 0.04, tint: '#7f9cf0', tintK: 0.5, glow: '#c08cff', glowI: 0.05, stars: 0.5 },
+  'Neon Night': { sky: 'rain', level: 0.016, tint: '#9c9ce0', tintK: 0.5, glow: '#ff9a84', glowI: 0.07 },
+  'Tokyo Rain': { sky: 'rain', level: 0.018, tint: '#94a4dc', tintK: 0.5, glow: '#ff9c94', glowI: 0.08 },
+  'New York Night': { sky: 'evening', level: 0.014, tint: '#8c9ccc', tintK: 0.65, glow: '#ffa468', glowI: 0.07, stars: 0.25 },
+  'Miami Twilight': { sky: 'miami', level: 0.05, tint: '#7c84e8', tintK: 0.5, glow: '#ff6c9c', glowI: 0.12, stars: 0.4 },
+  'Miami Night': { sky: 'miami', level: 0.026, tint: '#6c7ce8', tintK: 0.6, glow: '#ff5c9c', glowI: 0.1, stars: 0.6 },
 };
+// where each picture's sun stands (share of its width, and height), its horizon and mid-sky colours against a mean of 1,
+// and how bright its sun is. Printed by tools/bake-skies.py.
+const SKY_META = {
+  day: { sun: 0.594, el: 0.75, hor: [0.967, 1.048, 1.286], mid: [0.591, 0.756, 1.257], peak: 11902 },
+  morning: { sun: 0.599, el: 0.63, hor: [0.968, 1.038, 1.095], mid: [1.070, 1.176, 1.355], peak: 5610 },
+  golden: { sun: 0.637, el: 0.14, hor: [2.147, 2.610, 2.746], mid: [1.021, 1.136, 1.427], peak: 14478 },
+  dawn: { sun: 0.513, el: 0.60, hor: [0.417, 0.462, 0.552], mid: [1.060, 1.091, 1.214], peak: 5 },
+  desert: { sun: 0.637, el: 0.10, hor: [1.575, 1.529, 1.487], mid: [0.998, 1.158, 1.619], peak: 935 },
+  rio: { sun: 0.610, el: 0.14, hor: [1.236, 1.133, 1.026], mid: [1.017, 1.285, 1.688], peak: 10 },
+  miami: { sun: 0.605, el: 0.04, hor: [1.531, 1.362, 1.246], mid: [0.986, 0.967, 1.377], peak: 21 },
+  bay: { sun: 0.599, el: 0.10, hor: [1.589, 1.461, 1.121], mid: [1.181, 1.220, 1.263], peak: 190 },
+  evening: { sun: 0.610, el: 0.30, hor: [0.994, 1.089, 1.056], mid: [1.002, 1.218, 1.411], peak: 10 },
+  neonset: { sun: 0.599, el: 0.14, hor: [1.577, 1.598, 1.199], mid: [0.796, 1.189, 1.477], peak: 178 },
+  night: { sun: 0.637, el: 0.24, hor: [1.951, 2.393, 2.802], mid: [1.005, 1.142, 1.551], peak: 18617 },
+  dusk: { sun: 0.605, el: 0.20, hor: [1.144, 0.767, 0.868], mid: [1.232, 1.116, 1.614], peak: 5 },
+  rain: { sun: 0.599, el: 0.63, hor: [0.975, 0.981, 1.017], mid: [0.955, 1.054, 1.208], peak: 10 },
+  overcast: { sun: 0.470, el: 0.57, hor: [0.528, 0.497, 0.467], mid: [0.931, 0.922, 0.924], peak: 3 },
+  grey: { sun: 0.583, el: 0.40, hor: [0.556, 0.596, 0.672], mid: [1.030, 1.095, 1.253], peak: 4 },
+  white: { sun: 0.255, el: 0.88, hor: [0.565, 0.566, 0.607], mid: [0.870, 0.891, 1.010], peak: 1 },
+};
+const lumOf = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+// the hour's row with its look worked in: haze, far city, sea and glass all take the photograph's own colours
+todCopy = (base => function (t) {
+  const c = base(t); if (t.look === null) return c;
+  const look = Object.assign({ tint: '#ffffff', tintK: 0, glow: '#ffa66a', glowI: 0, stars: 0, fill: lerp(1, 0.62, t.night), env: 1, bloom: 1, lamps: 1 },
+    LOOKS[t.name] || LOOKS[t.night > 0.6 ? 'Night' : 'Midday'], t.look), m = SKY_META[look.sky];
+  c.look = null; c.sky = look.sky; c.level = look.level; c.tint = C(look.tint); c.tintK = look.tintK; c.stars = look.stars;
+  c.tint.multiplyScalar(1 / Math.max(0.01, lumOf(c.tint)));
+  c.glow = C(look.glow).multiplyScalar(look.glowI); c.fill = look.fill; c.env = look.env; c.bloom = look.bloom; c.lamps = look.lamps;
+  const shade = (rgb, k) => { const q = new THREE.Color(rgb[0], rgb[1], rgb[2]), l = lumOf(q); return q.lerp(c.tint.clone().multiplyScalar(l), c.tintK).multiplyScalar(c.level * k); };
+  c.mid = shade(m.mid, 1); c.top = shade(m.mid, 0.8); c.hor = shade(m.hor, Math.min(1, 1.5 / lumOf({ r: m.hor[0], g: m.hor[1], b: m.hor[2] })));
+  // after dark the sun's place is taken by the moon: cool, and never strong enough to compete with the lamps
+  const dark = sstep(0.55, 0.85, t.night); c.sunI = lerp(c.sunI, Math.min(c.sunI, look.moon || 0.24), dark); c.sun.lerp(C('#a9bcf0'), dark * 0.75);
+  c.fog = c.hor.clone().add(c.glow.clone().multiplyScalar(0.22));
+  return c;
+})(todCopy);
 
 const PHOTO_SKY = { uPicA: { value: null }, uPicB: { value: null }, uOffA: { value: 0 }, uOffB: { value: 0 }, uFade: { value: 1 },
-  uPic: { value: 0 }, uGain: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTintK: { value: 0 } };
+  uPic: { value: 0 }, uGain: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTintK: { value: 0 }, uGlow: { value: new THREE.Color(0, 0, 0) },
+  uStars: { value: 0 }, uDisc: { value: 1 }, uEnv: { value: 0 } };
 const PHONE = window.matchMedia('(pointer: coarse)').matches; // half-size pictures there, to stay inside its memory
 
 function loadPhoto(uri, done) {
@@ -38,86 +97,150 @@ function loadFacades() {
 
 // ---- sky ----
 const SKY_LOADED = {}; // key: texture, or null while it decodes. Only the pictures on screen are kept.
-let skyPick = null, skyShown = null, skyFrom = null, skyStart = 0, skySettled = true;
-const skyMix = new THREE.Color();
-const photosHere = () => typeof PHOTO_WORLD !== 'undefined';
+let skyShown = null, skyStart = 0, skySettled = true;
+const PHOTO_SKIES = {}; // filled by js/skies/*.js, which work from file:// as well
 function needSky(key) {
-  if (!photosHere() || key in SKY_LOADED) return;
+  if (key in SKY_LOADED) return;
   SKY_LOADED[key] = null;
-  loadPhoto(PHOTO_WORLD.skies[key].map, t => {
+  const decode = () => loadPhoto(PHOTO_SKIES[key].map, t => {
     t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping;
     SKY_LOADED[key] = t;
   });
+  if (PHOTO_SKIES[key]) return decode();
+  const s = document.createElement('script'); s.src = 'js/skies/' + key + '.js'; s.onload = decode;
+  s.onerror = () => { delete SKY_LOADED[key]; };
+  document.head.appendChild(s);
 }
-// runs as the sky is drawn: swap in the hour's picture once it has decoded, then fade picture and grade together
+// runs as the sky is drawn: swap in the hour's picture once it has decoded, and fade to it
 function tickSky() {
-  if (!skyPick || !photosHere()) return;
-  const [key, gain, tintK, share, warm = 0] = skyPick;
+  const key = W.tod.sky, P = PHOTO_SKY, t = W.tod, now = performance.now();
+  if (!key) return;
   needSky(key);
-  const now = performance.now();
-  if (skyShown !== skyPick && SKY_LOADED[key]) {
-    const k = PHOTO_SKY.uFade.value;
-    skyFrom = skyShown ? { gain: PHOTO_SKY.g, tintK: PHOTO_SKY.uTintK.value, share: PHOTO_SKY.uPic.value, warm: PHOTO_SKY.w } : null;
-    if (PHOTO_SKY.b !== key) {
-      const from = !PHOTO_SKY.b ? key : k < 0.5 ? PHOTO_SKY.a : PHOTO_SKY.b;
-      PHOTO_SKY.a = from; PHOTO_SKY.b = key;
-      PHOTO_SKY.uPicA.value = SKY_LOADED[from] || SKY_LOADED[key]; PHOTO_SKY.uPicB.value = SKY_LOADED[key];
-    } else { PHOTO_SKY.a = key; PHOTO_SKY.uPicA.value = SKY_LOADED[key]; }
-    skyShown = skyPick; skyStart = skyFrom ? now : now - 2200; skySettled = false;
+  if (skyShown !== key && SKY_LOADED[key]) {
+    P.a = skyShown && SKY_LOADED[skyShown] ? skyShown : key; P.b = key;
+    P.uPicA.value = SKY_LOADED[P.a]; P.uPicB.value = SKY_LOADED[key]; P.uPic.value = 1;
+    skyStart = skyShown ? now : now - 2200; skyShown = key; skySettled = false;
   }
+  P.uGain.value = t.level * LIGHT.sky; P.uTint.value.copy(t.tint); P.uTintK.value = t.tintK; P.uGlow.value.copy(t.glow); P.uStars.value = t.stars;
   if (!skyShown) return;
-  const k = Math.min(1, (now - skyStart) / 2200), to = skyShown, mix = (a, b) => (skyFrom ? lerp(a, b, k) : b);
-  PHOTO_SKY.uFade.value = k;
-  PHOTO_SKY.g = mix(skyFrom && skyFrom.gain, to[1]); PHOTO_SKY.w = mix(skyFrom && skyFrom.warm, to[4] || 0);
-  PHOTO_SKY.uTintK.value = mix(skyFrom && skyFrom.tintK, to[2]); PHOTO_SKY.uPic.value = mix(skyFrom && skyFrom.share, to[3]);
-  const m = skyMix.copy(W.tod.mid).lerp(W.tod.sun, PHOTO_SKY.w), lum = Math.max(0.004, m.r * 0.2126 + m.g * 0.7152 + m.b * 0.0722);
-  PHOTO_SKY.uTint.value.setRGB(m.r / lum, m.g / lum, m.b / lum);
-  // the renderer multiplies by exposure / 0.6 before the filmic curve, so undo that for the photograph
-  PHOTO_SKY.uGain.value = PHOTO_SKY.g * 0.66 / W.tod.exp;
+  const k = P.uFade.value = Math.min(1, (now - skyStart) / 2200);
   // turn each photograph so its sun stands where the light comes from
   const az = Math.atan2(W.sunDir.z, W.sunDir.x) / TAU;
-  PHOTO_SKY.uOffA.value = PHOTO_WORLD.skies[PHOTO_SKY.a].sun - az; PHOTO_SKY.uOffB.value = PHOTO_WORLD.skies[PHOTO_SKY.b].sun - az;
+  P.uOffA.value = SKY_META[P.a].sun - az; P.uOffB.value = SKY_META[P.b].sun - az;
+  P.uDisc.value = SKY_META[P.b].peak > 100 ? 1 : 0;
   if (k === 1 && !skySettled) {
-    skySettled = true; PHOTO_SKY.a = PHOTO_SKY.b; PHOTO_SKY.uPicA.value = PHOTO_SKY.uPicB.value; PHOTO_SKY.uOffA.value = PHOTO_SKY.uOffB.value;
-    for (const old in SKY_LOADED) if (old !== PHOTO_SKY.b && SKY_LOADED[old]) { SKY_LOADED[old].dispose(); delete SKY_LOADED[old]; }
+    skySettled = true; P.a = P.b; P.uPicA.value = P.uPicB.value; P.uOffA.value = P.uOffB.value;
+    for (const old in SKY_LOADED) if (old !== P.b && SKY_LOADED[old]) { SKY_LOADED[old].dispose(); delete SKY_LOADED[old]; }
     setTimeout(() => { if (W.envRT) regenEnv(); }, 0); // reflections pick up the new sky, outside this draw
   }
 }
 
-// the pictures are 3 MB, so they are fetched after the game has started
+// the facades are 1.7 MB, so they are fetched after the game has started
 {
   const s = document.createElement('script'); s.src = 'js/photo-world.js';
-  s.onload = () => { loadFacades(); if (skyPick) needSky(skyPick[0]); };
+  s.onload = loadFacades;
   document.head.appendChild(s);
 }
 
-const PHOTO_SKY_GLSL = `uniform sampler2D uPicA, uPicB; uniform float uOffA, uOffB, uFade, uPic, uGain, uTintK; uniform vec3 uTint;
-vec3 skyPhoto(sampler2D s, float off, vec3 d){
+const SKY_PHOTO_SAMPLE = `vec3 skyPhoto(sampler2D s, float off, vec3 d){
   vec2 uv=vec2(fract(atan(d.z,d.x)/6.2831853+off), 1.0-(0.5-asin(clamp(d.y,-0.05,1.0))/3.14159265)/0.53);
-  return pow(texture2D(s,uv).rgb, vec3(2.2));
-}
-`;
-const PHOTO_SKY_MIX = `if(uPic>0.0){
-    vec3 p=mix(skyPhoto(uPicA,uOffA,d), skyPhoto(uPicB,uOffB,d), uFade);
-    float pl=dot(p,vec3(0.2126,0.7152,0.0722));
-    p=mix(p, pl*uTint, uTintK)*(1.0+1.6*smoothstep(0.7,1.0,pl))*uGain; // bright cloud edges and the sun still bloom
-    p+=uSun*pow(sd,40.0)*0.12;
-    c=mix(c,p,uPic);
-    c+=vec3(0.7,0.76,1.0)*uFlash*0.25;
+  vec3 e=pow(texture2D(s,uv).rgb, vec3(2.2)); return 4.0*e/max(1.0-e, vec3(0.065)); // bake-skies.py squeezed it with x/(x+4)
+}`;
+
+const SKY_PHOTO_FS = `varying vec3 vP; uniform vec3 uTop,uMid,uHor,uSun,uSunDir,uTint,uGlow; uniform float uNight,uTime,uFlash,uOffA,uOffB,uFade,uPic,uGain,uTintK,uStars,uDisc,uEnv;
+uniform sampler2D uPicA,uPicB,uNoise;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+${SKY_PHOTO_SAMPLE}
+void main(){
+  vec3 d=normalize(vP); float h=d.y, sd=max(dot(d,uSunDir),0.0);
+  vec3 c=mix(uHor,uMid,smoothstep(0.0,0.26,h)); c=mix(c,uTop,smoothstep(0.18,0.8,h));
+  float cloud=0.5;
+  if(uPic>0.0){
+    // the clouds slide slowly past; the air round the sun stays put, so the light never leaves its source
+    float turn=0.1*sin(uTime*0.0035)*(1.0-smoothstep(0.86,0.985,sd)); vec3 q=vec3(d.x*cos(turn)-d.z*sin(turn), d.y, d.x*sin(turn)+d.z*cos(turn));
+    vec3 p=mix(skyPhoto(uPicA,uOffA,q), skyPhoto(uPicB,uOffB,q), uFade);
+    cloud=dot(p,vec3(0.2126,0.7152,0.0722));
+    c=mix(p, cloud*uTint, uTintK)*uGain;
   }
-  // haze band`;
+  if(uEnv<0.5){
+    // sun, or a cratered moon once it is dark
+    float moon=smoothstep(0.7,0.95,uNight), disc=smoothstep(mix(0.99988,0.99982,moon),mix(0.99994,0.99986,moon),sd);
+    vec3 side=normalize(cross(uSunDir,vec3(0.0,1.0,0.0))); vec2 face=vec2(dot(d,side),dot(d,cross(side,uSunDir)))*55.0;
+    float sea=texture2D(uNoise,face*0.11+0.3).r;
+    c+=mix(uSun*24.0*uDisc*disc, vec3(0.95,0.97,1.0)*disc*(0.35+1.3*smoothstep(0.3,0.62,sea))*uStars, moon);
+    c+=mix(uSun*0.5*uDisc*(pow(sd,900.0)*1.5+pow(sd,60.0)*0.12), vec3(0.45,0.52,0.7)*uStars*(pow(sd,2600.0)*0.16+pow(sd,300.0)*0.035), moon);
+    if(h>0.03 && uStars>0.0){ // stars, hidden by anything bright
+      vec2 sg=d.xz/(h+0.4)*210.0; float sr=h21(floor(sg)), big=h21(floor(sg)+7.0);
+      float star=step(0.991,sr)*smoothstep(0.32,0.0,length(fract(sg)-0.5))*(0.25+1.1*big*big*big)*(0.75+0.25*sin(uTime*2.3+sr*90.0));
+      c+=vec3(0.85,0.92,1.0)*star*uStars*smoothstep(0.05,0.4,h)*(1.0-smoothstep(0.5,1.5,cloud))*0.55;
+    }
+  } else c=min(c,vec3(uGain*7.0+0.02)); // the sun itself is the directional light
+  float up=max(h,0.0);
+  c=mix(c,uHor,exp(-up*26.0)*0.75); // settles into the haze the far city fades to
+  c+=uGlow*(exp(-up*9.0)*0.6+exp(-up*2.6)*0.4)*(0.55+0.45*min(cloud,2.0)); // the city lights the air and the undersides
+  c+=vec3(0.5,0.55,0.75)*uFlash*(0.25+0.5*cloud);
+  if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,-0.3,h));
+  c+=c*(h21(gl_FragCoord.xy)-0.5)*0.02;
+  gl_FragColor=vec4(c,1.0);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+}`;
 
 buildSky = (base => function (scene) {
   base(scene);
   const m = W.sky.mat;
-  Object.assign(m.uniforms, PHOTO_SKY);
+  Object.assign(m.uniforms, PHOTO_SKY, { uNoise: { value: cloudNoise() }, uFlash: SKYFX.flash });
+  m.fragmentShader = SKY_PHOTO_FS;
   W.sky.mesh.onBeforeRender = tickSky;
-  m.fragmentShader = m.fragmentShader.replace('void main(){', PHOTO_SKY_GLSL + 'void main(){').replace('// haze band', PHOTO_SKY_MIX);
 })(buildSky);
+
+// ---- what shiny things see, and what fills the shade: the sky above, two rows of buildings and the ground ----
+const STREET_ENV = { scene: null, u: { uWall: { value: new THREE.Color() }, uFloor: { value: new THREE.Color() }, uLampA: { value: new THREE.Color() }, uLampB: { value: new THREE.Color() } } };
+function streetEnv() {
+  const E = STREET_ENV, t = W.tod;
+  if (!E.scene) {
+    E.scene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), W.sky.mat);
+    dome.onBeforeRender = () => { PHOTO_SKY.uEnv.value = 1; W.sky.mat.uniformsNeedUpdate = true; }; dome.onAfterRender = () => { PHOTO_SKY.uEnv.value = 0; };
+    const street = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: E.u, vertexShader: SKY_VS,
+      fragmentShader: `varying vec3 vP; uniform vec3 uWall,uFloor,uLampA,uLampB;
+      float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+      void main(){ vec3 d=normalize(vP); float a=atan(d.z,d.x)*3.1831+10.0, b=floor(a*1.7);
+        float roof=0.16+0.3*h21(vec2(b,3.0)); if(d.y>roof) discard;
+        vec3 c=uWall*(0.55+0.9*h21(vec2(b,7.0)))*(0.6+0.4*smoothstep(0.0,0.3,d.y));
+        vec2 w=vec2(a*6.0,d.y*42.0); float on=step(0.72,h21(floor(w)))*step(0.2,fract(w.x))*step(0.3,fract(w.y));
+        vec3 lit=mix(uLampA,uLampB,step(0.6,h21(floor(w)+9.0))); c+=lit*on*0.5;
+        float shop=smoothstep(-0.02,0.0,d.y)*(1.0-smoothstep(0.045,0.06,d.y)); c+=lit*shop*(0.4+1.6*h21(vec2(floor(a*3.0),1.0)));
+        if(d.y<0.0) c=uFloor+uLampA*0.05;
+        gl_FragColor=vec4(c,1.0);
+        #include <encodings_fragment>
+      }` }));
+    E.scene.add(dome, street);
+  }
+  // sunlit and shaded fronts mix; the floor is the road
+  const sun = t.sun.clone().multiplyScalar(t.sunI * LIGHT.sun), sky = t.mid.clone().lerp(t.hor, 0.4);
+  E.u.uWall.value.copy(sun).multiplyScalar(0.1).add(sky.clone().multiplyScalar(0.2));
+  E.u.uFloor.value.copy(sun).multiplyScalar(0.05).add(sky.clone().multiplyScalar(0.06));
+  const N = typeof CY !== 'undefined' && CY.neon, night = sstep(0.15, 0.9, t.night) * t.env, lamp = (out, m, base, k) => { out.copy(base); if (m) { const c = m.color, p = Math.max(c.r, c.g, c.b, 1e-3); out.lerp(new THREE.Color(c.r / p, c.g / p, c.b / p), 0.35); } out.multiplyScalar(k * night); };
+  lamp(E.u.uLampA.value, N && N.a[0], C('#ffb878'), 0.5); lamp(E.u.uLampB.value, N && N.b[0], C('#cfe0ff'), 0.42);
+  tickSky();
+  return E.scene;
+}
 
 applyTod = (base => function () {
   base();
-  const hour = TODS[W.todIdx];
-  skyPick = (hour && SKY_PICS[hour.name]) || skyPick;
-  if (skyPick) needSky(skyPick[0]);
+  const t = W.tod, k = t.fill * LIGHT.ambient;
+  if (t.sky) needSky(t.sky);
+  W.sun.intensity = t.sunI * LIGHT.sun; W.hemi.intensity = W.hemiBase = t.hemiI * k; W.renderer.toneMappingExposure = t.exp * LIGHT.exposure;
+  if (W.poolMat) W.poolMat.opacity *= 0.6;
 })(applyTod);
+
+// lamps are off by day: their real lights follow the same switch as the pools drawn on the road, and so does the
+// light that rides with the camera, which would otherwise wash the night out round the car
+updateCanyon = (base => function (dt, view, ps) {
+  base(dt, view, ps);
+  const t = W.tod, k = t.lamp * (t.lamps === undefined ? 1 : t.lamps) * LIGHT.lamps;
+  for (const p of CY.lights) p.intensity = 0.95 * k;
+  CY.key.intensity *= 0.3 * t.night;
+  CY.spill.material.color.setScalar(0.12 + 0.5 * t.night); // brake light on the road shows in the dark, not in the sun
+})(updateCanyon);

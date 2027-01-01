@@ -63,8 +63,10 @@ with new material masks and separate procedural wheels. Licences: [CC BY 4.0](ht
 # Photographs
 
 Facades from [ambientCG](https://ambientcg.com) (CC0 1.0): Facade001, 002, 018A, 018B, 019A, 019B, 020A, 020B.
-Skies from [Poly Haven](https://polyhaven.com/hdris) (CC0): Kloofendal 48d Partly Cloudy, Belfast Sunset, Qwantani Dusk 2,
-Qwantani Night and Kloofendal Overcast (pure sky versions). `tools/make-photo-world.sh` packs them into `dist/js/photo-world.js`.
+Skies from [Poly Haven](https://polyhaven.com/hdris) (CC0, pure sky versions): Kloofendal 48d and 38d Partly Cloudy,
+Table Mountain 2, Citrus Orchard Road, Rocky Ridge, Kloppenheim 06 and 07, Industrial Sunset 02, Drackenstein Quarry,
+Evening Road 01, Wasteland Clouds, Qwantani Night and Dusk 2, Overcast Soil, Kloofendal Overcast and Mud Road.
+`tools/make-photo-world.sh` packs the facades into `dist/js/photo-world.js` and each sky into `dist/js/skies/`.
 
 # People
 
@@ -125,3 +127,62 @@ Asphalt, pavement, kerb concrete, tyre tread, carbon weave and leather were gene
 
 Scanned colour, normal and roughness maps from [Poly Haven](https://polyhaven.com/textures) (CC0), resized and
 embedded: Brick Wall 006, Painted Plaster Wall, Large Sandstone Blocks 01 and Concrete Wall 008.
+
+## Interior panoramas
+
+Shop, lounge, office and apartment window panoramas from [Poly Haven](https://polyhaven.com/hdris) (CC0), cropped and packed by `tools/make-facade-photos.sh`.
+
+## City buildings
+The buildings along the streets (`dist/models/city/`), cut down to their street fronts, rescaled, simplified, recompressed and given window masks by `tools/bake-city.py`. Signs and lettering were removed or painted over where they showed a business.
+
+- **Whitehall Building** by [novusod](https://sketchfab.com/novusod), CC BY 4.0: https://sketchfab.com/3d-models/whitehall-building-d0db0e12b3484594a1c9eb35186b7c0f (`dist/models/city/whitehall.js`)
+- **Park Row Tower** by [novusod](https://sketchfab.com/novusod), CC BY 4.0: https://sketchfab.com/3d-models/park-row-tower-3d018adfed484cbc9511df10dfb45a9f (`dist/models/city/parkrow.js`)
+- **Agency Building** by [novusod](https://sketchfab.com/novusod), CC BY 4.0: https://sketchfab.com/3d-models/agency-building-28c14e8ba35c4e89b178ebf883d94df3 (`dist/models/city/agency.js`)
+- **Soda Factory** by [novusod](https://sketchfab.com/novusod), CC BY 4.0: https://sketchfab.com/3d-models/soda-factory-9a9eedff0d694219a6b22eb3317d1a66 (`dist/models/city/sodaworks.js`)
+- **115 N 1st Street** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/115-n-1st-street-83587cdd0dd045db8378def23d26cdaf (`dist/models/city/north115.js`)
+- **Fairfax-Parson Produce Company** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/fairfax-parson-produce-company-a934787b413346f4b7bdd9e78656528e (`dist/models/city/produce.js`)
+- **Adam Bros. Grocery Store** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/adam-bros-grocery-store-92202f6c70d0473bad9a09d1418a3436 (`dist/models/city/grocer.js`)
+- **Low-poly Old American brick building with shop.** by [Orzechu](https://sketchfab.com/Orzechu), CC BY 4.0: https://sketchfab.com/3d-models/low-poly-old-american-brick-building-with-shop-3170993b67ee4e58b27d69d5877f71bd (`dist/models/city/oldshop.js`)
+- **The Flour Exchange Building** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/the-flour-exchange-building-b4458d60292b4ecdaeba97f04e70c13d (`dist/models/city/flourex.js`)
+- **Fur-Tex Building** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/fur-tex-building-b779cf93c32e4d5fa22eb63f8058532b (`dist/models/city/furtex.js`)
+- **Loring Medical Building** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/loring-medical-building-9f4938b0477d4facbeea44a311f37a4f (`dist/models/city/medical.js`)
+- **LOW POLY - DERELICT FACTORY** by [Colin.Greenall](https://sketchfab.com/Colin.Greenall), CC BY 4.0: https://sketchfab.com/3d-models/low-poly-derelict-factory-4e033f90eaaa4e68931af60f0309f537 (`dist/models/city/feedmill.js`)
+- **New York style condominium** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/new-york-style-condominium-9359c41541814b968360fc4f3823892c (`dist/models/city/t_condo.js`)
+- **New York styled hi rise apartment building** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/new-york-styled-hi-rise-apartment-building-14e3d5743f7546d5bb7f3befc72c9057 (`dist/models/city/t_slab.js`)
+- **LaSalle Plaza** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/lasalle-plaza-80fbdb28a4cb40fe9f9ece1988fbcaed (`dist/models/city/t_lasalle.js`)
+- **CSD Building** by [novusod](https://sketchfab.com/novusod), CC BY 4.0: https://sketchfab.com/3d-models/csd-building-21c9b57e950a490ca84ddfe605402241 (`dist/models/city/t_csd.js`)
+- **Modern Low Rise Condo 1** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/modern-low-rise-condo-1-168f378f03f24f1280e76c824b3cf7fc (`dist/models/city/bands.js`)
+- **Low Rise Modern Condo 2** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/low-rise-modern-condo-2-2aaa4c5fb7c24e829973ea4576db41ba (`dist/models/city/terraces.js`)
+- **Low Rise Modern Condo 3** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/low-rise-modern-condo-3-9e891744efb04f359c88aaed25c0b53f (`dist/models/city/longblock.js`)
+- **Building Apartment 2** by [LowlyPoly](https://sketchfab.com/lowlypoly), CC BY 4.0: https://sketchfab.com/3d-models/building-apartment-2-305a61a885b24540af1c408b78a01b45 (`dist/models/city/townhall.js`)
+- **Contemporary Apartments 2 B** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/contemporary-apartments-2-b-0d928b4f665e4803adec4e80cec70ac1 (`dist/models/city/gallery.js`)
+- **Low rise wall to wall office building** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-1f341f8261af4fb6a0dc910c2aae37a6 (`dist/models/city/fins.js`)
+- **Low rise wall to wall office building** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/low-rise-wall-to-wall-office-building-be7583ca46f5411d8921ac85d8c33f3f (`dist/models/city/grid.js`)
+- **Mid rise wall to wall office building** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/mid-rise-wall-to-wall-office-building-4d2c3f3450ef4e849056b88b49873ce2 (`dist/models/city/plaza.js`)
+- **LOW POLY - ASIAN TOWER BLOCK** by [Colin.Greenall](https://sketchfab.com/Colin.Greenall), CC BY 4.0: https://sketchfab.com/3d-models/low-poly-asian-tower-block-694adf5094fa41f99a245ed822293f47 (`dist/models/city/asiablock.js`)
+- **LOW POLY - SOVIET  APARTMENT BUILDING 8K** by [Colin.Greenall](https://sketchfab.com/Colin.Greenall), CC BY 4.0: https://sketchfab.com/3d-models/low-poly-soviet-apartment-building-8k-05229ac1d1f94e6c8cacaad91110c602 (`dist/models/city/panelblock.js`)
+- **Old Residential Building [4k]** by [Andrej Grave](https://sketchfab.com/andrej.grave), CC BY 4.0: https://sketchfab.com/3d-models/old-residential-building-4k-dd400ed693cf416e940c5b8e3107205e (`dist/models/city/balconies.js`)
+- **Bordeaux Flat 1 corner [France]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/bordeaux-flat-1-corner-france-cde0ef76b4ab482bad79d29fe5fb7a88 (`dist/models/city/bordeaux1.js`)
+- **Bordeaux Flat 2 corner [France]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/bordeaux-flat-2-corner-france-d390f8d7c3064060b03a753ec02c1da1 (`dist/models/city/bordeaux2.js`)
+- **Angers Shop 2 [France]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/angers-shop-2-france-bbed1d3fdae3493b8f1872c9a9e7e8d4 (`dist/models/city/angers.js`)
+- **Brussels House 1 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/brussels-house-1-belgium-b79775c5152e4d0d803d048acab1daac (`dist/models/city/maison.js`)
+- **Haussmannien building 3** by [pacpak](https://sketchfab.com/pacpak), CC BY 4.0: https://sketchfab.com/3d-models/haussmannien-building-3-9c028403d5894752bffba7b25b1b2266 (`dist/models/city/oculus.js`)
+- **Facade Skrivanova 8, Brno** by [3dhdscan](https://sketchfab.com/3dhdscan), CC BY 4.0: https://sketchfab.com/3d-models/facade-skrivanova-8-brno-4be117df2df0425e82e8a9ed85a0302d (`dist/models/city/brno1.js`)
+- **Facade Stankova 3, Brno** by [3dhdscan](https://sketchfab.com/3dhdscan), CC BY 4.0: https://sketchfab.com/3d-models/facade-stankova-3-brno-4e20a4da0af146318d8c4d38b0266949 (`dist/models/city/brno2.js`)
+- **Paris Police Station** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/paris-police-station-6314692176a44290b1ba432f9ea4840f (`dist/models/city/prefect.js`)
+- **The Facade Of Old Apartment Building** by [David Glynch](https://sketchfab.com/yaveselyigolovastic), CC BY 4.0: https://sketchfab.com/3d-models/the-facade-of-old-apartment-building-05e828ca724541d2b0dedf2745a55975 (`dist/models/city/creamhouse.js`)
+- **Nivelles House 8 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/nivelles-house-8-belgium-c833292dba6e4d41a750d03471ac52c3 (`dist/models/city/nivelles8.js`)
+- **Nivelles House 2 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/nivelles-house-2-belgium-65523e6f1e3c46d9930aa727a457cf0f (`dist/models/city/nivelles2.js`)
+- **Nivelles House 1 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/nivelles-house-1-belgium-592cc5891ef34ab98abdeaa8b9b1fba8 (`dist/models/city/nivelles1.js`)
+- **Nivelles House 9 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/nivelles-house-9-belgium-9a6bbcb6da704592b368e29b87cac11d (`dist/models/city/nivelles9.js`)
+- **Nivelles House 10 [Belgium]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/nivelles-house-10-belgium-bfc66126b51a448faa3db605d9b6b4a9 (`dist/models/city/nivelles10.js`)
+- **Guingamp Shop 1 [France]** by [Lost Gecko](https://sketchfab.com/Lost_Gecko), CC BY 4.0: https://sketchfab.com/3d-models/guingamp-shop-1-france-8bf9f75a6aeb4b77b195cbc55f21edb8 (`dist/models/city/guingamp.js`)
+- **317 Washington Street** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/317-washington-street-1c16cac26e2b484387ac1311e0f5b57e (`dist/models/city/washington.js`)
+- **Richmond Apartment 01** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/richmond-apartment-01-a4ca7a73f08147a3b087132b8fa2d4b0 (`dist/models/city/richmond.js`)
+- **Building Apartment 13** by [LowlyPoly](https://sketchfab.com/lowlypoly), CC BY 4.0: https://sketchfab.com/3d-models/building-apartment-13-c6ccc9af5b5c4a10b7b34964d9261c16 (`dist/models/city/georgian.js`)
+- **3 Wentworth Place** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/3-wentworth-place-4bb0f12d0f484150a5427ca642c8b02e (`dist/models/city/wentworth.js`)
+- **Hi rise apartment building** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/hi-rise-apartment-building-f8c0a550cd1e441f85b46caeba6632f3 (`dist/models/city/t_tan.js`)
+- **Miami style condominium** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/miami-style-condominium-b3e16399830045a7b67ec8e02447fd27 (`dist/models/city/t_miami.js`)
+- **The Vizcayne, Miami** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/the-vizcayne-miami-2f326604f2c34a09b3dcf3d6f8e3fd4b (`dist/models/city/t_vizcaya.js`)
+- **Pivotal Point** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/pivotal-point-369fb155a3e64949af5795a73aab25ed (`dist/models/city/t_pivotal.js`)
+- **Modular Urban Apartments Facade**, **Modular Factory Facade** and **Modular Fire Escape** by [Poly Haven](https://polyhaven.com/models/structures), CC0 1.0: the brownstones, walk-ups, lofts, warehouses and beach hotels (`k_*.js`, `pix_*.js`) are laid up from these kits.
