@@ -235,7 +235,7 @@ function setCockpitMode(car, fp) {
   car.interior.mirrorAssembly.visible = fp;
   car.interior.group.visible = true; car.interior.wheelRim.visible = true;
   if (car.donor) { // first person is the shared modelled interior; outside views the car's own model
-    car.interior.group.visible = false; car.shell && car.shell.forEach(o => { o.visible = false; });
+    car.interior.group.visible = false; car.shell && car.shell.forEach(o => { o.visible = !fp && !car.holder; }); // stand-in until the model lands
     car.donor.visible = fp;
     if (car.ownWheel) car.ownWheel.visible = !fp; // or two wheels sit on top of each other
     if (car.holder) car.holder.visible = !fp;

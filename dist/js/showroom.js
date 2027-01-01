@@ -102,7 +102,9 @@ function dress(car, env) {
 const carReady = car => !car.spec.model || car.ready;
 // the floor's reflection: the car again, upside down, sharing every mesh and material
 function mirrorCar(car) {
+  const u = car.root.userData; car.root.userData = {}; // clone() serialises userData, and grounding.js caches live meshes there
   const m = car.root.clone(true), lights = [];
+  car.root.userData = u;
   m.traverse(o => { o.castShadow = false; if (o.isLight) lights.push(o); });
   for (const l of lights) l.parent.remove(l); // an extra light would rebuild every shader
   m.scale.y = -1; return m;

@@ -111,9 +111,24 @@ function* smoothNormals(geo, paint) {
 
 // once per model, in slices short enough that the menu never hitches
 const MODEL_PREP = {};
-let prepTurn = Promise.resolve(); // one at a time: the menu prefetches three neighbours, and together they ate whole frames
+// One at a time (the menu prefetches three neighbours, and together they ate whole frames), and the chosen car first:
+// in a queue by arrival it waited behind every car flicked past, and a race could start without it.
+const PREP_QUEUE = [];
+let preparing = false;
+async function pumpPrep() {
+  if (preparing) return;
+  preparing = true;
+  while (PREP_QUEUE.length) {
+    const wanted = cur && cur.spec.model && cur.spec.model.id;
+    let i = PREP_QUEUE.findIndex(job => job.id === wanted);
+    if (i < 0 && state === 'drive') { await new Promise(r => setTimeout(r, 500)); continue; } // neighbours can wait for the menu
+    await PREP_QUEUE.splice(Math.max(0, i), 1)[0].run();
+  }
+  preparing = false;
+}
 function prepModel(M_) {
-  return MODEL_PREP[M_.id] || (MODEL_PREP[M_.id] = loadModel(M_.id, M_.draco).then(scene => prepTurn = prepTurn.catch(() => {}).then(async () => {
+  return MODEL_PREP[M_.id] || (MODEL_PREP[M_.id] = loadModel(M_.id, M_.draco).then(scene => new Promise((ok, fail) => {
+    const work = async () => {
     const meshes = [], done = new Set(), aniso = Math.min(8, W.renderer.capabilities.getMaxAnisotropy());
     scene.traverse(o => { if (o.isMesh) meshes.push(o); });
     let began = performance.now();
@@ -124,6 +139,9 @@ function prepModel(M_) {
       for (const _ of smoothNormals(o.geometry, o.material.name === 'PAINT')) if (performance.now() - began > 8) { await new Promise(r => setTimeout(r, 0)); began = performance.now(); }
     }
     return scene;
+    };
+    PREP_QUEUE.push({ id: M_.id, run: () => work().then(ok, fail) });
+    pumpPrep();
   })));
 }
 

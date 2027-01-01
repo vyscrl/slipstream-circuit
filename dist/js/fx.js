@@ -157,6 +157,7 @@ class Post {
         vec3 pre(vec3 c){
           // A single invalid HDR sample otherwise spreads through all four blur levels.
           if (!all(greaterThanEqual(c,vec3(0.0)))) return vec3(0.0);
+          c = min(c, vec3(1000.0)); // an overflowed sample is infinite, and infinity scaled down is NaN
           float l = max(c.r,max(c.g,c.b));
           if(l>4.0){ c*=4.0/l; l=4.0; } // one very hot lamp must not grow into a white ball: dim it whole, so a tail lamp stays red
           float knee = clamp(l-thr+0.35,0.0,0.7); // eases in, so a surface near the limit does not flicker
