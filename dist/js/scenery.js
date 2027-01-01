@@ -261,6 +261,20 @@ function buildScenery(scene) {
     const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.44, 4.6), glass); cabGlass.position.set(0, -4.98, 0.6); g.add(cabGlass);
     scene.add(g); SC.blimps.push({ g, s: W.L * (k + 0.15) / 4, y: 46 + k * 4 });
   }
+  if (SC.blimps.length && typeof loadPropModels === 'function') {
+    loadPropModels(p => {
+      const a = p.airship; if (!a) return;
+      for (const b of SC.blimps) {
+        b.g.clear();
+        const m = new THREE.Mesh(a.geo, a.mat);
+        m.scale.setScalar(1.05);
+        b.g.add(m);
+        b.g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), lit(4.5, 0.3, 0.2))).position.set(-4.5, 0, -10.5);
+        b.g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), lit(0.2, 4.2, 0.5))).position.set(4.5, 0, -10.5);
+        b.g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), lit(4.2, 4.0, 3.6))).position.set(0, 0, -14.2);
+      }
+    });
+  }
   // searchlights sweeping from the rooftops
   const beamGeo = new THREE.CylinderGeometry(0.5, 4.5, 110, 14, 1, true).rotateX(Math.PI).translate(0, 55, 0);
   for (let k = 0, s = 60; s < W.L && !W.map.landmarks; s += 210, k++) {

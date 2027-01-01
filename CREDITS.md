@@ -196,3 +196,11 @@ The buildings along the streets (`dist/models/city/`), cut down to their street 
 - **The Vizcayne, Miami** by [aitortilla01](https://sketchfab.com/aitortilla01), CC BY 4.0: https://sketchfab.com/3d-models/the-vizcayne-miami-2f326604f2c34a09b3dcf3d6f8e3fd4b (`dist/models/city/t_vizcaya.js`)
 - **Pivotal Point** by [hamma085](https://sketchfab.com/hamma085), CC BY 4.0: https://sketchfab.com/3d-models/pivotal-point-369fb155a3e64949af5795a73aab25ed (`dist/models/city/t_pivotal.js`)
 - **Modular Urban Apartments Facade**, **Modular Factory Facade** and **Modular Fire Escape** by [Poly Haven](https://polyhaven.com/models/structures), CC0 1.0: the brownstones, walk-ups, lofts, warehouses and beach hotels (`k_*.js`, `pix_*.js`) are laid up from these kits.
+
+# Harbour vessels & sky props
+
+Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Rescaled, joined, simplified, textures resized to 512px JPEG and packed into `dist/models/props.js`.
+
+- **Fisher boat** by Batuhan13, CC BY 4.0: https://sketchfab.com/3d-models/385b039e95754dca8d8c045ed0c515cf (moored harbour vessels in waterfront cities)
+- **Sailboat** by Sergei, CC BY 4.0: https://sketchfab.com/3d-models/76d0b1e24be14d2f9a524bfce3001aeb (Rio de Janeiro bay yachts)
+- **Simon Stålenhag Police Airship** by LuddePudde, CC BY 4.0: https://sketchfab.com/3d-models/6a59bb04d7bf497ba9d914f540c44e4b (overhead city airships)

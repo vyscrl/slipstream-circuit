@@ -1,4 +1,33 @@
 'use strict';
+// ---------- shared lazy loader for baked CC BY 4.0 harbour & sky models (dist/models/props.js) ----------
+const PROPS = { ready: false, loading: false, wait: [], cache: {} };
+function loadPropModels(cb) {
+  if (typeof heavyGeometry !== 'function') return;
+  if (PROPS.ready) { cb(PROPS.cache); return; }
+  PROPS.wait.push(cb);
+  if (PROPS.loading) return;
+  PROPS.loading = true;
+  const s = document.createElement('script');
+  s.src = 'models/props.js';
+  s.onload = () => {
+    const raw = window.PROP_MODELS; delete window.PROP_MODELS;
+    if (!raw) { PROPS.loading = false; return; }
+    for (const k of Object.keys(raw)) {
+      const d = raw[k];
+      const geo = heavyGeometry(d.body, 0, d.unit || 500);
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.18, side: THREE.DoubleSide });
+      if (d.tex) {
+        new THREE.TextureLoader().load(d.tex, map => { map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 4; mat.map = map; mat.needsUpdate = true; });
+      }
+      PROPS.cache[k] = { geo, mat };
+    }
+    PROPS.ready = true;
+    while (PROPS.wait.length) PROPS.wait.shift()(PROPS.cache);
+  };
+  s.onerror = () => { PROPS.loading = false; };
+  document.head.appendChild(s);
+}
+
 // ---------- the five cities: street names, where the water, bridge and landmarks sit, and what only that city has ----------
 // Positions are lap fractions; side -1 is left of the road, 1 is right.
 // reserved: [fraction, side, half frontage m]; open: [from, to, side] with no buildings; water: the open spans that face sea.
@@ -107,10 +136,17 @@ function waterRibbon(scene, from, to, side, near = WALK + 0.6, far = 420) {
 // (zero extra draw calls, rich silhouettes, anchored seawalls + shoreline promenade lamps).
 function skylineAcross(put, fractions, side, dist) {
   const list = (W.farShores || (W.farShores = []));
+  const boatSpots = [];
   fractions.forEach((f, i) => {
     const q = posAt(f * W.L, side * dist);
-    list.push({ f, side, dist, x: q.x, z: q.z, a: Math.atan2(-side * q.tz, side * q.tx), seed: 400 + i * 37 + (side > 0 ? 3 : 9) });
-    // Continuous granite quay seawall, wooden pier pilings, ferry terminal pavilions & moored illuminated vessels
+    const ang = Math.atan2(-side * q.tz, side * q.tx);
+    list.push({ f, side, dist, x: q.x, z: q.z, a: ang, seed: 400 + i * 37 + (side > 0 ? 3 : 9) });
+    // Queue real CC BY 4.0 moored harbour boats (Batuhan13 fisher_boat) in world space for 1 InstancedMesh draw
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    for (const [bx, bz, sc, ry] of [[-96, 86, 1.15, 0.12], [6, 98, 1.45, -0.08], [94, 82, 0.98, 0.18]]) {
+      boatSpots.push([q.x + bx * cs + bz * sn, q.z - bx * sn + bz * cs, ang + ry + Math.PI / 2, sc]);
+    }
+    // Continuous granite quay seawall, wooden pier pilings & architectural ferry terminal pavilions
     put(t => {
       t.box('stone', 320, 4.4, 18, 0, 1.6, 42);
       t.box('paving', 322, 0.7, 21, 0, 4.0, 42);
@@ -134,27 +170,15 @@ function skylineAcross(put, fractions, side, dist) {
         for (let z = 54; z <= 84; z += 7.5) for (const dx of [-3, 3]) t.cyl('trunk', 0.35, 0.35, 4.6, px + dx, 0.4, z, 6);
         t.cyl('dark', 0.12, 0.16, 4, px, 4.4, 84, 5); t.box('amber', 0.5, 0.5, 0.5, px, 6.5, 84);
       }
-      // Moored illuminated harbour vessels (ferries/cruisers) with angled bows, funnels & deck nav lights
-      for (const [bx, bz, bl, ry] of [[-96, 86, 28, 0.12], [6, 98, 36, -0.08], [94, 82, 24, 0.18]]) {
-        const bw = bl * 0.28, cx = Math.cos(ry), sn = Math.sin(ry);
-        t.box('dark', bl, 2.8, bw, bx, 0.9, bz, ry);
-        // Tapered bow wedge + raised foredeck cap
-        t.box('dark', bl * 0.24, 2.6, bw * 0.64, bx + cx * bl * 0.56, 0.95, bz - sn * bl * 0.56, ry);
-        t.box('white', bl * 0.64, 2.6, bw * 0.78, bx, 3.5, bz, ry);
-        t.box('lit', bl * 0.52, 0.72, bw * 0.82, bx, 3.6, bz, ry);
-        t.box('white', bl * 0.36, 2.0, bw * 0.62, bx, 5.7, bz, ry);
-        t.box('amber', bl * 0.28, 0.45, bw * 0.65, bx, 5.85, bz, ry);
-        // Smokestack funnel with warm collar + masthead & rotated port/starboard navigation beacons
-        t.cyl('dark', bw * 0.16, bw * 0.22, 3.4, bx - cx * bl * 0.14, 7.6, bz + sn * bl * 0.14, 8);
-        t.cyl('amber', bw * 0.175, bw * 0.185, 0.35, bx - cx * bl * 0.14, 8.75, bz + sn * bl * 0.14, 8);
-        t.cyl('steel', 0.14, 0.2, 7.8, bx + cx * bl * 0.08, 9.8, bz - sn * bl * 0.08, 5);
-        t.box('lit', 0.45, 0.45, 0.45, bx + cx * bl * 0.08, 13.8, bz - sn * bl * 0.08);
-        const portX = bx + cx * bl * 0.34 - sn * bw * 0.42, portZ = bz - sn * bl * 0.34 - cx * bw * 0.42;
-        const stbdX = bx + cx * bl * 0.34 + sn * bw * 0.42, stbdZ = bz - sn * bl * 0.34 + cx * bw * 0.42;
-        t.box('red', 0.42, 0.42, 0.42, portX, 2.6, portZ);
-        t.box('coolLit', 0.42, 0.42, 0.42, stbdX, 2.6, stbdZ);
-      }
     }, f, side * dist);
+  });
+  if (boatSpots.length) loadPropModels(p => {
+    const b = p.boat; if (!b) return;
+    const im = new THREE.InstancedMesh(b.geo, b.mat, boatSpots.length), o = new THREE.Object3D();
+    boatSpots.forEach(([x, z, ry, sc], i) => {
+      o.position.set(x, -0.5, z); o.rotation.set(0, ry, 0); o.scale.setScalar(sc); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+    });
+    im.frustumCulled = false; W.scene.add(im);
   });
 }
 function cable(t, mat, a, b, sag, radius, n = 10) {
@@ -235,7 +259,17 @@ function sugarloaf(t) { // Pão de Açúcar and Morro da Urca joined by the cabl
   cable(t, 'dark', V3(2, 149, 0), V3(78, 66, 0), 7, 0.3); cable(t, 'dark', V3(78, 66, 0), V3(150, 4, 10), 5, 0.3);
   for (const [x, y] of [[40, 100.5], [115, 30]]) { t.box('lit', 4, 3, 3, x, y); t.box('dark', 0.3, 3, 0.3, x, y + 3); }
   for (let k = 0; k < 40; k++) t.add('lit', new THREE.SphereGeometry(0.6, 4, 3).translate(-60 + k * 5, 2.5, 46 + Math.sin(k * 1.7) * 6)); // shore lights
-  for (const [x, z] of [[-70, 90], [30, 120], [105, 75]]) { t.box('white', 9, 1.8, 3, x, 0.7, z); t.box('white', 2.4, 1.5, 1.8, x + 5.1, 0.85, z); t.box('lit', 4.2, 1.1, 2.2, x - 0.5, 2.2, z); t.box('white', 4.6, 0.5, 2.4, x - 0.5, 3.0, z); t.cyl('steel', 0.12, 0.14, 9.5, x + 1.5, 6.2, z, 5); t.box('lit', 0.4, 0.4, 0.4, x + 1.5, 11.1, z); } // yachts with bows & mastheads
+  loadPropModels(p => {
+    const s = p.sailboat; if (!s) return;
+    const im = new THREE.InstancedMesh(s.geo, s.mat, 3), o = new THREE.Object3D();
+    [[-70, 90, 0.35], [30, 120, -0.45], [105, 75, 0.9]].forEach(([x, z, ry], i) => {
+      o.position.set(x, -0.35, z); o.rotation.set(0, ry, 0); o.scale.setScalar(1.25); o.updateMatrix();
+      t.group.updateMatrixWorld(true);
+      const wm = o.matrix.clone().premultiply(t.group.matrixWorld);
+      im.setMatrixAt(i, wm);
+    });
+    im.frustumCulled = false; W.scene.add(im);
+  });
 }
 function lapaArches(t) { // the white Carioca aqueduct, two tiers of arches with the tram on top
   const low = { a: 2.7, spring: 6.4 }, high = { a: 2.5, spring: 3.6 };
