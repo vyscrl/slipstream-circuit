@@ -121,9 +121,13 @@ function cable(t, mat, a, b, sag, radius, n = 10) {
 function brooklynBridge(scene, M, centre) {
   for (const offset of [-105, 105]) {
     const t = landmark(scene, M, centre + offset, 0);
-    for (const x of [-12.6, 12.6]) t.box('stone', 4.4, 44, 6, x, 22);
-    for (const s of [-1, 1]) t.add('stone', new THREE.BoxGeometry(13, 3, 5.8).rotateZ(-s * 0.5).translate(s * 5.6, 41, 0)); // pointed arch
-    t.box('stone', 30, 14, 6, 0, 51); t.box('stone', 32, 1.6, 7, 0, 58.8); t.box('stone', 31, 0.8, 6.6, 0, 44);
+    const gate = { a: 10.4, spring: 24, k: 0.65 };
+    archWall(t, 'granite', 30, 56, 6.5, gate);
+    for (const z of [-3.25, 3.25]) { archRing(t, 'granite', 1.2, 0.7, gate, 0, 0, z); archRing(t, 'granite', 0.55, 1.2, gate, 0, 0, z); }
+    // stepped buttresses up the piers, then the corbelled cornice and cap
+    for (const x of [-12.8, 12.8]) { t.box('granite', 3.2, 20, 8.6, x, 10); t.box('granite', 2.6, 24, 7.8, x, 32); t.box('granite', 2, 10, 7.2, x, 49); course(t, 'granite', 3.2, 8.6, x, 20, 0, 0.3); course(t, 'granite', 2.6, 7.8, x, 44, 0, 0.3); }
+    course(t, 'granite', 30, 6.5, 0, 45, 0, 0.5); course(t, 'granite', 30, 6.5, 0, 55.6, 0, 1.1); t.box('granite', 30.5, 3, 7, 0, 57.8); course(t, 'granite', 30.5, 7, 0, 59.4, 0, 0.5);
+    for (let x = -14; x <= 14.1; x += 1.4) for (const z of [-3.7, 3.7]) t.box('granite', 0.6, 0.8, 0.9, x, 54.9, z);
     for (const x of [-12.6, 12.6]) t.box('red', 0.6, 0.6, 0.6, x, 60);
     t.done();
   }
@@ -189,11 +193,15 @@ function sugarloaf(t) { // Pão de Açúcar and Morro da Urca joined by the cabl
   for (const [x, z] of [[-70, 90], [30, 120], [105, 75]]) { t.box('white', 9, 2, 3, x, 0.8, z); t.box('lit', 4, 1.4, 2, x, 2.4, z); t.cyl('steel', 0.12, 0.12, 9, x + 2, 6, z, 5); } // yachts
 }
 function lapaArches(t) { // the white Carioca aqueduct, two tiers of arches with the tram on top
+  const low = { a: 2.7, spring: 6.4 }, high = { a: 2.5, spring: 3.6 };
   for (let k = -6; k <= 6; k++) {
     const x = k * 7.4;
-    t.box('white', 2.2, 17, 4.4, x + 3.7, 8.5);
-    for (const [y, rad] of [[6.2, 2.6], [13.4, 2.6]]) { t.add('white', new THREE.TorusGeometry(rad, 0.75, 6, 14, Math.PI).translate(x, y, 2)); t.add('white', new THREE.TorusGeometry(rad, 0.75, 6, 14, Math.PI).translate(x, y, -2)); t.box('white', 7.4, 1.2, 4.4, x, y + rad + 1.1); }
+    archWall(t, 'white', 7.42, 10.4, 4.6, low, x); archWall(t, 'white', 7.42, 7.4, 4, high, x, 10.4);
+    for (const z of [-2.3, 2.3]) archRing(t, 'white', 0.4, 0.3, low, x, 0, z);
+    for (const z of [-2, 2]) archRing(t, 'white', 0.35, 0.3, high, x, 10.4, z);
+    course(t, 'white', 1.9, 4.6, x + 3.7, 6.2, 0, 0.15);
   }
+  course(t, 'white', 96, 4.6, 0, 10.4, 0, 0.3);
   t.box('stone', 98, 1.1, 5.4, 0, 18.3); t.box('butter', 9, 3.2, 2.6, -12, 20.6); t.box('lit', 8, 1.3, 2.7, -12, 21.1);
 }
 function beach(scene, M, from, to, side) { // promenade wave mosaic, sand, then sea
@@ -250,7 +258,7 @@ function buildPlaces(scene) {
   const std = o => new THREE.MeshStandardMaterial(o);
   M.gold = weathered(std({ color: C(0xc89a4a), metalness: 0.7, roughness: 0.4, emissive: C(0x6a4410) }), 'metal', { scale: 2, strength: 0.5 });
   M.sail = weathered(std({ color: C(0xe8eaec), roughness: 0.45, emissive: C(0x3a3c44), side: THREE.DoubleSide }), 'plaster', { scale: 5, strength: 0.6 });
-  M.granite = weathered(std({ color: C(0x6a5c50), roughness: 0.92, emissive: C(0x1a0f0a) }), 'stone', { scale: 9, strength: 0.8 });
+  M.granite = weathered(std({ color: C(0x9a8a78), roughness: 0.92, emissive: C(0x3a2a1c) }), 'stone', { scale: 6.5, strength: 0.45, bump: 1.1 });
   M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
   M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
   for (const [name, hex] of [['decoPink', 0xd8a2a0], ['decoMint', 0x9cc4ae], ['decoButter', 0xe0cb8e], ['decoSky', 0x94b6cc], ['decoLilac', 0xb6a2c4], ['decoWhite', 0xd6d4ce]]) { M[name] = facadeMaterial('deco'); M[name].color.copy(C(hex)).multiplyScalar(1.3); }

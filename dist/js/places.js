@@ -11,7 +11,7 @@ function placeMaterials() {
   return {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
     stone: skin('stone', floodlit(0xb3a58a, 0.24), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
-    gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xe8e6df, 0.4)), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
+    gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
     grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
     hill: skin('stone', flat(0x3c4a2c, { roughness: 1 }), { scale: 24, bump: 1.4 }), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
     ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('concrete', flat(0x5a5650, { roughness: 0.7 })),
@@ -135,11 +135,16 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in screens, 
 function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above
   t.box('stone', 74, 26, 22, 0, 13, -4); t.box('stone', 77, 2.4, 24, 0, 27.2, -4);
   for (const x of [-21, 0, 21]) {
-    t.box('lit', 12, 13, 0.3, x, 9.5, 7.2); t.add('lit', new THREE.CircleGeometry(6, 24, 0, Math.PI).translate(x, 16, 7.36));
-    t.add('stone', new THREE.TorusGeometry(6.4, 0.7, 6, 24, Math.PI).translate(x, 16, 7.4));
-    for (const m of [-4, 0, 4]) t.box('dark', 0.35, 18.5, 0.3, x + m, 12, 7.55);
+    const arch = { a: 6.4, spring: 13, k: 0 };
+    archWindow(t, 'stone', x, 2.6, 7, 0, 11.6, 19, 0);
+    archRing(t, 'stone', 0.9, 0.8, arch, x, 2.6, 7.3);
+    for (const m of [-2.9, 2.9]) t.box('dark', 0.22, 15, 0.22, x + m, 10, 7.12);
+    for (const y of [6.4, 12.4]) t.box('dark', 11.6, 0.22, 0.22, x, y, 7.12);
   }
-  for (const x of [-34, -31, -12, -9, 9, 12, 31, 34]) t.cyl('stone', 0.85, 1.0, 23, x, 13.5, 8.2, 10);
+  for (const x of [-34, -31, -12, -9, 9, 12, 31, 34]) { t.cyl('stone', 0.8, 1.0, 21, x, 13, 8.2, 16); t.box('stone', 2.4, 2.4, 2.4, x, 1.4, 8.2); t.box('stone', 2.3, 0.7, 2.3, x, 24, 8.2); t.cyl('stone', 1.15, 0.8, 1.1, x, 23.2, 8.2, 16); }
+  course(t, 'stone', 74, 22, 0, 24.6, -4, 0.5); course(t, 'stone', 77, 24, 0, 28.4, -4, 0.4); course(t, 'stone', 74, 22, 0, 0.6, -4, 0.3);
+  const r = localRand(1913);
+  for (let i = 0; i < 60; i++) t.add('stone', new THREE.IcosahedronGeometry(0.5 + r() * 0.7, 1).scale(0.8, 1.5, 0.6).rotateZ((r() - 0.5) * 1.2).translate((r() - 0.5) * 15 * (1 - (i % 3) * 0.25), 29.6 + (i % 3) * 1.5, 6.4));
   const clock = canvasTex(128, 128, c => { c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false });
   t.cyl('stone', 5.2, 5.2, 1.4, 0, 33, 6).rotateX(0);
   t.panel(clock, 7, 7, 0, 33, 7.9).material.transparent = true;

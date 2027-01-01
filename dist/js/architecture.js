@@ -128,14 +128,15 @@ function skyGlass() {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   {
     vec3 n = normalize(vGn), view = normalize(vGp - cameraPosition);
-    float light = fract(sin(dot(floor(vec3(vGp.x * 0.9, vGp.y / 1.1, vGp.z * 0.9)), vec3(12.99, 78.23, 37.71))) * 43758.5);
+    float light = fract(sin(dot(floor(vec3(vGp.x * 0.16, vGp.y / 7.0, vGp.z * 0.16)), vec3(12.99, 78.23, 37.71))) * 43758.5); // one answer per window
     vec3 r = reflect(view, n);
     float az = atan(r.z, r.x), roofline = 0.2 + 0.09 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
     vec3 sky = mix(uSkyHor * 1.7, uSkyMid * 1.35, smoothstep(0.15, 0.85, r.y));
     vec3 env = mix(uSkyHor * 0.16 + 0.012, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
     float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.0);
     totalEmissiveRadiance += env * vec3(0.85, 0.93, 1.0) * fres * (0.75 + 0.5 * light);
-    if (light > 0.62) totalEmissiveRadiance += vec3(0.16, 0.13, 0.09) * (1.0 - 0.6 * uNight) * (light - 0.5) + vec3(0.9, 0.62, 0.3) * uNight * step(0.75, light);
+    float fold = 0.8 + 0.2 * sin((vGp.x + vGp.z) * 11.0);
+    if (light > 0.6) totalEmissiveRadiance += (vec3(0.07, 0.06, 0.045) * (1.0 - uNight) + vec3(0.75, 0.52, 0.27) * uNight * (0.6 + 0.4 * fract(light * 7.0))) * fold;
   }`);
   };
   m.customProgramCacheKey = () => 'skyglass';
