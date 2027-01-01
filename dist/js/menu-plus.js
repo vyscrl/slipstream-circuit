@@ -74,6 +74,8 @@
 .gb-fav{position:absolute;right:6px;top:6px;z-index:2;width:27px;height:27px;border-radius:50%;background:rgba(7,9,20,.78);font-size:14px;line-height:1}
 .gb-fav.on{color:#ffb02e}
 .gb-none{grid-column:1/-1;color:var(--mute);padding:30px 0;text-align:center}
+.gb-none button{display:block;margin:12px auto 0;padding:8px 14px;border-radius:7px;font-size:11px;font-weight:800;letter-spacing:.18em;color:var(--ink);border:1px solid rgba(255,255,255,.2)}
+#allCars:focus{outline:none}
 
 #optDialog{position:fixed;inset:0;margin:auto;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;border:1px solid rgba(79,230,255,.35);border-radius:16px;padding:22px 26px;color:var(--ink);background:linear-gradient(180deg,#12162e,#090a18)}
 #optDialog::backdrop{background:rgba(3,2,12,.75)}
@@ -101,20 +103,28 @@
   .gb-head{gap:6px;padding-bottom:6px}
   .gb-head h2{font-size:15px}
   .gb-head input{width:140px;padding:6px 10px}
+  .gb-head .x,.gb-rand{padding:6px 9px;font-size:10px;letter-spacing:.1em}
   .gb-count,.gb-credit,.gb-tag{display:none}
   .gb-info{padding:0 10px 10px;gap:5px}
   .gb-info h3{font-size:16px}
   .gb-hstats{padding:6px 8px;gap:4px}
-  .gb-actions{grid-template-columns:1fr}
-  .gb-select,.gb-drive{padding:8px;font-size:11px}
+  .gb-actions{position:sticky;bottom:-10px;margin-bottom:-10px;padding:6px 0 10px;background:#0a0c1a;gap:5px}
+  .gb-select,.gb-drive{padding:8px 6px;font-size:10.5px;letter-spacing:.08em}
+  .seg{gap:3px}.seg button{padding:5px 7px;font-size:9px;letter-spacing:.04em}
   .gb-grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:6px}
   .side .pair{flex-direction:column;gap:4px}
+}
+@media (max-height:600px){
+  .gb-brands{gap:4px}.gb-brands .seg{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gb-brands .seg button{flex:none}
+  .gb-shot{flex-basis:30%;min-height:96px}
+  .gb-head input{width:108px}
+  .gb-paints small{display:none}.gb-paints button{width:16px;height:16px}
 }
 `;
   document.head.append(css);
 
   // ----- garage browser: hero preview + filters + compare deltas + full keyboard nav -----
-  const SORTS = [['line-up', 'GARAGE'], ['top', 'TOP SPEED'], ['zero', '0–60'], ['hp', 'POWER'], ['pw', 'PWR/WT'], ['lb', 'LIGHTEST']];
+  const SORTS = [['line-up', 'LINE-UP'], ['top', 'TOP SPEED'], ['zero', '0–60'], ['hp', 'POWER'], ['pw', 'PWR/WT'], ['lb', 'LIGHTEST']];
   const TIER_FILTERS = [['All', 'ALL'], ['Favourites', '★ FAVS'], ['HYPER', 'HYPER'], ['SUPER', 'SUPER'], ['SPORTS', 'SPORTS'], ['CLASSIC', 'CLASSIC'], ['AWD', 'AWD'], ['RWD', 'RWD'], ['MID', 'MID-ENGINE']];
   const favs = new Set(load('visceralFavs', []));
   let cards = null, grid, search, sort = 'line-up', group = 'All', tier = 'All', none, countEl, hero = null;
@@ -160,7 +170,7 @@
     const T = window.THUMBS || { ids: [] }, rows = T.cols ? Math.ceil(T.ids.length / T.cols) : 1;
     const head = el('div', 'gb-head'), close = el('button', 'x', 'CLOSE'), rand = el('button', 'gb-rand', 'RANDOM');
     countEl = el('span', 'gb-count');
-    search = el('input'); search.type = 'search'; search.placeholder = 'Search cars  ( / )'; search.setAttribute('aria-label', 'Search cars');
+    search = el('input'); search.type = 'search'; search.placeholder = 'Search  ( / )'; search.setAttribute('aria-label', 'Search cars');
     search.oninput = arrange;
     search.onkeydown = e => {
       e.stopPropagation();
@@ -172,9 +182,7 @@
     rand.onclick = () => {
       const pool = visibleList.length > 1 ? visibleList.filter(i => i !== shownIdx) : visibleList;
       if (!pool.length) return;
-      const next = pool[Math.floor(Math.random() * pool.length)];
-      showHero(next);
-      cards[next].node.scrollIntoView({ block: 'nearest' });
+      focusCard(pool[Math.floor(Math.random() * pool.length)]);
     };
     close.onclick = () => showAll(false);
     head.append(el('h2', '', 'GARAGE'), countEl, search, seg(SORTS, sort, v => { sort = v; arrange(); }), rand, close);
@@ -197,11 +205,17 @@
 
     // Filters + brand bar + grid
     const side = el('div', 'gb-side'), brands = el('div', 'gb-brands');
-    brands.append(seg(TIER_FILTERS, tier, v => { tier = v; arrange(); }));
+    const tierBar = seg(TIER_FILTERS, tier, v => { tier = v; arrange(); });
+    brands.append(tierBar);
     const brandBar = seg([['All', 'ALL'], ...BRANDS.slice(1).map(b => [b.name, b.name.toUpperCase()])], group, v => { group = v; arrange(); });
     brands.append(brandBar);
+    // on short screens the brands are one sideways strip; let a plain mouse wheel scroll it
+    brandBar.addEventListener('wheel', e => { if (brandBar.scrollWidth > brandBar.clientWidth) { e.preventDefault(); brandBar.scrollLeft += e.deltaX + e.deltaY; } }, { passive: false });
 
     grid = el('div', 'gb-grid'); none = el('div', 'gb-none', 'No cars match those filters.');
+    const clear = el('button', '', 'CLEAR FILTERS'); clear.type = 'button';
+    clear.onclick = () => { search.value = ''; tierBar.firstChild.click(); brandBar.firstChild.click(); focusCard(shownIdx); };
+    none.append(clear);
     cards = CAR_SPECS.map((s, i) => {
       const P = carPerf(s), cat = classify(s, P), drv = drivetrainOf(s), lay = layoutOf(s), pw = pwRatio(P);
       const node = el('div', 'gb-card'), pick = el('button', 'gb-pick'), art = el('i'), fav = el('button', 'gb-fav', '★');
@@ -212,7 +226,8 @@
       const mini = el('div', 'gb-mini');
       mini.append(el('span', '', P.hp + ' hp'), el('span', '', fmtSpd(P.topMph)), el('span', '', P.zeroSixty.toFixed(1) + 's'));
       pick.append(art, sub, el('b', '', modelOf(s)), mini);
-      pick.onmouseenter = () => { if (shownIdx !== i) showHero(i); };
+      // pointermove, not mouseenter: rows scrolling under a resting mouse must not steal the preview from the keyboard
+      pick.onpointermove = e => { if (e.pointerType === 'mouse' && shownIdx !== i) showHero(i); };
       pick.onfocus = () => { if (shownIdx !== i) showHero(i); };
       pick.onclick = e => { if (e.detail === 2) selectCarAt(i, true); else selectCarAt(i, false); };
       fav.setAttribute('aria-label', 'Favourite ' + s.name); fav.classList.toggle('on', favs.has(s.id));
@@ -244,7 +259,8 @@
     const paint = i === shownIdx ? pickPaintIdx : 0;
     brand = BRANDS[0]; showBrand(brand);
     queueGarageCar(i);
-    if (paint > 0) { flushGarageCar(); setPaint(cur, paint); updateMenu(); }
+    // paint 0 counts too: the car already equipped may be wearing another colour
+    if (paint !== (i === carIdx ? cur.paintIdx : 0)) { flushGarageCar(); setPaint(cur, paint); updateMenu(); }
     showAll(false);
     if (driveNow && typeof raceSelectedCar === 'function') raceSelectedCar();
   }
@@ -296,7 +312,7 @@
       ['0–60', (7.4 - P.zeroSixty) / 5.2, P.zeroSixty.toFixed(1) + ' s', isEq ? null : deltaSpan(P.zeroSixty - eqP.zeroSixty, v => v.toFixed(1) + 's', false)],
       ['POWER', P.hp / 1000, P.hp + ' hp', isEq ? null : deltaSpan(P.hp - eqP.hp, v => Math.round(v), true)],
       ['PWR/WT', c.pw / 1050, Math.round(c.pw) + ' hp/t', isEq ? null : deltaSpan(c.pw - eq.pw, v => Math.round(v), true)],
-      ['LIGHT', (5000 - P.lb) / 3000, fmtWt(P.lb), isEq ? null : deltaSpan(useMph() ? P.lb - eqP.lb : (P.lb - eqP.lb) * 0.453592, v => Math.round(v), false)],
+      ['WEIGHT', (P.lb - 1500) / 3500, fmtWt(P.lb), isEq ? null : deltaSpan(useMph() ? P.lb - eqP.lb : (P.lb - eqP.lb) * 0.453592, v => Math.round(v), false)],
     ];
     hero.hStats.replaceChildren(...rowsData.map(([label, fill, value, delta]) => {
       const r = el('div', 'gb-hrow'), bar = el('u'), inner = el('s'), val = el('b', '', value);
@@ -327,16 +343,21 @@
     if (countEl) countEl.textContent = `${shown.length} / ${cards.length}`;
     grid.replaceChildren(...shown.map(c => c.node), ...(shown.length ? [] : [none]));
     if (visibleList.length && !visibleList.includes(shownIdx)) showHero(visibleList[0]);
+    // a removed card takes the focus with it; keep the keyboard in the garage
+    if (openNow && document.activeElement === document.body) box.focus();
   }
 
   // Keyboard navigation across the whole garage browser (works even when search isn't focused)
+  box.tabIndex = -1; // clicks on empty space leave the focus here, not on the page
   box.addEventListener('keydown', e => {
     if (!openNow) return;
     if (e.target === search) return;
     e.stopPropagation();
     if (e.code === 'Escape') { e.preventDefault(); showAll(false); return; }
     if (e.key === '/') { e.preventDefault(); search.focus(); return; }
-    if (e.code === 'Enter') { e.preventDefault(); selectCarAt(shownIdx, e.shiftKey); return; }
+    // a focused button (CLOSE, a filter, a star) keeps its own Enter and Space
+    if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest('button:not(.gb-pick)')) return;
+    if (e.code === 'Enter') { e.preventDefault(); if (visibleList.length) selectCarAt(shownIdx, e.shiftKey); return; }
     const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -2, KeyW: -2, ArrowDown: 2, KeyS: 2 }[e.code];
     if (!step || !visibleList.length) return;
     e.preventDefault();
@@ -364,7 +385,8 @@
       c.mini.children[1].textContent = fmtSpd(c.P.topMph);
     }
     showHero(visibleList.includes(curIdx) ? curIdx : (visibleList[0] ?? curIdx));
-    if (visibleList.includes(curIdx)) cards[curIdx].node.scrollIntoView({ block: 'center' });
+    if (visibleList.includes(curIdx)) { cards[curIdx].node.scrollIntoView({ block: 'center' }); cards[curIdx].pickBtn.focus({ preventScroll: true }); }
+    else box.focus();
   };
 
   // ----- settings -----

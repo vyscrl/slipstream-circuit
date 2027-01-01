@@ -77,17 +77,18 @@ const ROUTE_CSS = `
 
 .rp-side{display:flex;flex-direction:column;gap:10px;min-height:0}
 .rp-filters{display:flex;gap:6px;flex-wrap:wrap}.rp-filters button{padding:6px 12px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.16em;background:rgba(255,255,255,.07);transition:background .12s,color .12s}.rp-filters button:hover{background:rgba(255,255,255,.14)}.rp-filters button.on{background:#f6f4ff;color:#100a18}.rp-filters button i{font-style:normal;opacity:.65;margin-left:5px}
-.rp-card[hidden]{display:none}.rp-card u{position:absolute;right:8px;bottom:8px;z-index:1;text-decoration:none;font-size:9px;font-weight:800;letter-spacing:.12em;color:#7dffb0;text-shadow:0 1px 6px #000}
+.rp-card[hidden]{display:none}.rp-none{grid-column:1/-1;padding:30px 0;text-align:center;color:rgba(246,244,255,.6)}.rp-card u{position:absolute;right:8px;top:28px;padding:2px 6px;border-radius:3px;background:rgba(7,9,20,.72);z-index:1;text-decoration:none;font-size:9px;font-weight:800;letter-spacing:.12em;color:#7dffb0}
 .rp-grid{flex:1;align-content:start;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(118px,calc((100% - 30px)/4));gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:3px;scrollbar-width:none}
 .rp-card{position:relative;overflow:hidden;min-width:0;text-align:left;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:var(--art) center/cover;color:#fff;transition:border-color .12s,box-shadow .12s,transform .12s}
 .rp-card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,6,16,.2),transparent 36%,rgba(5,6,16,.94))}
-.rp-card span{position:absolute;left:11px;right:8px;bottom:8px;z-index:1;text-shadow:0 1px 6px #000}
+.rp-card .rp-name{position:absolute;left:11px;right:8px;bottom:8px;z-index:1;text-shadow:0 1px 6px #000}
 .rp-card b{display:block;font-size:16px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-card small{display:block;font-size:11px;color:rgba(246,244,255,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-card em{position:absolute;left:8px;top:8px;z-index:1;padding:3px 7px;border-radius:3px;font-size:9px;font-style:normal;font-weight:800;letter-spacing:.14em;text-transform:uppercase;background:rgba(7,9,20,.82);border:1px solid rgba(255,255,255,.12)}
 .rp-card .rp-dist{position:absolute;right:8px;top:8px;z-index:1;padding:2px 6px;border-radius:3px;font-size:9px;font-weight:700;letter-spacing:.08em;background:rgba(7,9,20,.72);color:#bfefff}
 .rp-card[aria-current]::before{content:"SELECTED";position:absolute;right:8px;top:8px;z-index:2;padding:3px 7px;border-radius:3px;font-size:9px;font-weight:900;letter-spacing:.16em;color:#1a0710;background:linear-gradient(100deg,#ff2f6d,#ffb02e)}
 .rp-card[aria-current] .rp-dist{top:28px}
+.rp-card[aria-current] u{top:48px}
 .rp-card.hl{border-color:#4fe6ff;box-shadow:0 0 0 2px #4fe6ff,0 0 22px rgba(79,230,255,.45) inset;transform:translateY(-1px)}
 .rp-card.hl::after{background:linear-gradient(180deg,transparent 45%,rgba(5,6,16,.9))}
 #routePicker .rp-card:focus-visible{outline:0}
@@ -109,8 +110,9 @@ const ROUTE_CSS = `
   .rp-sights li::before{width:4px;height:4px;margin-right:5px}
   .rp-actions{grid-template-columns:1fr}
   .rp-go,.rp-drive{padding:9px;font-size:12px}
+  .rp-filters{gap:4px}.rp-filters button{padding:5px 8px;font-size:9px;letter-spacing:.08em}
   .rp-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(84px,calc((100% - 12px)/3));gap:6px}
-  .rp-card span{left:7px;right:5px;bottom:5px}
+  .rp-card .rp-name{left:7px;right:5px;bottom:5px}
   .rp-card b{font-size:11.5px;white-space:normal;line-height:1.1}
   .rp-card small,.rp-card u,.rp-card .rp-dist{display:none}
   .rp-card em{left:5px;top:5px;font-size:7.5px;padding:2px 4px;letter-spacing:.06em}
@@ -222,15 +224,14 @@ addEventListener('DOMContentLoaded', () => {
     const card = el('button', 'rp-card');
     card.type = 'button';
     card.dataset.map = m.id;
-    const f = facts[i], text = el('span');
+    const f = facts[i], text = el('span', 'rp-name');
     text.append(el('b', '', m.name), el('small', '', m.blurb));
     const badge = f.weather === 'Dry' || f.time.includes(f.weather) ? f.time : f.time + ' · ' + f.weather;
     card.append(el('em', '', badge), el('span', 'rp-dist', distance(f.length)), text);
     paintArt(card, i);
-    const best = bestRun(m.id);
-    if (best) card.append(el('u', '', 'BEST ' + distance(best)));
     card.addEventListener('pointerdown', e => { touchPreview = e.pointerType === 'touch' && i !== shown; });
-    card.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && i !== shown) show(i); });
+    // focus follows the mouse, so Enter always picks the map that is previewed
+    card.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && i !== shown) card.focus({ preventScroll: true }); });
     card.addEventListener('focus', () => show(i));
     // a first tap on a touch screen previews the map; a second tap (or the button) picks it
     card.addEventListener('click', e => { const preview = touchPreview && e.detail > 0; touchPreview = false; if (preview) show(i); else pick(i); });
@@ -240,20 +241,32 @@ addEventListener('DOMContentLoaded', () => {
   cards[chosen].setAttribute('aria-current', 'true');
   const FILTERS = [['ALL ROUTES', () => true], ['NIGHT', f => (TODS.find(t => t.name === f.time) || {}).night >= 0.5], ['DAY & DUSK', f => (TODS.find(t => t.name === f.time) || {}).night < 0.5], ['WET', f => f.weather === 'Rain' || f.weather === 'Downpour'], ['NEVER DRIVEN', (f, i) => !bestRun(MAPS[i].id)]];
   const filters = $p('.rp-filters');
-  FILTERS.forEach(([label, test], k) => {
-    const count = facts.filter((f, i) => test(f, i)).length;
+  const none = el('p', 'rp-none', 'You have driven every route.');
+  none.hidden = true; grid.append(none);
+  const filterButtons = FILTERS.map(([label, test], k) => {
     const b = el('button', k ? '' : 'on', label);
-    const cnt = el('i', '', `(${count})`);
-    b.append(cnt);
+    b.append(el('i'));
     b.type = 'button';
     b.onclick = () => {
-      [...filters.children].forEach(c => c.classList.toggle('on', c === b));
+      filterButtons.forEach(c => c.classList.toggle('on', c === b));
       cards.forEach((c, i) => { c.hidden = !test(facts[i], i); });
       const first = cards.findIndex(c => !c.hidden);
+      none.hidden = first >= 0;
       if (first >= 0 && cards[shown].hidden) show(first);
     };
     filters.append(b);
+    return b;
   });
+  // best runs change while the page is open, so the chips and counts are redrawn on every visit
+  function refreshRuns() {
+    cards.forEach((card, i) => {
+      const best = bestRun(MAPS[i].id);
+      card.querySelector('u')?.remove();
+      if (best) card.append(el('u', '', 'BEST ' + distance(best)));
+      card.querySelector('.rp-dist').textContent = distance(facts[i].length);
+    });
+    FILTERS.forEach(([, test], k) => { filterButtons[k].querySelector('i').textContent = `(${facts.filter(test).length})`; });
+  }
   const visible = () => cards.map((c, i) => i).filter(i => !cards[i].hidden);
 
   function show(i) {
@@ -303,6 +316,10 @@ addEventListener('DOMContentLoaded', () => {
 
   function open() {
     loadThumbs();
+    refreshRuns();
+    // a filter left on from the last visit must not hide the current route
+    const on = filterButtons.findIndex(b => b.classList.contains('on'));
+    filterButtons[FILTERS[on][1](facts[chosen], chosen) ? on : 0].click();
     picker.showModal();
     show(chosen);
     cards[chosen].focus();
