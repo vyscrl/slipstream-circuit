@@ -238,7 +238,6 @@ defineDistrict('tokyo', api => {
       }
       p.box('solid', DARK, 25.6, 0.55, 0.6, 0, 10.4, 0); p.box('glow', c, 25.4, 0.16, 0.12, 0, 10.05, -0.34);
       for (const x of [-4.2, 4.2]) p.box('glow', c, 0.16, 1.7, 0.16, x, 11.55, -0.2);
-      if (!dz) p.put('signs', facing(p, NEON.uvCell(plane(7.6, 1.9), NEON.wideCell((at / 150 | 0) % 8)), 0, 11.5, -0.4), flat(1.35, 1.35, 1.35));
     }
   }
   // lantern runs between the gates
@@ -263,18 +262,6 @@ defineDistrict('tokyo', api => {
     p.put('holo', facing(p, NEON.uvCell(plane(w, h), [(k % 4) / 4, 0, 0.25, 1]), x, y, 0, 0.3), flat(1.2, 1.2, 1.2));
     // projector rig it stands on
     p.box('solid', lin('#232a38'), 3.4, 0.4, 2.2, sg * 12.4, 7.55, 0); p.box('glow', CYAN, 3.5, 0.08, 2.3, sg * 12.4, 7.32, 0);
-  }
-  // layered billboards: three offset planes of glass and light on one facade
-  for (let s = 34, n = 0; s < L; s += 64, n++) {
-    const sg = n % 2 ? -1 : 1; if (placeClear(s, sg, 8) || goldenGate(s, 10) || busy(overpassAt, s, 14)) continue;
-    const p = col.at(s), base = 9 + r() * 3;
-    for (let j = 0; j < 3; j++) {
-      const w = 7.5 - j * 1.4, h = w / 2, x = sg * (12.9 - j * 1.15), y = base + j * 4.4, z = -j * 1.3;
-      const g = NEON.uvCell(plane(w, h), NEON.adCell((n + j * 3) % 8));
-      p.put('ads', facing(p, g, x, y, z, 0.72), flat(0.95, 0.95, 0.95));
-      const frame = j % 2 ? CYAN : PINK;
-      for (const dy of [-h / 2 - 0.12, h / 2 + 0.12]) p.put('glow', p.place(new THREE.BoxGeometry(w + 0.3, 0.12, 0.12), x, y + dy, z, 0, Math.PI + sg * 0.72, 0), frame);
-    }
   }
   col.finish({ holo, signs, ads });
   const inExpressway = s => { const f = (((s / L) % 1) + 1) % 1; return (f > 0.44 && f < 0.56) || (f > 0.9 && f < 0.99); };

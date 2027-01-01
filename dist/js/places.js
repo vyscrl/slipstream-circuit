@@ -80,9 +80,9 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in screens, 
     for (const f of [-1, 1]) t.panel(map, 15, 8.6, f * 8.1, 9 + ((k + 2) % 5) * 10.6, 0, f * Math.PI / 2);
   });
   t.cyl('steel', 0.25, 0.4, 14, 0, 77, 0, 8); t.add('coolLit', new THREE.IcosahedronGeometry(2.2, 1).translate(0, 84, 0));
-  for (const [x, w, h, a, bg] of [[-22, 13, 20, 'PHANTOM', '#1b1030'], [22, 13, 26, 'TKTS', '#b50f1f']]) {
+  for (const [x, w, h, bg] of [[-22, 13, 20, '#1b1030'], [22, 13, 26, '#b50f1f']]) {
     t.box('brick', w + 1, h + 14, 10, x, (h + 14) / 2, -3);
-    t.panel(textPanel(256, 384, bg, '#fff', [[a, 62, 0.45], ['★★★★★', 34, 0.66]], '900'), w, h, x, 6 + h / 2, 2.1);
+    for (let i = 0; i < 3; i++) t.panel(textPanel(4, 4, bg, '#fff', []), w, w / 2, x, 9 + i * (w / 2 + 1.2), 2.1).material = holoMaterials().mats[(i * 3 + (x > 0 ? 1 : 0)) % 10].screen;
   }
 }
 function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above

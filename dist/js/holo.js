@@ -112,10 +112,10 @@ buildBillboards = function (scene) {
     const f = s / W.L, square = nyc && (f < 0.13 || (f > 0.29 && f < 0.36));
     for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
       if (goldenGate(s, 20) || placeClear(s, side, 8)) continue;
-      const big = square || r() < 0.22, w = big ? 9 + r() * 3 : 5.4 + r() * 1.6;
-      holoBoard(scene, s, side * (WALK - (big ? 0.4 : 1.1)), w, big ? 8 + r() * 7 : 4.6 + r() * 1.8, k++);
+      const big = square || r() < 0.22, w = big ? 11 + r() * 3 : 7.2 + r() * 1.6;
+      holoBoard(scene, s, side * (WALK - (big ? 0.4 : 1.1)), w, big ? 8 + r() * 6 : 5 + r() * 1.8, k++);
     }
-    s += square ? 34 : 70 + r() * 45;
+    s += square ? 34 : 58 + r() * 36;
   }
 };
 
