@@ -307,6 +307,7 @@ $('btnAll').onclick = () => showAll(true); $('btnAllClose').onclick = () => show
 $('btnDrive').onclick = raceSelectedCar; $('btnPrev').onclick = () => stepCar(-1); $('btnNext').onclick = () => stepCar(1);
 $('btnTouchPause').onclick = () => setPause(true);
 $('btnResume').onclick = () => setPause(false);
+$('btnRestart').onclick = () => { setPause(false); respawn(); if (typeof RUN !== 'undefined' && RUN.start) RUN.start(); };
 $('btnMenu').onclick = () => { setPause(false); state = 'menu'; $('menu').classList.remove('hide'); $('hud').classList.add('hide'); veh.reset(veh.x, veh.z, veh.yaw); setCockpitMode(cur, false); scene.remove(cur.root); for (const l of [headL, headT]) if (l.parent) l.parent.remove(l); showroomSelect(cur, 1); showSelection(); snd.stopMusic(); snd.horn(false); };
 // touch pads
 const touch = { l: 0, r: 0, g: 0, b: 0, hb: 0, n: 0 };
@@ -358,7 +359,7 @@ function onHit(speed) {
   if (veh.hitCool > 0 || RUN.over) return; veh.hitCool = 0.15;
   snd.burst(clamp(speed / 20, 0.1, 0.7), 1200, 0.35); camState.shake = Math.max(camState.shake, clamp(speed / 12, 0.2, 1.4)); veh.kick = (rnd() - 0.5) * 0.1;
   for (let i = 0; i < Math.min(14, speed * 1.4 | 0); i++) fx.emit(2, veh.x, 0.5, veh.z, rng(-5, 5), rng(1, 5), rng(-5, 5), 0.5, 0.18, 1, 0.75, 0.3);
-  if (!RUN.hit(speed) && speed > 6) toast('Crash!');
+  if (!RUN.hit(speed) && speed > 6) { if (typeof HUD !== 'undefined' && HUD.impact) HUD.impact(speed); else toast('IMPACT'); }
 }
 
 // ---------- visuals ----------

@@ -416,7 +416,7 @@
     row('VOLUME', '', choice('volume', [[0, 'MUTE'], [0.4, 'LOW'], [1, 'NORMAL'], [1.5, 'LOUD']], v => { if (snd.master) snd.master.gain.value = 0.5 * v; })),
     row('TOUR LEG', 'Distance per city', choice('leg', [[2, '2 MI'], [3, '3 MI'], [5, '5 MI'], [10, '10 MI']], () => paintTour())),
     row('TRIP FIGURES', '', onOff('trip')),
-    row('TRAFFIC WARNINGS', 'Side and braking cues', onOff('alerts')),
+    row('TRAFFIC WARNINGS', 'Side proximity cues', onOff('alerts')),
     row('FRAME RATE', '', onOff('fps')),
     done);
   document.body.append(dialog);

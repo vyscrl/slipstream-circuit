@@ -22,8 +22,11 @@ const HUD = (() => {
 .side-warn.on{opacity:1}
 #warnL{left:0;background:linear-gradient(90deg,rgba(255,140,30,.65),rgba(255,140,30,.12) 48%,transparent);clip-path:polygon(0 0,100% 34%,100% 66%,0 100%)}
 #warnR{right:0;background:linear-gradient(270deg,rgba(255,140,30,.65),rgba(255,140,30,.12) 48%,transparent);clip-path:polygon(100% 0,0 34%,0 66%,100% 100%)}
-#ahead{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:4px 16px;border-radius:20px;border:1px solid rgba(255,150,170,.75);background:rgba(255,34,76,.88);box-shadow:0 0 24px rgba(255,34,76,.55);font-size:11px;font-weight:900;letter-spacing:.32em;opacity:0;transition:opacity .1s}
-#ahead.on{opacity:1}
+#impact{position:absolute;left:50%;top:21%;transform:translateX(-50%) skewX(-14deg) scale(.92);display:flex;align-items:center;gap:12px;padding:7px 20px 7px 16px;border-left:4px solid #ffb02e;background:linear-gradient(95deg,rgba(255,58,34,.92),rgba(130,18,44,.88));box-shadow:0 6px 26px rgba(0,0,0,.45);border-radius:3px 10px 10px 3px;color:#fff;pointer-events:none;opacity:0;white-space:nowrap}
+#impact b{font-size:16px;font-weight:900;letter-spacing:.26em;transform:skewX(14deg)}
+#impact small{font-size:10px;font-weight:800;letter-spacing:.18em;color:#ffdda0;padding-left:10px;border-left:1px solid rgba(255,255,255,.3);transform:skewX(14deg)}
+#impact.on{animation:impPop .95s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes impPop{0%{opacity:0;transform:translateX(-50%) skewX(-14deg) scale(1.22)}12%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}72%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}100%{opacity:0;transform:translateX(-50%) skewX(-14deg) translateY(-14px) scale(.96)}}
 body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
@@ -37,14 +40,22 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   const dial = add('canvas', 'dial'), mapName = add('div', 'mapName', '<span></span><b></b><div class="lapbar"><i></i></div>');
   const trip = add('div', 'trip', '<div>DISTANCE<b></b></div><div>TIME<b></b></div><div>TOP SPEED<b></b></div><div>AVERAGE<b></b></div>');
   const stateChip = add('div', 'hudState');
-  const warnL = add('div', 'warnL'), warnR = add('div', 'warnR'), ahead = add('div', 'ahead');
-  warnL.className = warnR.className = 'side-warn'; ahead.textContent = 'BRAKE';
+  const warnL = add('div', 'warnL'), warnR = add('div', 'warnR');
+  warnL.className = warnR.className = 'side-warn';
+  const impactEl = add('div', 'impact', '<b>IMPACT</b><small></small>');
+  const impactSub = impactEl.querySelector('small');
+  const fxvEl = $('fxv'), ptsEl = $('pts'), bestEl = $('best');
   const tripB = [...trip.querySelectorAll('b')];
   const lapFill = mapName.querySelector('.lapbar i');
 
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
-  let run = { time: 0, dist: 0, top: 0 }, shownAt = 0, dialKey = '', best0 = null;
-  const reset = () => { run = { time: 0, dist: 0, top: 0 }; best0 = sc.best; $('best').classList.remove('beat'); };
+  let run = { time: 0, dist: 0, top: 0 }, shownAt = 0, dialKey = '', best0 = null, fxvOp = '', wLOn = false, wROn = false;
+  const reset = () => { run = { time: 0, dist: 0, top: 0 }; best0 = sc.best; bestEl.classList.remove('beat'); };
+  function impact(speed) {
+    const v = Math.round(speed * (units ? MPH : 3.6));
+    impactSub.textContent = v + (units ? ' MPH HIT' : ' KM/H HIT');
+    impactEl.classList.remove('on'); void impactEl.offsetWidth; impactEl.classList.add('on');
+  }
 
   function size(canvas, cssSize) {
     const k = Math.min(2, window.devicePixelRatio || 1), w = Math.round((canvas.clientWidth || cssSize) * k);
@@ -117,35 +128,34 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   const far = m => units ? (m / 1609.34).toFixed(m < 16093 ? 2 : 1) + ' mi' : (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km';
 
   function warnings() {
-    let left = false, right = false, brake = false;
+    let left = false, right = false;
     if (OPT.alerts) {
       const cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw);
       for (const t of traffic.cars) {
         if (t.out) continue;
         const dx = t.x - veh.x, dz = t.z - veh.z, fwd = dx * sn + dz * cs;
-        if (fwd < -14 || fwd > 60) continue;
+        if (fwd < -14 || fwd > 24) continue;
         const side = dz * sn - dx * cs, len = t.type.len;
         if (Math.abs(side) > 1.9 && Math.abs(side) < 5 && fwd > -len / 2 - 4 && fwd < len / 2 + 2) { if (side > 0) right = true; else left = true; }
-        else if (Math.abs(side) <= 1.6 && fwd > 0) {
-          const closing = veh.vf - t.v;
-          if (closing > 6 && (fwd - len / 2 - 2.3) / closing < 0.9) brake = true;
-        }
       }
     }
-    warnL.classList.toggle('on', left); warnR.classList.toggle('on', right); ahead.classList.toggle('on', brake);
+    if (left !== wLOn) { wLOn = left; warnL.classList.toggle('on', left); }
+    if (right !== wROn) { wROn = right; warnR.classList.toggle('on', right); }
   }
 
   function draw(dt) {
     document.body.classList.toggle('fp', camMode === 0);
     const v = veh;
-    $('fxv').style.opacity = (v.boosting * 0.9 + clamp((v.speed - 55) / 80, 0, 0.35)).toFixed(2);
+    const op = (v.boosting * 0.9 + clamp((v.speed - 55) / 80, 0, 0.35)).toFixed(2);
+    if (op !== fxvOp) { fxvOp = op; fxvEl.style.opacity = op; }
     run.time += dt; if (v.vf > 5 && !RUN.over) run.dist += v.vf * dt; run.top = Math.max(run.top, v.speed);
     if (best0 === null) best0 = sc.best;
     const score = Math.floor(sc.total);
     if (score > sc.best) { sc.best = score; if (performance.now() - sc.savedAt > 2000) { sc.savedAt = performance.now(); try { localStorage.setItem('visceralBest', score); } catch (e) {} } }
-    text($('pts'), score.toLocaleString());
-    text($('best'), best0 > 0 && score > best0 ? 'NEW BEST' : 'BEST ' + sc.best.toLocaleString());
-    $('best').classList.toggle('beat', best0 > 0 && score > best0);
+    text(ptsEl, score.toLocaleString());
+    const beat = best0 > 0 && score > best0;
+    text(bestEl, beat ? 'NEW BEST' : 'BEST ' + sc.best.toLocaleString());
+    bestEl.classList.toggle('beat', beat);
     // in the cockpit the dash cluster is the readout; the screen dial would repeat it and cover the nav screen
     const dash = camMode === 0 && !!(cur.donor || cur.interior.nativeCabin);
     document.body.classList.toggle('dashread', dash);
@@ -174,7 +184,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   function drawMap() {}
 
   { const start = RUN.start; RUN.start = function () { reset(); dialKey = ''; return start.apply(this, arguments); }; }
-  return { draw, drawMap, reset };
+  return { draw, drawMap, reset, impact };
 })();
 drawHud = HUD.draw;
 drawMiniFixed = HUD.drawMap;

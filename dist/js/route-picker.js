@@ -176,39 +176,44 @@ addEventListener('DOMContentLoaded', () => {
     catch { return 0; }
   };
 
-  function drawOutline(f, phase = 0) {
-    const points = f.points, cw = 272, ch = 136;
+  const outlineCache = new Map();
+  function getStaticOutline(f) {
+    let c = outlineCache.get(f);
+    if (c) return c;
+    c = document.createElement('canvas'); c.width = 272; c.height = 136;
+    const ctx = c.getContext('2d'), points = f.points, cw = 272, ch = 136;
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     for (const [x, y] of points) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
     const k = Math.min((cw - 32) / (maxX - minX), (ch - 28) / (maxY - minY));
     const px = p => cw / 2 + (p[0] - (minX + maxX) / 2) * k, py = p => ch / 2 + (p[1] - (minY + maxY) / 2) * k;
-    outline.clearRect(0, 0, cw, ch);
-    // Faint telemetry grid
-    outline.strokeStyle = 'rgba(79,230,255,.08)'; outline.lineWidth = 1;
-    for (let gx = 34; gx < cw; gx += 34) { outline.beginPath(); outline.moveTo(gx, 0); outline.lineTo(gx, ch); outline.stroke(); }
-    for (let gy = 34; gy < ch; gy += 34) { outline.beginPath(); outline.moveTo(0, gy); outline.lineTo(cw, gy); outline.stroke(); }
-    // Glow base
-    outline.beginPath();
-    for (let i = 0; i < points.length; i++) i ? outline.lineTo(px(points[i]), py(points[i])) : outline.moveTo(px(points[i]), py(points[i]));
-    outline.closePath();
-    outline.strokeStyle = 'rgba(79,230,255,.18)'; outline.lineWidth = 11; outline.stroke();
-    // Curvature-heatmap segments: cyan straights -> amber sweepers -> hot-pink tight turns
-    outline.lineWidth = 4; outline.lineCap = 'round';
+    f._px = points.map(px); f._py = points.map(py);
+    ctx.strokeStyle = 'rgba(79,230,255,.08)'; ctx.lineWidth = 1;
+    for (let gx = 34; gx < cw; gx += 34) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); ctx.stroke(); }
+    for (let gy = 34; gy < ch; gy += 34) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cw, gy); ctx.stroke(); }
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i++) i ? ctx.lineTo(f._px[i], f._py[i]) : ctx.moveTo(f._px[i], f._py[i]);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(79,230,255,.18)'; ctx.lineWidth = 11; ctx.stroke();
+    ctx.lineWidth = 4; ctx.lineCap = 'round';
     for (let i = 0; i < points.length; i++) {
-      const a = points[i], b = points[(i + 1) % points.length];
+      const ni = (i + 1) % points.length;
       const heat = clamp((f.curv[i] - 0.045) / Math.max(0.08, f.maxCurv - 0.045), 0, 1);
-      outline.strokeStyle = heat > 0.62 ? '#ff2f6d' : heat > 0.32 ? '#ffb02e' : '#4fe6ff';
-      outline.beginPath(); outline.moveTo(px(a), py(a)); outline.lineTo(px(b), py(b)); outline.stroke();
+      ctx.strokeStyle = heat > 0.62 ? '#ff2f6d' : heat > 0.32 ? '#ffb02e' : '#4fe6ff';
+      ctx.beginPath(); ctx.moveTo(f._px[i], f._py[i]); ctx.lineTo(f._px[ni], f._py[ni]); ctx.stroke();
     }
-    // Start/finish marker
-    const sx = px(points[0]), sy = py(points[0]);
-    outline.fillStyle = '#fff'; outline.beginPath(); outline.arc(sx, sy, 5.5, 0, TAU); outline.fill();
-    outline.fillStyle = '#090a18'; outline.beginPath(); outline.arc(sx, sy, 2.5, 0, TAU); outline.fill();
-    // Animated orbiting car dot
-    const idx = Math.floor(phase * points.length) % points.length;
-    const p = points[idx];
-    outline.fillStyle = 'rgba(255,176,46,.35)'; outline.beginPath(); outline.arc(px(p), py(p), 9, 0, TAU); outline.fill();
-    outline.fillStyle = '#ffb02e'; outline.beginPath(); outline.arc(px(p), py(p), 4.5, 0, TAU); outline.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(f._px[0], f._py[0], 5.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#090a18'; ctx.beginPath(); ctx.arc(f._px[0], f._py[0], 2.5, 0, TAU); ctx.fill();
+    outlineCache.set(f, c);
+    return c;
+  }
+  function drawOutline(f, phase = 0) {
+    const base = getStaticOutline(f);
+    outline.clearRect(0, 0, 272, 136);
+    outline.drawImage(base, 0, 0);
+    const idx = Math.floor(phase * f.points.length) % f.points.length;
+    const x = f._px[idx], y = f._py[idx];
+    outline.fillStyle = 'rgba(255,176,46,.35)'; outline.beginPath(); outline.arc(x, y, 9, 0, TAU); outline.fill();
+    outline.fillStyle = '#ffb02e'; outline.beginPath(); outline.arc(x, y, 4.5, 0, TAU); outline.fill();
   }
   function tickOrbit() {
     if (!picker.open) { orbitRaf = 0; return; }
@@ -252,7 +257,7 @@ addEventListener('DOMContentLoaded', () => {
       cards.forEach((c, i) => { c.hidden = !test(facts[i], i); });
       const first = cards.findIndex(c => !c.hidden);
       none.hidden = first >= 0;
-      if (first >= 0 && cards[shown].hidden) show(first);
+      if (first >= 0 && cards[shown].hidden) { show(first); cards[first].focus(); cards[first].scrollIntoView({ block: 'nearest' }); }
     };
     filters.append(b);
     return b;
@@ -281,7 +286,8 @@ addEventListener('DOMContentLoaded', () => {
     chips[0].textContent = f.time; chips[1].textContent = f.weather; chips[2].textContent = distance(f.length) + ' lap'; chips[3].textContent = f.profile;
     sights.replaceChildren(...(ROUTE_SIGHTS[m.id] || []).map(s => el('li', '', s)));
     drawOutline(f, orbitT);
-    meta.replaceChildren('YOUR BEST RUN', el('br'), el('b', '', best ? distance(best) : 'Not driven yet'), el('br'), 'EST. LAP ', el('b', '', fmtTime(f.estSec)));
+    const turns = f.curv.filter(v => v > 0.085).length;
+    meta.replaceChildren('YOUR BEST RUN', el('br'), el('b', '', best ? distance(best) : 'Not driven yet'), el('br'), 'EST. LAP ', el('b', '', fmtTime(f.estSec)), '  ·  ', 'CORNERS ', el('b', '', String(turns)));
     go.textContent = i === chosen ? 'KEEP THIS ROUTE' : 'PICK THIS ROUTE';
   }
 
@@ -358,6 +364,7 @@ addEventListener('DOMContentLoaded', () => {
     }
     const next = list[Math.max(0, at)];
     cards[next].focus();
+    cards[next].scrollIntoView({ block: 'nearest' });
     show(next);
   });
   launch.addEventListener('keydown', e => e.stopPropagation());
