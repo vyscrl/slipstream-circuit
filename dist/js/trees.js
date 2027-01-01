@@ -346,7 +346,42 @@ centralPark = function (scene, M, from, to) {
   }
 };
 
+// The open pavement beside water and parks had nothing on it but a kerb. Two kinds of furniture, each one instanced
+// draw for the whole lap, set against the wall and clear of the lanes and the parked cars.
+function buildQuays(scene) {
+  if (!W.map.city) return;
+  const r = localRand(4243), wood = '#7a5232', iron = '#1c2024', granite = '#8d877c';
+  const seat = partList(); // a bench facing the road, a stone planter and a bin
+  for (let i = 0; i < 3; i++) seat.box(1.9, 0.05, 0.13, -0.5, 0.48, -0.14 + i * 0.16, wood);
+  for (let i = 0; i < 2; i++) seat.box(1.9, 0.13, 0.05, -0.5, 0.74 + i * 0.19, -0.24, wood);
+  for (const x of [-1.38, 0.38]) seat.box(0.08, 1.0, 0.46, x, 0.5, -0.06, iron);
+  seat.box(1.15, 0.52, 0.62, 1.35, 0.26, 0, granite); seat.box(1.27, 0.08, 0.74, 1.35, 0.55, 0, '#a8a092');
+  for (let i = 0; i < 14; i++) seat.ball(0.13 + r() * 0.13, 0.94 + r() * 0.82, 0.66 + r() * 0.22, (r() - 0.5) * 0.3, ['#3c6a34', '#4c7c3a', '#2e5a30', '#8a5a2a', '#b8486a'][r() * 5 | 0]);
+  seat.cyl(0.26, 0.21, 0.86, -2.0, 0.43, 0, '#2c4438', 10); seat.cyl(0.29, 0.29, 0.07, -2.0, 0.9, 0, iron, 10);
+  const moor = partList(); // mooring posts and chain, a life ring, a viewing scope and a stack of crates
+  for (const x of [-2.4, -1.2, 0]) { moor.cyl(0.13, 0.17, 0.62, x, 0.31, 0.18, iron, 10); moor.cyl(0.2, 0.2, 0.09, x, 0.65, 0.18, iron, 10); }
+  for (const x of [-1.8, -0.6]) moor.box(1.1, 0.045, 0.045, x, 0.45, 0.18, '#3a3c40');
+  moor.box(0.09, 1.5, 0.09, 0.8, 0.75, -0.12, '#d8d4c8'); moor.add(new THREE.TorusGeometry(0.32, 0.085, 6, 16).translate(0.8, 1.22, 0), '#d83c20');
+  moor.cyl(0.06, 0.09, 1.15, 1.7, 0.57, 0, '#3a4a52', 8); moor.box(0.28, 0.24, 0.52, 1.7, 1.28, 0, '#5a7a86'); moor.cyl(0.08, 0.08, 0.1, 1.7, 1.3, -0.3, iron, 8);
+  for (const [x, y, z, k, c] of [[2.65, 0.27, 0, 0.54, '#8a6438'], [3.2, 0.23, 0.04, 0.46, '#6a4a2c'], [2.86, 0.74, 0, 0.4, '#9a7446']]) { moor.box(k, k, k, x, y, z, c); moor.box(k + 0.02, 0.05, k + 0.02, x, y, z, '#3a2a1a'); }
+  const mat = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.15, envMapIntensity: 0.5 }), 'concrete', { scale: 1.4, strength: 0.5 });
+  const spots = [[], []], clear = (x, z) => !CY.parked.some(c => Math.hypot(c.x - x, c.z - z) < 4);
+  for (const side of [-1, 1]) for (let s = 12 + (side > 0 ? 7 : 0); s < W.L - 8; s += 11 + r() * 9) {
+    const kind = r() < 0.55 ? 0 : 1, turn = r(), q = posAt(s, side * (WALK - 0.75));
+    if (!placeClear(s, side) || goldenGate(s, 10) || !clear(q.x, q.z)) continue;
+    spots[kind].push({ x: q.x, z: q.z, a: Math.atan2(-side * q.tz, side * q.tx) + (turn - 0.5) * 0.08, tone: 0.75 + turn * 0.5 });
+  }
+  const d = new THREE.Object3D(), tone = new THREE.Color();
+  [seat, moor].forEach((list, k) => {
+    if (!spots[k].length) return;
+    const m = new THREE.InstancedMesh(list.geo(), mat, spots[k].length);
+    spots[k].forEach((p, i) => { d.position.set(p.x, 0.15, p.z); d.rotation.y = p.a; d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, tone.setScalar(p.tone)); });
+    m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
+  });
+}
+
 buildDressing = function (scene) {
+  buildQuays(scene);
   const plan = CITY_TREES[W.map.theme] || CITY_TREES.rain, r = localRand(808), spots = TREES.park.slice();
   const gantries = W.map.city ? CITY().zones.map(([f]) => f * W.L + (f ? 8 : 90)) : [];
   for (const sg of [-1, 1]) for (let s = 14 + (sg > 0 ? plan.gap / 2 : 0); s < W.L - 8; s += plan.gap * (0.85 + r() * 0.3)) {

@@ -431,13 +431,19 @@ function dressFront(put, has, o) {
   if (has.has('cafe') && r() < 0.65) { const n = Math.min(3, Math.floor(width / 3.6)); for (let i = 0; i < n; i++) prop('cafe', (i - (n - 1) / 2) * 3.6, 0.15, 0.85, 0, 1, 0.85); } // parasols, umbrellas and kiosk roofs sit below the awnings
   if (has.has('morris') && r() < 0.22) prop('morris', along(), 0.15, kerb - 0.35);
   if (has.has('flowers') && r() < 0.2) prop('flowers', along(), 0.15, 0.65);
-  if (has.has('arcade') && r() < 0.75) run('arcade', 3.2, 0.95, 0.1);
+  if (has.has('arcade') && r() < 0.42) { // a colonnade on some frontages, each to its own height, not one run down the whole street
+    const [x, z] = at(0, 0), v = localRand((Math.abs(x * 13 + z * 7) | 0) + 31), tall = 0.82 + 0.4 * v(), n = Math.floor(width / 3.2);
+    for (let i = 0; i < n; i++) prop('arcade', (i - (n - 1) / 2) * 3.2, 0.1, 0.95, 0, 1, tall);
+  }
   if (has.has('bollard')) for (let u = -width / 2 + 1; u < width / 2; u += 3.4) prop('bollard', u, 0.15, kerb + 0.3);
-  if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0, 0.62);
+  if (has.has('scaffold') && width > 7 && r() < 0.28) prop('scaffold', R(-width / 2 + 3.3, width / 2 - 3.3), 0.2, 0.62);
   if (has.has('stall') && r() < 0.45) prop('stall', along(), 0.15, 0.8);
-  if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), 3.8 * (1 - k), 0.05, 0, 1, k, 0.8); }
+  // claimFrontage reads anything set below 0.2 m as pavement furniture. Bays, fins and scaffolds hang on this frontage's
+  // own wall, so they sit at MOUNT and leave with it when an imported building takes the lot.
+  const MOUNT = 0.2;
+  if (has.has('bay')) for (let i = 0; i < bays; i += 2) { const k = clamp((top - 3.8) / 11.5, 0.5, 1); prop('bay', -width / 2 + bw * (i + 0.5), Math.max(MOUNT, 3.8 * (1 - k)), 0.05, 0, 1, k, 0.8); }
   if (has.has('meter') && r() < 0.6) prop('meter', along(), 0.15, kerb + 0.25);
-  if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
+  if (has.has('fin') && r() < 0.6) prop('fin', r() < 0.5 ? 0 : R(-width / 3, width / 3), 0.2, 0.35, 0, 1, clamp(top / 15, 0.75, 1.5));
   if (has.has('umbrella') && r() < 0.55) for (let i = 0, n = 1 + (r() * 2 | 0); i < n; i++) prop('umbrella', along(), 0.15, R(0.9, 1.4), 0, 1, 0.87);
   if (has.has('kiosk') && r() < 0.3) prop('kiosk', along(), 0.15, 1.25, 0, 1, 0.73);
   if (has.has('verandah')) run('verandah', 6.4, 1.6);
@@ -553,7 +559,7 @@ function buildCanyon(scene) {
       }
       if (!photo) put('ledge', 0, top + 0.25, 0.25, width + 0.3, 0.5, 0.7);
       const shopSpan = bays > 4 ? 2 : bays, names = FASCIA_POOL[city]; // one name per shop, two or three bays wide
-      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('metal', -width / 2 + BW * (i + n / 2), 3.42, 0.24, BW * n - 0.24, 0.78, 0.14); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
+      for (let i = 0; i < bays; i += shopSpan) { const n = Math.min(shopSpan, bays - i), id = pick(names); put('glowWall', -width / 2 + BW * (i + n / 2), 3.6, 0.42, BW * n + 1.4, 2.6, 1, signColor(FASCIAS[id])); put('glowFloor', -width / 2 + BW * (i + n / 2), 0.06, 1.5, BW * n + 1.6, 1, 3.6, signColor(FASCIAS[id])); put('fascia', -width / 2 + BW * (i + n / 2), 3.42, 0.325, BW * n - 0.4, 0.66, 1, atlasId(id, FASCIA_CELLS)); }
       shopFronts(put, { width, bays, bw: BW, span: shopSpan, city, blocked, door });
       for (let i = 0; i < bays; i++) { // what stands in front of them
         const u = -width / 2 + BW * (i + 0.5);

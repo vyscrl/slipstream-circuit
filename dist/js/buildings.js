@@ -353,8 +353,8 @@ const signColor = e => { // what a sign throws on the wall and pavement around i
 function hangBlades(b) {
   const put = b.put.bind(b), q = new THREE.Quaternion(), out = new THREE.Vector3();
   let last = null;
-  b.put = (s, key, x, y, z, ry, sx, sy, sz, color) => {
-    put(s, key, x, y, z, ry, sx, sy, sz, color);
+  b.put = (s, key, x, y, z, ry, sx, sy, sz, color, fallback) => { // fallback must reach the kit: without it the stand-in frontages stay drawn through the imported buildings
+    put(s, key, x, y, z, ry, sx, sy, sz, color, fallback);
     if (key === 'metal' && last && sx === 0.08 && sz === 1.2) {
       put(s, 'metal', x, y - last - 0.16, z, ry, 0.06, 0.06, 1.2);
       q.setFromAxisAngle(out.set(0, 1, 0), ry); out.set(0, 0, 1).applyQuaternion(q);
@@ -444,9 +444,11 @@ function detailAwnings(put, o, S, door) { // striped cloth with a hanging valanc
   const a = kitTone(pickD(S.awn)), b = kitTone(DR() < 0.6 ? '#e8e0cc' : pickD(S.awn));
   for (let i = 0; i < n; i++) {
     if (DR() > share || i === door) continue;
-    const u = -width / 2 + BW * (i + 0.5), w = BW - 0.3, slats = 7;
-    for (let k = 0; k < slats; k++) { const x = u + (k + 0.5 - slats / 2) * w / slats, c = k % 2 ? b : a;
-      put('awning', x, 2.81, 0.66, w / slats + 0.004, 1, 1.24, c); put('kit', x, 2.5, 1.25, w / slats - 0.03, k % 2 ? 0.2 : 0.26, 0.025, c); }
+    const v = localRand(((o.B ? o.B.seed : 0.5) * 6e8 + i * 131 + 3) | 0); // its own dice: the shared streams stay where they were
+    const u = -width / 2 + BW * (i + 0.5), cut = (v() * 4) | 0, w = BW - 0.3 - (cut === 3 ? 0.7 : 0), slats = [7, 1, 3, 11][cut], deep = 0.85 + 0.35 * v();
+    const first = v() < 0.35 ? kitTone(S.awn[(v() * S.awn.length) | 0]) : a;
+    for (let k = 0; k < slats; k++) { const x = u + (k + 0.5 - slats / 2) * w / slats, c = k % 2 ? b : first;
+      put('awning', x, 2.81, 0.04 + 0.62 * deep, w / slats + 0.004, 1, 1.24 * deep, c); put('kit', x, cut === 1 ? 2.56 : 2.5, 0.01 + 1.24 * deep, w / slats - (slats > 1 ? 0.03 : 0), cut === 1 ? 0.13 : k % 2 ? 0.2 : 0.3, 0.025, c); }
   }
 }
 
@@ -668,8 +670,36 @@ function backTower(put, key, u, h, out, w, d) {
 // ---------- the ground floor ----------
 // Shops two or three bays wide between masonry piers: bulkhead, recessed entrance, transom lights, painted fascia and a
 // moulded cornice, so a front is complete with or without a sign on it. Everything stays within 0.55 m of the wall.
+// What runs over a shop window. No signs (they are billboards now), so each shop gets its own piece of joinery:
+// a panelled board, high lights, a dentilled frieze, a canvas blind or a steel canopy.
+const FRIEZE_CLOTH = ['#7a2b22', '#1f4a3a', '#233457', '#8a6a24', '#d8cdb2', '#3a3c40', '#5a2a4a'];
+function shopFrieze(put, B, city, n0) {
+  return (mid, w, paint, pale, i) => {
+    const v = localRand((B.seed * 9e8 + i * 977 + n0) | 0), style = (v() * 5) | 0, joint = (u, y, out, sx, sy, sz, c) => put('joinery', u, y, out, sx, sy, sz, c);
+    const board = mixC(paint, C(['#6a2a1e', '#20483c', '#2a3658', '#b7a88a', '#7a5a2a', '#44474c'][(v() * 6) | 0]), 0.3 + 0.5 * v()), crown = city === 'miami' || city === 'rio' ? B.f.wall ? B.stone : B.pod : board;
+    joint(mid, 3.42, 0.06, w + 0.1, 0.74, 0.24, board); joint(mid, 3.05, 0.1, w + 0.1, 0.09, 0.3, paint);
+    if (style === 1) { // high lights between thin mullions, lit from the shop
+      const m = Math.max(3, Math.round(w / (0.5 + 0.5 * v())));
+      put('storefront', mid, 3.42, 0.19, w - 0.16, 0.52, 1, shopRoom((v() * 8) | 0, 0.45 + 0.4 * v(), 0, w));
+      for (let k = 0; k <= m; k++) joint(mid - (w - 0.16) / 2 + k * (w - 0.16) / m, 3.42, 0.21, 0.05, 0.56, 0.04, board);
+    } else if (style === 2) { // raised panels under a row of blocks
+      const m = Math.max(2, Math.round(w / (1.1 + v())));
+      for (let k = 0; k < m; k++) joint(mid + (k + 0.5 - m / 2) * w / m, 3.36, 0.19, w / m - 0.24, 0.4, 0.04, pale);
+      for (let x = -w / 2 + 0.14; x < w / 2; x += 0.28) joint(mid + x, 3.64, 0.23, 0.13, 0.14, 0.12, pale);
+    } else if (style === 3) { // a canvas blind drawn out over the whole shop
+      const a = kitTone(FRIEZE_CLOTH[(v() * FRIEZE_CLOTH.length) | 0]), b = v() < 0.5 ? a : kitTone('#d8d0bc'), m = Math.max(2, Math.round(w / (0.35 + 0.5 * v())));
+      for (let k = 0; k < m; k++) { const x = mid + (k + 0.5 - m / 2) * w / m, c = k % 2 ? b : a; put('awning', x, 3.2, 0.62, w / m + 0.004, 1, 1.1, c); put('kit', x, 2.9, 1.16, w / m, 0.22, 0.025, c); }
+    } else if (style === 4) { // steel canopy on tie rods, lamps under its lip
+      const steel = C(0x2a2e33);
+      joint(mid, 3.14, 0.6, w + 0.06, 0.09, 1.16, steel); joint(mid, 3.18, 1.17, w + 0.1, 0.18, 0.05, pale);
+      for (let x = -w / 2 + 0.4; x < w / 2; x += 1.5) { put('lantern', mid + x, 3.08, 0.95, 0.16, 0.03, 0.16); put('metal', mid + x, 3.44, 0.62, 0.025, 0.025, 1.22); }
+    } else joint(mid, 3.42, 0.19, w - 0.2, 0.34 + 0.2 * v(), 0.03, pale);
+    put('moulding', mid, 3.74, 0, w + 0.46, 0.26 + 0.18 * v(), 0.34 + 0.24 * v(), crown);
+  };
+}
 function shopFronts(put, o) { // o: { width, bays, bw, span, city, blocked, door }
   const { width, bays, bw, span, city, blocked, door } = o, B = LAST_FRONT, q = localRand((B.seed * 7e8 + 77) | 0), paints = SHOP_PAINT[city] || SHOP_PAINT.any;
+  const frieze = shopFrieze(put, B, city, paints.length);
   const stone = B.f.wall ? B.stone : B.pod, pier = B.f.wall === 'brick2' && !B.rows ? mixC(B.paint, stone, 0.3) : stone, n0 = paints.length;
   const plate = (w, h, u, y, out, turn, room) => put('storefront', u, y, out, w, h, 1, room, turn);
   for (let i = 0; i < bays; i += span) {
@@ -678,8 +708,7 @@ function shopFronts(put, o) { // o: { width, bays, bw, span, city, blocked, door
     // piers with plinth and capital
     for (const u of i ? [left] : [left + 0.16]) { put('stonework', u, 1.9, 0, 0.5, 3.8, 0.42, pier); put('stonework', u, 0.28, 0.03, 0.6, 0.56, 0.46, stone); put('stonework', u, 3.0, 0.03, 0.58, 0.18, 0.46, stone); }
     if (i + n >= bays) { const u = width / 2 - 0.16; put('stonework', u, 1.9, 0, 0.5, 3.8, 0.42, pier); put('stonework', u, 0.28, 0.03, 0.6, 0.56, 0.46, stone); put('stonework', u, 3.0, 0.03, 0.58, 0.18, 0.46, stone); }
-    // fascia: a panelled board under a crown moulding
-    joint(mid, 3.42, 0.06, w + 0.1, 0.74, 0.24); joint(mid, 3.42, 0.19, w - 0.2, 0.5, 0.03, pale); put('moulding', mid, 3.74, 0, w + 0.46, 0.36, 0.52, city === 'miami' || city === 'rio' ? stone : paint); joint(mid, 3.05, 0.1, w + 0.1, 0.09, 0.3);
+    frieze(mid, w, paint, pale, i);
     const kind = q(), closed = q() < ({ miami: 0.1, tokyo: 0.1, hongkong: 0.14 }[city] || 0.2), idx = (q() * 8) | 0, lit = q() < 0.1 ? 0.04 : 0.3 + 0.65 * q(), room = u => shopRoom(idx, lit, u - mid, w);
     const hall = door && door[0] < mid + w / 2 && door[1] > mid - w / 2 ? (door[0] + door[1]) / 2 : null; // the building's own front door stands in this shop
     if (closed && hall === null) { // rolled down for the night, with its housing and a padlock bar
@@ -717,9 +746,14 @@ let LAST_FRONT = null;
 function detailEntrance(put, o, S) {
   const { city, base, width, B } = o, kit = (u, y, out, sx, sy, sz, c, turn) => put('kit', u, y, out, sx, sy, sz, kitTone(c), turn);
   const BW = 3.2, n = Math.floor((width + 0.2) / BW); if (n < 2) return -1;
-  const at = 1 + 2 * (DR() * (n >> 1) | 0), u = -width / 2 + BW * (at + 0.5), door = pickD(S.door), stone = B.f.wall ? B.stone : B.pod, ps = (x, y, out, sx, sy, sz, c = stone) => put('stonework', x, y, out, sx, sy, sz, c);
-  for (const s of [-1, 1]) { ps(u + s * 0.92, 1.5, 0.08, 0.42, 3.0, 0.44); ps(u + s * 0.92, 0.25, 0.1, 0.5, 0.5, 0.5); ps(u + s * 0.92, 2.86, 0.1, 0.5, 0.22, 0.5); }
-  ps(u, 2.98, 0.1, 2.3, 0.3, 0.46); put('moulding', u, 3.1, 0.1, 2.6, 0.3, 0.55, stone);
+  const v = localRand((B.seed * 4e8 + 19) | 0), own = B.f.wall ? B.stone : B.pod, tone = (v() * 4) | 0, crest = (v() * 3) | 0; // surrounds differ: stone, painted, dark or brick
+  const at = 1 + 2 * (DR() * (n >> 1) | 0), u = -width / 2 + BW * (at + 0.5), door = pickD(S.door), stone = tone === 0 ? own : tone === 1 ? mixC(own, C(0xd8d0c0), 0.55) : tone === 2 ? mixC(own, C(0x2a2826), 0.6) : mixC(B.paint, own, 0.25), ps = (x, y, out, sx, sy, sz, c = stone) => put('stonework', x, y, out, sx, sy, sz, c);
+  const post = 0.3 + 0.2 * v();
+  for (const s of [-1, 1]) { ps(u + s * 0.92, 1.5, 0.08, post, 3.0, 0.44); ps(u + s * 0.92, 0.25, 0.1, post + 0.08, 0.5, 0.5); ps(u + s * 0.92, 2.86, 0.1, post + 0.08, 0.22, 0.5); }
+  ps(u, 2.98, 0.1, 2.3, 0.3, 0.46);
+  if (crest === 1) for (const [w, y] of [[1.9, 3.22], [1.2, 3.4], [0.5, 3.58]]) ps(u, y, 0.1, w, 0.19, 0.4); // stepped head
+  else if (crest === 2) { ps(u, 3.34, 0.05, 2.0, 0.42, 0.3); ps(u, 3.6, 0.1, 2.5, 0.12, 0.52); } // tall blocking course
+  else put('moulding', u, 3.1, 0.1, 2.6, 0.3, 0.55, stone);
   put('joinery', u, 1.5, -0.12, 1.5, 3, 0.1, C(0x0e0f10)); // dark reveal behind the leaves
   const leaf = mixC(C(door), C(0x2a2420), 0.35);
   for (const s of [-1, 1]) { put('joinery', u + s * 0.35, 1.2, -0.03, 0.67, 2.26, 0.08, leaf); put('storefront', u + s * 0.35, 1.5, 0.02, 0.4, 1.3, 1, shopRoom(6, 0.5, s * 0.35, 2.6)); put('joinery', u + s * 0.35, 0.5, 0.02, 0.46, 0.5, 0.03, mixC(leaf, C(0xffffff), 0.05)); put('kit', u + s * 0.08, 1.1, 0.06, 0.035, 0.34, 0.05, kitTone('#a88a50')); }
