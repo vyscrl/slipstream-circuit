@@ -411,14 +411,18 @@ cityMaterial = (base => function () {
   m.onBeforeCompile = sh => {
     compile(sh);
     sh.uniforms.uVary = { value: { nyc: 1, london: 0.8, sf: 0.55, sydney: 0.6, hongkong: 0.6, tokyo: 0.4, paris: 0.35, dubai: 0.35 }[W.map.city] || 0.3 };
+    sh.uniforms.uPastel = { value: W.map.city === 'miami' ? 1 : 0 }; // South Beach is painted, not bare stone
     const swap = (from, to) => { if (sh.fragmentShader.includes(from)) sh.fragmentShader = sh.fragmentShader.replace(from, to); else console.warn('facade variation: citymodels shader changed at', from); };
-    swap('float cmGlass, cmLevel,', 'uniform float uVary; float cmBlind = 0.0; vec3 cmCloth = vec3(0.0); float cmGlass, cmLevel,');
+    swap('float cmGlass, cmLevel,', 'uniform float uPastel, uVary; float cmBlind = 0.0; vec3 cmCloth = vec3(0.0); float cmGlass, cmLevel,');
     swap('diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));', `diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));
   {
     float b = vTag.w, h1 = ch(vec2(b * 91.7, 3.1)), h2 = ch(vec2(b * 57.3, 11.9)), h3 = ch(vec2(b * 23.1, 7.7)), solid = (1.0 - cmGlass) * uVary;
     // tone: sooty, buff, red, cold grey or washed
     vec3 hue = h1 < 0.2 ? vec3(0.68, 0.67, 0.68) : h1 < 0.4 ? vec3(1.14, 0.98, 0.8) : h1 < 0.6 ? vec3(0.98, 0.76, 0.68) : h1 < 0.8 ? vec3(0.82, 0.92, 1.04) : vec3(1.12, 1.1, 1.04);
     diffuseColor.rgb *= mix(vec3(1.0), hue, solid);
+    float h4 = ch(vec2(b * 41.9, 5.3));
+    vec3 paint = h4 < 0.22 ? vec3(1.0, 0.5, 0.55) : h4 < 0.42 ? vec3(0.45, 0.88, 0.84) : h4 < 0.6 ? vec3(1.0, 0.82, 0.46) : h4 < 0.76 ? vec3(0.68, 0.56, 0.96) : h4 < 0.9 ? vec3(1.0, 0.64, 0.44) : vec3(0.92, 0.9, 0.86);
+    diffuseColor.rgb *= mix(vec3(1.0), paint, uPastel * (1.0 - cmGlass));
     // coursing: this building's own block height, with a joint and a little difference from block to block
     float course = mix(0.26, 0.66, h2), row = floor(vWp.y / course), blockAt = vS / (course * 2.4) + 0.5 * mod(row, 2.0);
     float fine = 1.0 - smoothstep(0.15, 0.45, fwidth(vWp.y) / course);
