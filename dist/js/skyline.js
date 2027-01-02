@@ -226,6 +226,21 @@ function buildSkyline(scene) {
     mansard: flat(new THREE.CylinderGeometry(0.55, 0.707, 1, 4).rotateY(Math.PI / 4)),
     cone: flat(new THREE.CylinderGeometry(0.02, 0.6, 1, 4).rotateY(Math.PI / 4)),
   };
+  if (W.map.theme === 'nyc') {
+    // Eight triangles connect a square base to a smaller square turned 45 degrees.
+    const base = [[-0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 0, -0.5]];
+    const top = [[0, 1, -0.5], [-0.5, 1, 0], [0, 1, 0.5], [0.5, 1, 0]];
+    const vertices = [];
+    for (let i = 0; i < 4; i++) {
+      const next = (i + 1) % 4;
+      vertices.push(...base[i], ...top[next], ...top[i], ...base[i], ...base[next], ...top[next]);
+    }
+    vertices.push(...top[0], ...top[1], ...top[2], ...top[0], ...top[2], ...top[3]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.computeVertexNormals();
+    shapes.wtc = geo;
+  }
   const lists = {}; for (const k in shapes) lists[k] = [];
   let T = null; // the tower being built
   // one solid in the tower's own frame: u across, v deep, standing on y
@@ -242,7 +257,64 @@ function buildSkyline(scene) {
     if (shape !== 'taper') put(shape === 'box' ? 'box' : shape, 0, y + h - 0.7, 0, w * 1.045, 1.3, d * 1.045, 1); // cornice
   };
 
+  const isNyc = W.map.theme === 'nyc';
+  const nearNycWaterfront = (x, z) => W.farShores?.some(sh => Math.hypot(sh.x - x, sh.z - z) < 290);
   const spires = [];
+  // Route-compressed views of the Lower Manhattan skyline. Preserve the rooflines
+  // and the height hierarchy as the camera moves along the East River.
+  const nycWaterfront = (sh, u, v, style, h, seed) => {
+    const c = Math.cos(sh.a), s = Math.sin(sh.a);
+    T = { x: sh.x + u * c - v * s, z: sh.z + u * s + v * c, a: sh.a, h, style, seed };
+  };
+  const buildNycWaterfront = sh => {
+    if (sh.f === 0.50) {
+      // One World Trade Center: square plinth, alternating chamfered facets and mast.
+      nycWaterfront(sh, -28, -78, 0, 214, 0.31);
+      put('box', 0, 4, 0, 34, 27, 34);
+      put('wtc', 0, 31, 0, 34, 183, 34);
+      put('box', 0, 213, 0, 15, 2, 15, 1, Math.PI / 4);
+      spires.push([T.x, 214, T.z, 1.35, 57]);
+
+      // Woolworth Building: pale shaft, stepped Gothic shoulders and copper pinnacle.
+      nycWaterfront(sh, 54, -55, 1, 145, 0.44);
+      tier('box', 4, 42, 43, 29);
+      tier('box', 47, 24, 76, 23);
+      tier('box', 123, 17, 13, 16);
+      for (const u of [-8, 8]) put('cone', u, 125, 0, 5, 15, 6);
+      put('cone', 0, 136, 0, 15, 18, 15);
+
+      // 70 Pine Street: narrow Art Deco tower with a lit lantern and needle.
+      nycWaterfront(sh, 113, -76, 1, 162, 0.67);
+      tier('box', 4, 34, 67, 29);
+      tier('box', 71, 25, 49, 23);
+      tier('box', 120, 16, 34, 16);
+      tier('box', 154, 9, 8, 9);
+      spires.push([T.x, 162, T.z, 0.8, 19]);
+
+    }
+
+    // Build from the quay inward: masonry lofts, glass slabs and recessed penthouses.
+    const sr = localRand(sh.seed);
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 9; i++) {
+        const u = (i - 4) * 34 + (sr() - 0.5) * 8;
+        const v = 25 - row * 40 + (sr() - 0.5) * 9;
+        if (sh.f === 0.50 && row === 2 && [-28, 54, 113].some(x => Math.abs(x - u) < 29)) continue;
+        if (sh.f === 0.50 && row === 1 && Math.abs(u - 54) < 23) continue;
+        const width = 17 + sr() * 11, depth = 17 + sr() * 8;
+        const height = 21 + row * 18 + sr() * (20 + row * 13);
+        const style = row === 0 || sr() < 0.48 ? 1 : sr() < 0.65 ? 0 : 3;
+        nycWaterfront(sh, u, v, style, height, sr());
+        tier('box', 4, width, height - 4, depth);
+        if (row > 0 || sr() < 0.45) tier('box', height, width * 0.67, 4 + sr() * 15, depth * 0.72);
+        else {
+          put('round', width * 0.25, height, 0, 4.3, 4.6, 4.3, 2);
+          put('cone', width * 0.25, height + 4.6, 0, 4.3, 1.7, 4.3, 2);
+        }
+      }
+    }
+  };
+
   for (let tries = 0, made = 0; made < cfg.n && tries < cfg.n * 8; tries++) {
     // two thirds gather into downtowns, the rest fill the ring
     const hot = r() < 0.66, core = downtown[r() * downtown.length | 0];
@@ -250,6 +322,7 @@ function buildSkyline(scene) {
     if (hot) { x = cx + Math.cos(core.a) * core.d + (r() - 0.5) * 420; z = cz + Math.sin(core.a) * core.d + (r() - 0.5) * 420; }
     else { const a = r() * TAU, d = r() < 0.2 ? r() * reach * 0.7 : reach + 250 + r() * 800; x = cx + Math.cos(a) * d; z = cz + Math.sin(a) * d; }
     if (roadClearance(x, z) < (hot ? 330 : 270)) continue;
+    if (isNyc && nearNycWaterfront(x, z)) continue;
     made++;
     const tall = Math.pow(r(), hot ? 1.7 : 3.2), h = 26 + tall * (cfg.top - 26) * (hot ? 1 : 0.6);
     const needle = h > 110 && r() < (cfg.needle || 0.16);
@@ -298,7 +371,7 @@ function buildSkyline(scene) {
     const core = downtown[r() * downtown.length | 0], ring = r() < 0.55;
     const a = r() * TAU, d = ring ? reach + 290 + r() * 620 : 0;
     const x = ring ? cx + Math.cos(a) * d : cx + Math.cos(core.a) * core.d + (r() - 0.5) * 760, z = ring ? cz + Math.sin(a) * d : cz + Math.sin(core.a) * core.d + (r() - 0.5) * 760;
-    if (roadClearance(x, z) < 290) continue;
+    if (roadClearance(x, z) < 290 || (isNyc && nearNycWaterfront(x, z))) continue;
     made++;
     const h = 9 + r() * r() * 30, w = 18 + r() * 28, dp = 16 + r() * 22, old = W.map.theme === 'paris' || W.map.theme === 'london';
     T = { x, z, a: (ring ? a : core.a) + (r() < 0.8 ? 0 : r()), h, seed: r(), style: old || r() < 0.4 ? 1 : 2 };
@@ -314,8 +387,12 @@ function buildSkyline(scene) {
   // real photographed facades, varied architectural silhouettes, podiums, spires & water tanks — ZERO extra draw calls!
   if (W.farShores && W.farShores.length) {
     const isMiami = W.map.theme === 'miami';
-    const oldMix = { nyc: 0.42, london: 0.45, paris: 0.8, rio: 0.25, miami: 0.12, sf: 0.35 }[W.map.theme] || 0.25;
+    const oldMix = { london: 0.45, paris: 0.8, rio: 0.25, miami: 0.12, sf: 0.35 }[W.map.theme] || 0.25;
     for (const sh of W.farShores) {
+      if (isNyc) {
+        buildNycWaterfront(sh);
+        continue;
+      }
       const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = Math.sin(sh.a);
       // 26 staggered towers across 3 depth rows (front mid-rise + midtown high-rise + supertall peak)
       for (let k = 0; k < 26; k++) {
@@ -327,9 +404,9 @@ function buildSkyline(scene) {
         const wx = sh.x + uOff * cc - vOff * ss;
         const wz = sh.z + uOff * ss + vOff * cc;
         const tall = Math.pow(sr(), row === 2 ? 0.85 : row === 1 ? 1.15 : 1.55);
-        const hMul = isMiami ? 1.38 : W.map.theme === 'nyc' ? 1.32 : 1.16;
+        const hMul = isMiami ? 1.38 : 1.16;
         const h = ((row === 2 ? 120 : row === 1 ? 74 : 40) + tall * Math.min(cfg.top * (row === 2 ? 1.12 : row === 1 ? 0.82 : 0.54), row === 2 ? 255 : row === 1 ? 175 : 115)) * hMul;
-        const w = (20 + sr() * 20) * (isMiami || W.map.theme === 'nyc' ? 1.16 : 1.0), d = 17 + sr() * 17;
+        const w = (20 + sr() * 20) * (isMiami ? 1.16 : 1.0), d = 17 + sr() * 17;
         const style = sr() < oldMix ? 1 : sr() < 0.42 ? 0 : sr() < 0.76 ? 2 : 3;
         T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
@@ -366,11 +443,7 @@ function buildSkyline(scene) {
         } else {
           tier('box', 8, w, h - 8, d);
           roofKit(h, w, d, 3);
-          if (W.map.theme === 'nyc' && h < 95 && sr() < 0.55) {
-            const u = w * 0.22, v = d * 0.2;
-            for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put('box', u + i * 1.3, h, v + j * 1.3, 0.35, 3, 0.35, 1);
-            put('round', u, h + 3, v, 4.2, 4, 4.2, 2); put('cone', u, h + 7, v, 4, 1.8, 4, 2);
-          }
+
         }
       }
     }
