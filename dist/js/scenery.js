@@ -21,17 +21,20 @@ function koiGeometry() {
 }
 // clipped shrubs: leaf cards over a ball, lit by the ball's normal so they stay soft
 function leafClusterGeometry() {
-  const q = localRand(815), P = [], N = [], U = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const q = localRand(815), P = [], N = [], U = [], K = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
   for (let i = 0; i < 150; i++) {
     n.set(q() * 2 - 1, q() * 2 - 1, q() * 2 - 1).normalize();
-    v.copy(n).multiplyScalar(0.3 + 0.2 * q());
+    const depth = q(), lump = 1 + 0.34 * Math.sin(n.x * 6 + 1) * Math.sin(n.y * 5 - n.z * 7); // a clipped tree is never a true ball
+    v.copy(n).multiplyScalar((0.24 + 0.27 * depth) * lump);
+    const shade = (0.3 + 0.7 * depth) * (0.62 + 0.38 * n.y) * (0.75 + 0.5 * q()); // dark inside and underneath
     a.set(q() - 0.5, q() - 0.5, q() - 0.5).cross(n).normalize(); b.crossVectors(n, a).addScaledVector(n, q() - 0.5).normalize();
     const size = 0.09 + 0.06 * q();
-    for (const [x, y] of corners) { P.push(v.x + (a.x * x + b.x * y) * size, v.y + (a.y * x + b.y * y) * size, v.z + (a.z * x + b.z * y) * size); N.push(n.x, n.y, n.z); U.push(x * 0.5 + 0.5, y * 0.5 + 0.5); }
+    for (const [x, y] of corners) { P.push(v.x + (a.x * x + b.x * y) * size, v.y + (a.y * x + b.y * y) * size, v.z + (a.z * x + b.z * y) * size); N.push(n.x, n.y, n.z); U.push(x * 0.5 + 0.5, y * 0.5 + 0.5); K.push(shade, shade, shade); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
   return g;
 }
 // a street vendor's cart in painted timber and steel: panelled counter, spoked wheels, trays of goods, a striped
@@ -68,7 +71,7 @@ const leafClusterTexture = () => canvasTex(512, 512, (x, w, h) => {
   x.clearRect(0, 0, w, h);
   x.scale(4, 4);
   for (let i = 0; i < 46; i++) {
-    const l = 150 + q() * 105 | 0;
+    const l = 95 + q() * 160 | 0;
     x.fillStyle = `rgb(${l * 0.86 | 0},${l},${l * 0.72 | 0})`;
     x.beginPath(); x.ellipse(18 + q() * 92, 18 + q() * 92, 15, 6.5, q() * TAU, 0, TAU); x.fill();
   }
@@ -100,7 +103,7 @@ function buildScenery(scene) {
   // two faces back to back, so the lettering reads from either side
   b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.25, 1.25, 1.25) }), { fx: true });
   b.def('pot', mergeSurf([new THREE.CylinderGeometry(0.5, 0.38, 0.9, 12), new THREE.CylinderGeometry(0.55, 0.52, 0.12, 12).translate(0, 0.44, 0)]), photoMat('concrete', { color: C(0x7c7870), roughness: 0.88 }), { fx: true });
-  b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
+  b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
   b.def('hydrant', mergeSurf([
     cylY(0.18, 0.21, 0.08, 0, 0.04, 0, 12),
     cylY(0.125, 0.145, 0.52, 0, 0.34, 0, 12),
@@ -123,7 +126,7 @@ function buildScenery(scene) {
     for (let y = 36; y < h - 28; y += 28) x.fillRect(0, y, w, 4);
     x.fillStyle = 'rgba(20,16,12,0.88)'; x.fillRect(0, 0, w, 24); x.fillRect(0, h - 24, w, 24);
   }, { repeat: false, aniso: 4 });
-  const lantern = new THREE.SphereGeometry(0.5, 14, 10).scale(1, 1.25, 1);
+  const lantern = new THREE.SphereGeometry(0.5, 10, 7).scale(1, 1.25, 1);
   b.def('lampRed', lantern, basic({ map: chochinTex('#ff9c5e', '#d64528', '#2a0e0a'), color: new THREE.Color(2.4, 2.0, 1.8) }));
   b.def('lampGold', lantern, basic({ map: chochinTex('#fff0b8', '#d99834', '#2a1c0a'), color: new THREE.Color(2.6, 2.3, 1.9) }));
   b.def('string', tube([[-13.4, 0, 0], [-7, -0.8, 0], [0, -1.1, 0], [7, -0.8, 0], [13.4, 0, 0]], 0.018, 20), std({ color: C(0x0a0a0b), roughness: 0.8 }), { fx: true });

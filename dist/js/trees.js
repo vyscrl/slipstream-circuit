@@ -247,7 +247,7 @@ function foliageMaterials() {
       transformed.z += cos(gust * 0.8) * bend * 0.6;`);
       if (leafy) sh.fragmentShader = 'uniform float uUp, uNight; uniform vec3 uSunDir, uSun; varying float vHigh;\n' + sh.fragmentShader
         // mipmaps average the alpha away, so a distant crown would thin to bare twigs
-        .replace('#include <alphatest_fragment>', 'vec2 texel = vUv * 512.0; float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))) - 0.6, 0.0);\n diffuseColor.a *= 1.0 + lod * 0.2;\n#include <alphatest_fragment>')
+        .replace('#include <alphatest_fragment>', `vec2 texel = vUv * 512.0; float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))) - 0.6, 0.0);\n diffuseColor.a *= 1.0 + lod * ${palm ? '0.07' : '0.2'};\n#include <alphatest_fragment>`)
         // both faces of a leaf card share the crown's outward normal
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
         // street lamps warm the underside of the crown at night
