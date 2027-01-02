@@ -37,7 +37,7 @@ const RUN = (() => {
   }
 
   R.start = () => {
-    if (R.mode === 'tour' && !W.map.city) setMode('run');
+    if (R.mode === 'tour' && !W.map.city) { R.mode = 'run'; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === 'run')); R.onChange && R.onChange(); } // not saved: the tour stays chosen
     R.r = fresh(); resetLap(); crashed = 0; record = false; live = R.mode !== 'cruise' && (!shotAuto || QS.has('run'));
     card.classList.add('hide'); bar.classList.toggle('hide', !live);
     if (!live) return;
