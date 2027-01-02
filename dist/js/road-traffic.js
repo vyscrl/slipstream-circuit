@@ -162,13 +162,14 @@ class RoadFleet {
     this.axles = TRAFFIC_TYPES.map(serviceAxles);
     this.local = new THREE.Object3D();
     this.world = new THREE.Matrix4();
-    const contact = canvasTex(128, 256, (ctx, w, h) => {
+    const contact = canvasTex(256, 512, (ctx) => {
+      const w = 128, h = 256; ctx.scale(2, 2);
       ctx.filter = 'blur(9px)';
       ctx.fillStyle = 'rgba(0,0,0,0.86)';
       ctx.fillRect(17, 24, w - 34, h - 48);
       ctx.fillStyle = 'black';
       for (const x of [18, w - 18]) for (const y of [57, h - 57]) ctx.fillRect(x - 6, y - 15, 12, 30);
-    }, { repeat: false });
+    }, { repeat: false, aniso: 4 });
     const shade = new THREE.MeshBasicMaterial({ map: contact, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.shadows = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade, capacity, false);

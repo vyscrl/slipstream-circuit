@@ -128,7 +128,7 @@ function hoverKit(car) {
   car.parts.cab = canopy; car.hoverShell = paint;
 
   const decal = (text, w, h, size, fg, bg, x, y, z, rx, ry, rz) => {
-    const tex = canvasTex(256, Math.round(256 * h / w), (c, cw, ch) => { if (bg) { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); } c.fillStyle = fg; c.font = `bold ${size}px "Arial Narrow", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, cw / 2, ch / 2 + 3); const r = localRand(text.length * 97); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.8})`; c.fillRect(r() * cw, r() * ch, 1 + r() * 4, 1 + r() * 2); } }, { repeat: false });
+    const tex = canvasTex(512, Math.round(512 * h / w), (c) => { const cw = 256, ch = Math.round(256 * h / w); c.scale(2, 2); if (bg) { c.fillStyle = bg; c.fillRect(0, 0, cw, ch); } c.fillStyle = fg; c.font = `bold ${size}px "Arial Narrow", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, cw / 2, ch / 2 + 3); const r = localRand(text.length * 97); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.8})`; c.fillRect(r() * cw, r() * ch, 1 + r() * 4, 1 + r() * 2); } }, { repeat: false, aniso: 8 });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false })); m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); kit.add(m);
   };
   decal('MZ 1731', 0.36, 0.11, 58, '#111214', '#c9d3cc', 0, 0.55, -2.285, 0, Math.PI, 0);

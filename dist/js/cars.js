@@ -4,7 +4,8 @@ const ENV_MATS = [];
 const M = {};
 function initMats() {
   const std = (o) => new THREE.MeshStandardMaterial(o);
-  const treadTex = canvasTex(128, 256, (x, w, h) => {
+  const treadTex = canvasTex(512, 1024, (x) => {
+    const w = 128, h = 256; x.scale(4, 4);
     x.fillStyle = '#6a6a6a'; x.fillRect(0, 0, w, h);
     x.fillStyle = '#9a9a9a'; x.fillRect(0, h * 0.34, w, h * 0.32);                         // tread band
     x.fillStyle = '#2a2a2a'; for (let i = 0; i < 48; i++) { x.fillRect(i * 2.6 + 1, h * 0.34, 1, h * 0.32); }       // tread grooves
@@ -19,13 +20,14 @@ function initMats() {
   M.black = std({ color: C(0x060607), roughness: 0.55, metalness: 0.2 });
   M.chrome = std({ color: C(0xffffff), metalness: 1, roughness: 0.08, envMapIntensity: 1.6 });
   M.carbon = std({ color: 0xffffff, metalness: 0.4, roughness: 0.32, envMapIntensity: 0.9,
-    map: canvasTex(128, 128, (x, w, h) => {
-      x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, w, h);
+    map: canvasTex(512, 512, (x) => {
+      x.scale(4, 4);
+      x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, 128, 128);
       for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
         x.fillStyle = (i + j) % 2 ? '#1c1c20' : '#101013';
         x.fillRect(i * 8, j * 8, 8, 4); x.fillStyle = (i + j) % 2 ? '#101013' : '#1d1d22'; x.fillRect(i * 8, j * 8 + 4, 8, 4);
       }
-    }) });
+    }, { aniso: 8 }) });
   M.glass = new THREE.MeshPhysicalMaterial({ color: C(0x070b10), roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.5, envMapIntensity: 2.6, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide });
   M.headliner = std({ color: C(0x141418), roughness: 0.97, side: THREE.DoubleSide });
   M.leather = std({ color: C(0x16161a), roughness: 0.55 });
@@ -253,11 +255,12 @@ let _intLeatherTex = null;
 function buildInterior(car, S) {
   const g = new THREE.Group(), I = S.interior, cb = S.cab;
   if (!_intLeatherTex) {
-    _intLeatherTex = canvasTex(128, 128, (x, w, h) => {
+    _intLeatherTex = canvasTex(512, 512, (x) => {
+      const w = 128, h = 128; x.scale(4, 4);
       x.fillStyle = '#808080'; x.fillRect(0, 0, w, h);
       for (let i = 0; i < 2600; i++) { const v = 90 + rnd() * 90 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.arc(rnd() * w, rnd() * h, 0.6 + rnd() * 1.3, 0, TAU); x.fill(); }
       x.strokeStyle = 'rgba(40,40,40,.45)'; x.lineWidth = 1; for (let i = 0; i < w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
-    }, { aniso: 4 });
+    }, { aniso: 8 });
     _intLeatherTex.wrapS = _intLeatherTex.wrapT = THREE.RepeatWrapping; _intLeatherTex.repeat.set(3, 3);
   }
   const leather = _intLeatherTex;
