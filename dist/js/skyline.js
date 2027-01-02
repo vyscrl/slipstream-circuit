@@ -36,7 +36,7 @@ void main(){
   vInfo = info;
   gl_Position = projectionMatrix*viewMatrix*w;
 }`;
-const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto;
+const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto,uNyc;
 uniform sampler2D uC0,uC1,uC2,uC3,uN0,uN1,uN2,uN3;
 varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -47,6 +47,9 @@ float pulse(float x,float a,float b,float w){w=max(w,1e-4);return (pint(x+w*0.5-
 void main(){
   vec3 n=normalize(vN), v=normalize(cameraPosition-vW);
   float seed=vInfo.x, style=vInfo.y, kind=vInfo.z, towerH=vInfo.w;
+  float landmark=vInfo.z >= 3.0 ? vInfo.z-2.0 : 0.0;
+  kind=landmark>0.0 ? 0.0 : kind;
+  float nyNight=uNyc*smoothstep(0.45,0.95,uNight);
   float roof=step(0.6,n.y);
   float u=vFace.x, y=vW.y;
   float s2=fract(seed*7.31), s3=fract(seed*13.77), s4=fract(seed*29.3);
@@ -156,6 +159,10 @@ void main(){
   // Strong dark structural spandrel bands + subtle floor-by-floor tonal relief so facades read as textured architecture
   float spandrel=1.0-0.42*pulse(y/3.8,0.0,0.22,fwidth(y/3.8));
   c*=spandrel;
+  // Dark office wings and warm residential rooms break up the rows of lights.
+  float occupancy=mix(0.28,0.94,smoothstep(0.18,0.72,wing*0.42+flr*0.58));
+  lights*=mix(1.0,occupancy,nyNight);
+  c*=mix(1.0,0.74,nyNight);
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
   c*=0.48+0.52*smoothstep(3.0,18.0,y);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
@@ -167,7 +174,7 @@ void main(){
   // ---- crown light, architectural edge fins, and media walls ----
   float crownH=mix(2.6,10.5,s3);
   float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.8,y)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*0.72;
+  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*0.72*mix(1.0,0.72,nyNight);
   // Crisp vertical LED corner accent fins on modern glass towers
   float fin=step(0.78,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
   float finEdge=step(abs(vFace.x),1.5);
@@ -204,6 +211,21 @@ void main(){
   // Subtle warm/city-tinted horizon mist rising off the streets around the base of distant towers
   float baseMist=exp(-max(y,0.0)*0.028)*smoothstep(220.0,780.0,d)*uNight;
   c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52;
+  if(landmark>0.0){
+    float above=smoothstep(towerH-42.0,towerH-5.0,y);
+    float facing=0.58+0.42*abs(n.z);
+    vec3 crown=landmark<1.5 ? vec3(0.42,0.64,0.94)
+      : landmark<2.5 ? vec3(0.92,0.61,0.31) : vec3(0.78,0.83,0.91);
+    float uplight=above*facing*(1.0-roof);
+    if(landmark<1.5){
+      // Blue-white parapet and a softer wash below the top of the glass shaft.
+      uplight=uplight*0.25+smoothstep(towerH-4.0,towerH-1.0,y)*0.72;
+    }else{
+      // Read the masonry ribs in the light falling over the stepped crowns.
+      uplight*=0.39+0.27*pulse(u/2.9,0.15,0.46,fwidth(u/2.9));
+    }
+    lights+=crown*uplight*nyNight;
+  }
   c+=lights*mix(vec3(1.0),T,0.52);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
@@ -258,8 +280,8 @@ function buildSkyline(scene) {
     if (T.h > 90) { put('box', 0, y, 0, w * 0.56, 4.5, d * 0.56, 1); return; }
     for (let i = 0; i < n; i++) put('box', (r() - 0.5) * w * 0.7, y, (r() - 0.5) * d * 0.7, 2 + r() * 5, 1.2 + r() * 2.6, 2 + r() * 4, 1);
   };
-  const tier = (shape, y, w, h, d) => {
-    put(shape, 0, y, 0, w, h, d);
+  const tier = (shape, y, w, h, d, lighting = 0) => {
+    put(shape, 0, y, 0, w, h, d, lighting);
     if (shape !== 'taper') put(shape === 'box' ? 'box' : shape, 0, y + h - 0.7, 0, w * 1.045, 1.3, d * 1.045, 1); // cornice
   };
 
@@ -277,24 +299,24 @@ function buildSkyline(scene) {
       // One World Trade Center: square plinth, alternating chamfered facets and mast.
       nycWaterfront(sh, -28, -78, 0, 214, 0.31);
       put('box', 0, 4, 0, 34, 27, 34);
-      put('wtc', 0, 31, 0, 34, 183, 34);
-      put('box', 0, 213, 0, 15, 2, 15, 1, Math.PI / 4);
+      put('wtc', 0, 31, 0, 34, 183, 34, 3);
+      put('box', 0, 213, 0, 15, 2, 15, 3, Math.PI / 4);
       spires.push([T.x, 214, T.z, 1.35, 57]);
 
       // Woolworth Building: pale shaft, stepped Gothic shoulders and copper pinnacle.
       nycWaterfront(sh, 54, -55, 1, 145, 0.44);
       tier('box', 4, 42, 43, 29);
-      tier('box', 47, 24, 76, 23);
-      tier('box', 123, 17, 13, 16);
-      for (const u of [-8, 8]) put('cone', u, 125, 0, 5, 15, 6);
-      put('cone', 0, 136, 0, 15, 18, 15);
+      tier('box', 47, 24, 76, 23, 4);
+      tier('box', 123, 17, 13, 16, 4);
+      for (const u of [-8, 8]) put('cone', u, 125, 0, 5, 15, 6, 4);
+      put('cone', 0, 136, 0, 15, 18, 15, 4);
 
       // 70 Pine Street: narrow Art Deco tower with a lit lantern and needle.
       nycWaterfront(sh, 113, -76, 1, 162, 0.67);
       tier('box', 4, 34, 67, 29);
       tier('box', 71, 25, 49, 23);
-      tier('box', 120, 16, 34, 16);
-      tier('box', 154, 9, 8, 9);
+      tier('box', 120, 16, 34, 16, 5);
+      tier('box', 154, 9, 8, 9, 5);
       spires.push([T.x, 162, T.z, 0.8, 19]);
 
     }
@@ -455,7 +477,7 @@ function buildSkyline(scene) {
     }
   }
 
-  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) } }, FAR_U);
+  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) }, uNyc: { value: isNyc ? 1 : 0 } }, FAR_U);
   const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true } });
   const o = new THREE.Object3D();
   const towers = new THREE.Group(); towers.count = 0;

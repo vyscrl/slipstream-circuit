@@ -144,10 +144,17 @@ function seaMaterial() {
   const city = W.map.city || '';
   const rc1 = city === 'miami' ? new THREE.Color(0.22, 0.96, 0.92) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(0.18, 0.88, 1.0) : new THREE.Color(1.0, 0.72, 0.36);
   const rc2 = city === 'miami' ? new THREE.Color(1.0, 0.28, 0.68) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(1.0, 0.22, 0.62) : new THREE.Color(0.48, 0.74, 1.0);
+  const nycQuays = city === 'nyc' ? W.farShores : null;
   const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
+  if (nycQuays?.length) {
+    uniforms.uQuays = { value: nycQuays.map(sh => new THREE.Vector2(
+      sh.x - Math.sin(sh.a) * 48, sh.z + Math.cos(sh.a) * 48
+    )) };
+  }
   Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') }, uRC1: { value: rc1 }, uRC2: { value: rc2 } });
   Object.assign(uniforms, PHOTO_SKY);
   return new THREE.ShaderMaterial({ fog: true, uniforms,
+    defines: nycQuays?.length ? { NYC_QUAYS: nycQuays.length } : {},
     vertexShader: `varying vec3 vW;
     #include <fog_pars_vertex>
     void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
@@ -159,6 +166,9 @@ function seaMaterial() {
     uniform vec3 uTint,uGlow,uRC1,uRC2;
     uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uWave; varying vec3 vW;
     #include <fog_pars_fragment>
+    #ifdef NYC_QUAYS
+    uniform vec2 uQuays[NYC_QUAYS];
+    #endif
     float sh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float sn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(sh(i),sh(i+vec2(1,0)),f.x),mix(sh(i+vec2(0,1)),sh(i+vec2(1,1)),f.x),f.y); }
     void main(){
@@ -187,6 +197,26 @@ function seaMaterial() {
       c+=mix(vec3(0.20,0.26,0.28),vec3(0.05,0.07,0.12),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*mix(0.34,0.16,uNight);
       float sd=max(dot(R,uSunDir),0.0);
       c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.72);
+      #ifdef NYC_QUAYS
+      // Stay dark between the quays. Each lit stretch tracks its own shoreline.
+      vec2 eyeRay=normalize(vW.xz-cameraPosition.xz+vec2(0.00001));
+      float ripple=w1.x*0.45+w2.y*0.35+w3.x*0.20;
+      float broken=smoothstep(0.24,0.84,sn(vW.xz*vec2(0.20,0.12)+vec2(uTime*0.36,-uTime*0.55)));
+      vec3 quayLight=vec3(0.0);
+      for(int i=0;i<NYC_QUAYS;i++){
+        vec2 offset=uQuays[i]-cameraPosition.xz;
+        float along=dot(offset,eyeRay);
+        vec2 side=vec2(-eyeRay.y,eyeRay.x);
+        float cross=dot(offset,side);
+        float across=cross+ripple*clamp(along*0.09,0.0,70.0);
+        float quay=(1.0-smoothstep(17.0,160.0,abs(across)))*smoothstep(10.0,100.0,along);
+        quay*=smoothstep(9.0,68.0,dist)*(1.0-smoothstep(along+15.0,along+100.0,dist));
+        float streaks=smoothstep(0.35,0.88,sn(vec2(across*0.076,float(i)*4.2)));
+        vec3 tint=mix(vec3(0.47,0.23,0.09),vec3(0.19,0.30,0.50),streaks);
+        quayLight+=tint*quay*(0.22+0.78*streaks);
+      }
+      c=c*mix(1.0,0.71,uNight)+quayLight*broken*(0.15+0.85*f)*uNight;
+      #else
       // Shimmering organic vertical reflection columns under distant skyscrapers, neon crowns & quay lamps
       // (separated by dark water troughs with a soft shoulder so grazing angles never blow out milky white)
       vec3 vDir=normalize(vW-cameraPosition);
@@ -206,6 +236,7 @@ function seaMaterial() {
       vec3 colAdd=cols*break1*mix(break2,1.0,0.32)*(0.52+0.48*glint)*band*(0.20+uNight*0.58)*graze;
       colAdd=colAdd/(1.0+max(colAdd-vec3(0.32),vec3(0.0))*1.35);
       c+=colAdd;
+      #endif
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
