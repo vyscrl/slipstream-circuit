@@ -271,8 +271,8 @@ defineDistrict('tokyo', api => {
   for (let s = 190; s < L; s += 260) if (Math.abs(wrapD(s - 0.21 * L)) > 60 && Math.abs(wrapD(s - 0.35 * L)) > 60) overpassAt.push(s);
   const taken = (s, pad) => busy(overpassAt, s, pad) || busy(sites, s, pad) || Math.abs(wrapD(s - kabuki)) < pad + 8 || goldenGate(s, pad);
 
-  const PINK = flat(2.3, 0.12, 0.75), CYAN = flat(0.1, 1.5, 1.9), RED = flat(2.4, 0.16, 0.08), DARK = lin('#3a1418');
-  const PINK_CORE = flat(2.8, 1.1, 1.9), RED_CORE = flat(2.8, 0.9, 0.6);
+  const PINK = flat(1.85, 0.14, 0.62), CYAN = flat(0.12, 1.28, 1.62), RED = flat(1.92, 0.16, 0.08), DARK = lin('#3a1418');
+  const PINK_CORE = flat(2.05, 0.86, 1.48), RED_CORE = flat(2.08, 0.72, 0.48);
   // wet-air glow just behind a tube running from (x0,y0) to (x1,y1)
   const aura = (p, c, x0, y0, x1, y1, z) => p.put('halo', p.place(plane(Math.hypot(x1 - x0, y1 - y0) + 0.5, 1.2), (x0 + x1) / 2, (y0 + y1) / 2, z, 0, Math.PI, -Math.atan2(y1 - y0, x1 - x0)), c.clone().multiplyScalar(0.18));
   // neon torii gates: posts on the pavements, everything across the road above 9 m
@@ -316,7 +316,7 @@ defineDistrict('tokyo', api => {
     const sg = k % 2 ? 1 : -1; let at = s; for (let i = 0; i < 4 && (busy(overpassAt, at, 26) || busy(arches, at, 18)); i++) at += 13;
     if (goldenGate(at, 20) || busy(overpassAt, at, 22)) continue;
     const p = col.at(at), w = 6, h = 3, y = 13.1 + r() * 1.5, x = sg * 10.4, a = sg * 0.3; // bottom edge stays above the lantern runs
-    p.put('ads', facing(p, NEON.uvCell(plane(w, h), NEON.adCell(k % 8)), x - Math.sin(a) * 0.22, y, -Math.cos(a) * 0.22, 0.3), flat(1.35, 1.35, 1.35));
+    p.put('ads', facing(p, NEON.uvCell(plane(w, h), NEON.adCell(k % 8)), x - Math.sin(a) * 0.25, y, -Math.cos(a) * 0.25, 0.3), flat(1.12, 1.12, 1.12));
     p.box('solid', lin('#151a22'), w + 0.3, h + 0.3, 0.35, x, y, 0, 0, a, 0);
     p.box('glow', CYAN, w + 0.3, 0.06, 0.4, x, y - h / 2 - 0.19, 0, 0, a, 0);
     p.post(sg * 12.7, 0.45 - Math.sin(0.3) * 2.3, y, 0.22, lin('#232a38'));
