@@ -7,7 +7,7 @@ const benchmark = process.env.CAPTURE_BENCH === '1';
 const chrome = spawn(renderer, [
   ...(benchmark ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
   '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--enable-gpu', '--use-angle=metal',
-  '--ignore-gpu-blocklist', '--mute-audio', '--window-size=1280,720', 'about:blank',
+  '--ignore-gpu-blocklist', '--mute-audio', ...(process.env.CAPTURE_RETINA ? ['--window-size=1470,820', '--force-device-scale-factor=2'] : ['--window-size=1280,720']), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 
 const pending = new Map(), errors = [];

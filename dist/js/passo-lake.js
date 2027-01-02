@@ -1,0 +1,118 @@
+'use strict';
+// ---------- Passo Sera lakes: open water, a stone shore and snow peaks on the stretches passo-sera.js leaves clear ----------
+if (typeof window.buildPassoSera === 'function') {
+  const SHORE = 13, REACH = 210; // metres left of the centre line
+
+  // strada-forest.js asks inVillage() before it plants anything, so the water answers to it too
+  const lakeAt = (x, z) => {
+    const q = {};
+    roadQuery(x, z, -1, q);
+    return q.lat < -(SHORE - 1) && q.lat > -(REACH + 40) && window.PASSO_LAKES.some(([a, b]) => q.s > a - 10 && q.s < b + 10);
+  };
+  if (typeof inVillage === 'function') inVillage = (base => (x, z, depth) => base(x, z, depth) || lakeAt(x, z))(inVillage);
+
+  const waterMaterial = () => new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { uTime: { value: 0 }, uDeep: { value: new THREE.Color(0.006, 0.036, 0.055) }, uSky: { value: new THREE.Color(0.16, 0.3, 0.52) }, uGlow: { value: new THREE.Color(0.62, 0.44, 0.3) }, uSun: { value: new THREE.Vector3(0, 1, 0) } },
+    vertexShader: `attribute float depth; varying float vDepth; varying vec3 vWorld;
+      void main(){ vDepth = depth; vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+      }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uDeep, uSky, uGlow, uSun; varying float vDepth; varying vec3 vWorld;
+      void main(){
+        vec2 p = vWorld.xz;
+        vec2 n = vec2(sin(p.x * 0.31 + p.y * 0.17 + uTime * 1.1) + 0.6 * sin(p.y * 0.73 - uTime * 1.7), sin(p.y * 0.27 - p.x * 0.21 + uTime * 0.9) + 0.6 * sin(p.x * 0.67 + uTime * 1.5));
+        vec3 eye = cameraPosition - vWorld; float far = length(eye); eye /= far;
+        vec3 normal = normalize(vec3(n.x * 0.035, 1.0, n.y * 0.035));
+        float fresnel = 0.04 + 0.7 * pow(1.0 - max(dot(eye, normal), 0.0), 4.0);
+        vec3 back = reflect(-eye, normal);
+        vec3 sky = mix(uGlow, uSky, smoothstep(0.0, 0.22, back.y));
+        vec3 c = mix(uDeep, sky, fresnel);
+        c = mix(c, uSky * 1.3, smoothstep(90.0, 420.0, far) * 0.45); // the water's own haze, thinner than the road's
+        c += uGlow * pow(max(dot(back, normalize(uSun)), 0.0), 180.0) * 3.0;
+        c = mix(c, vec3(0.09, 0.11, 0.06), 1.0 - smoothstep(0.0, 0.07, vDepth)); // the stony shallows
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <encodings_fragment>
+      }`,
+  });
+
+  // a ribbon of water alongside the road, narrowing to a point at both ends of the stretch
+  function lakeGeometry(from, to) {
+    const pos = [], depth = [], idx = [], across = [0, 0.04, 0.12, 0.35, 0.65, 1];
+    const steps = Math.ceil((to - from) / 8);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, s = from + (to - from) * t, open = Math.pow(Math.sin(Math.PI * clamp(t, 0.015, 0.985)), 0.45);
+      const near = SHORE + 2.2 * Math.sin(s * 0.043) + 1.4 * Math.sin(s * 0.117);
+      for (const a of across) {
+        const q = posAt(s, -(near + (REACH - near) * a * open));
+        pos.push(q.x, 0.035, q.z); depth.push(a === 1 ? 0 : a);
+      }
+    }
+    const n = across.length;
+    for (let i = 0; i < steps; i++) for (let j = 0; j < n - 1; j++) {
+      const a = i * n + j, b = a + n;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('depth', new THREE.Float32BufferAttribute(depth, 1));
+    g.setIndex(idx);
+    return g;
+  }
+
+  // a row of jagged summits on the far shore: rock below, snow where it is high and not too steep
+  function massif(from, to, seed) {
+    const r = localRand(seed), cols = 72, rows = 12, pos = [], col = [], idx = [];
+    const rock = C(0x4a5560), wood = C(0x1f2c1e), snow = C(0xe8edf4), c = new THREE.Color(), haze = C(0x8ea6c4);
+    const peaks = Array.from({ length: 7 }, (_, k) => [(k + 0.2 + r() * 0.6) / 7, 110 + r() * 150, 0.06 + r() * 0.07]);
+    for (let i = 0; i <= cols; i++) {
+      const t = i / cols, s = from - 160 + (to - from + 320) * t;
+      let crest = 0;
+      for (const [at, h, w] of peaks) crest = Math.max(crest, h * (1 - Math.abs(t - at) / (w * 2.2)));
+      crest *= Math.pow(Math.sin(Math.PI * clamp(t, 0.02, 0.98)), 0.35);
+      for (let j = 0; j <= rows; j++) {
+        const v = j / rows, lat = REACH - 20 + v * 260 + Math.sin(i * 1.7 + j * 2.3) * 9;
+        const y = Math.max(-1, crest * Math.pow(v, 1.15) * (1 + 0.08 * Math.sin(i * 2.9 + j * 1.3) + (r() - 0.5) * 0.07));
+        const q = posAt(s, -lat);
+        pos.push(q.x, y, q.z);
+        c.copy(wood).lerp(rock, clamp((y - 30) / 35, 0, 1)).lerp(snow, clamp((y - 105 - r() * 35) / 28, 0, 1));
+        c.lerp(haze, 0.22 + 0.2 * (1 - v));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const a = i * (rows + 1) + j, b = a + rows + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    const flat = g.toNonIndexed(); flat.computeVertexNormals(); // faceted faces read as rock
+    return new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+  }
+
+  window.buildPassoSera = (base => function (scene, b) {
+    base(scene, b);
+    const water = waterMaterial(), stones = [];
+    window.PASSO_LAKES.forEach(([from, to], k) => {
+      const lake = new THREE.Mesh(lakeGeometry(from, to), water);
+      lake.frustumCulled = false;
+      lake.onBeforeRender = () => {
+        water.uniforms.uTime.value = performance.now() / 1000;
+        if (W.sunDir) water.uniforms.uSun.value.copy(W.sunDir);
+      };
+      scene.add(lake, massif(from, to, 7100 + k * 31));
+      // the low dry-stone wall between the verge and the water
+      for (let s = from + 14; s < to - 14; s += 2.4) stones.push(s);
+    });
+    const r = localRand(5150), o = new THREE.Object3D();
+    const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.55, 2.3), new THREE.MeshStandardMaterial({ color: C(0x8d877a), roughness: 0.95, flatShading: true }), stones.length);
+    stones.forEach((s, i) => {
+      const q = posAt(s, -(ROAD_HALF + 2.3));
+      o.position.set(q.x, 0.24 + r() * 0.06, q.z); o.rotation.set(0, Math.atan2(q.tx, q.tz) + (r() - 0.5) * 0.08, 0); o.scale.set(0.85 + r() * 0.35, 0.8 + r() * 0.45, 1);
+      o.updateMatrix(); wall.setMatrixAt(i, o.matrix);
+    });
+    wall.receiveShadow = true; wall.frustumCulled = false; scene.add(wall);
+  })(window.buildPassoSera);
+}

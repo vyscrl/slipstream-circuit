@@ -258,6 +258,17 @@
     return (d1 + d0) * 0.5;
   }
 
+  // who drives a mountain road: no city buses, cabs, emergency fleet or articulated lorries
+  const PASS_MIX = { sedan: 16, suv: 16, hatch: 20, van: 5, pickup: 6, coupe: 10, sports: 11, bike: 14, boxtruck: 2 };
+  if (W.map.passo) {
+    const total = TRAFFIC_TYPES.reduce((a, t) => a + (PASS_MIX[t.name] || 0), 0);
+    Traffic.prototype.pickType = () => { let r = rnd() * total; return TRAFFIC_TYPES.findIndex(t => (r -= PASS_MIX[t.name] || 0) < 0); };
+  }
+
+  // open water on the left, each stretch running out just before a village (passo-lake.js builds them)
+  const LAKES = [[900, 1330], [3690, 4200]];
+  window.PASSO_LAKES = LAKES;
+
   const GALLERY_SPANS = [[280, 430], [2680, 2850]];
   const inGallery = s => GALLERY_SPANS.some(([a, b]) => s >= a && s <= b);
 
@@ -374,7 +385,7 @@
       for (const side of [-1, 1]) {
         const gallery = inGallery(s);
         // right side generally rises into a mossy cliff/embankment; left side mixes forest & scenic drop-offs
-        const openVista = side === -1 && ((s > 920 && s < 1260) || (s > 3600 && s < 3950));
+        const openVista = side === -1 && LAKES.some(([a, z]) => s > a && s < z);
         const qBase = posAt(s + R(-2, 2), 0);
         const a = Math.atan2(qBase.tx, qBase.tz);
 

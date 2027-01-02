@@ -534,9 +534,11 @@ function buildStreetDetail(scene, T, urban) {
   const at = (s, lat, y, turn = 0, k = 1) => { const q = posAt(s, lat); return { x: q.x, y, z: q.z, a: Math.atan2(q.tx, q.tz) + turn, k }; };
   if (urban) {
     const covers = [], drains = [], crossings = [];
-    for (let s = 33; s < W.L; s += 45 + r() * 40) covers.push(at(s, (r() < 0.5 ? -1 : 1) * (2 + r() * 3.6), 0.008, r() * TAU));
+    // a mountain pass has drains but no town manholes or zebra crossings
+    const town = !W.map.passo;
+    for (let s = 33; town && s < W.L; s += 45 + r() * 40) covers.push(at(s, (r() < 0.5 ? -1 : 1) * (2 + r() * 3.6), 0.008, r() * TAU));
     for (let s = 17; s < W.L; s += 28) for (const sg of [-1, 1]) drains.push(at(s, sg * (ROAD_HALF - 0.25), 0.008));
-    for (let s = 140; s < W.L - 60; s += 310) crossings.push(at(s, 0, 0.006));
+    for (let s = 140; town && s < W.L - 60; s += 310) crossings.push(at(s, 0, 0.006));
     place(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), decal(T.manhole), covers).renderOrder = 2;
     place(new THREE.PlaneGeometry(0.42, 0.9).rotateX(-Math.PI / 2), decal(T.drain), drains).renderOrder = 2;
     place(new THREE.PlaneGeometry(ROAD_HALF * 2 - 1, 3.4).rotateX(-Math.PI / 2), decal(T.cross), crossings).renderOrder = 1;
