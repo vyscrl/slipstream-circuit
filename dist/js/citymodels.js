@@ -94,13 +94,14 @@ ${CAR_LIGHT_GLSL}
 float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }
 ${ROOM_GLSL}
-float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
+float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `
   vec4 tx = texture(tCity, vec3(vCuv, vTag.x), -0.6);
   if (tx.a < 0.18) discard; // railings and lattice
   cmGlass = 1.0 - smoothstep(0.80, 0.94, tx.a); cmLevel = clamp((tx.a * 255.0 - 90.0) / 130.0, 0.0, 1.0);
-  cmNear = 1.0 - smoothstep(25.0, 70.0, length(vViewPosition));
+  cmDistance = length(vViewPosition);
+  cmNear = 1.0 - smoothstep(25.0, 70.0, cmDistance);
   cmTx = tx.rgb;
   if (cmGlass > 0.0 && cmNear > 0.0) { // the pane sits back in its opening: wall a hand's width above, or beside, shades it
     float a = dFdx(vWp.y), b = dFdy(vWp.y), len = a * a + b * b + 1e-8;
@@ -119,8 +120,10 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
   ${W.map.city === 'nyc' ? `float entranceShade = mix(0.81, 1.0, smoothstep(0.35, 3.9, vWp.y));
   diffuseColor.rgb *= mix(entranceShade, 1.0, cmGlass);` : ''}
+  ${W.map.city === 'london' ? `float damp = (1.0 - smoothstep(0.3, 1.6, vWp.y)) * (1.0 - cmGlass);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.84, 0.86), damp * uNight);` : ''}
   diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight)); // unlit rooms go dark behind the glass`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.16, cmGlass);')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(${W.map.city === 'london' ? 'mix(0.9, 0.56, damp * uNight)' : '0.9'}, 0.16, cmGlass);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.25 * cmGlass;')
       .replace('#include <normal_fragment_maps>', `
   if (cmNear > 0.0 && cmGlass < 0.98) { // brick courses and mouldings catch the light: relief read from the picture's own shading
@@ -154,26 +157,31 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
       vec3 sky = mix(uSkyHor * 1.5, uSkyMid * 1.25, smoothstep(0.15, 0.85, r.y)), across = (uSkyHor * 0.16 + 0.01) * (0.45 + 1.1 * ch(vec2(block, 7.0)));
       float fres = 0.22 + 0.78 * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.5);
       totalEmissiveRadiance += mix(across, sky, smoothstep(roof - 0.02, roof + 0.02, r.y)) * fres * cmGlass * cmReveal * (0.55 + 0.9 * sqrt(dot(cmTx, vec3(0.333))));
-      // a room behind the pane: the wall, floor and ceiling shift as you drive past
-      vec3 ray = vec3(dot(view, tg), view.y, max(-dot(view, vWn), 0.15)), size = vec3(1.9, vFh.x * 0.5, 4.2);
-      vec3 q = vec3((fract(vS / 3.8) - 0.5) * 3.8, (fract((vWp.y - vFh.y) / vFh.x) - 0.5) * vFh.x, 0.0);
-      vec3 tt = (vec3(sign(ray.xy), 1.0) * size - q) / (ray + vec3(1e-4)); float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
-      vec3 h = q + ray * t;
-      float ceiling = step(size.y - 0.03, h.y), ground = step(h.y, 0.03 - size.y), back = step(size.z - 0.03, h.z);
-      float lit = ceiling > 0.5 ? 1.0 + 2.2 * (1.0 - smoothstep(0.2, 0.5, length(h.xz - vec2(0.0, 2.0)))) : ground > 0.5 ? 0.25 : mix(0.5, 0.8, back);
-      lit *= 1.0 - 0.45 * back * step(0.62, cn(vec2(h.x * 2.2 + vTag.y, h.y * 1.9 + storey * 5.0)));
       float h1 = ch(vec2(vTag.y + storey * 3.1, vTag.w * 77.0)), h2 = ch(vec2(pane + storey * 11.0, vTag.y + vTag.w * 31.0));
       float share = mix(0.30 + 0.34 * h1, 0.58 + 0.34 * h1, shop);
       float on = 1.0 - smoothstep(share - 0.03, share + 0.03, cmLevel);
       vec3 lamp = h2 < 0.55 ? vec3(1.0, 0.60, 0.28) : h2 < 0.8 ? vec3(1.0, 0.80, 0.55) : h2 < 0.95 ? vec3(0.78, 0.90, 1.0) : vec3(0.45, 0.55, 1.0);
       lamp = mix(lamp, vec3(1.0, 0.78, 0.52), shop * 0.7);
-      float far = smoothstep(60.0, 160.0, length(vViewPosition));
+      float far = smoothstep(60.0, 160.0, cmDistance);
       float texels = max(fwidth(vS), fwidth(vWp.y)) * 48.0;
-      float roomId = floor(h1 * 15.999), shopId = floor(h1 * 7.999);
-      vec3 photo = shop > 0.5
-        ? roomPhoto(tShops, vec2(2.0, 4.0), shopId, h, size, 0.0, 1.0, texels)
-        : roomPhoto(tHomes, vec2(4.0), roomId, h, size, floor(h2 * 4.0) * 0.25, 1.0, texels);
-      vec3 room = lamp * mix(photo * min(lit, 1.15), vec3(0.2, 0.16, 0.12), far);
+      vec3 averageRoom = vec3(0.2, 0.16, 0.12);
+      vec3 room = averageRoom;
+      if (far < 1.0) {
+        // a room behind the pane: the wall, floor and ceiling shift as you drive past
+        vec3 ray = vec3(dot(view, tg), view.y, max(-dot(view, vWn), 0.15)), size = vec3(1.9, vFh.x * 0.5, 4.2);
+        vec3 q = vec3((fract(vS / 3.8) - 0.5) * 3.8, (fract((vWp.y - vFh.y) / vFh.x) - 0.5) * vFh.x, 0.0);
+        vec3 tt = (vec3(sign(ray.xy), 1.0) * size - q) / (ray + vec3(1e-4)); float t = min(min(abs(tt.x), abs(tt.y)), abs(tt.z));
+        vec3 h = q + ray * t;
+        float ceiling = step(size.y - 0.03, h.y), ground = step(h.y, 0.03 - size.y), back = step(size.z - 0.03, h.z);
+        float lit = ceiling > 0.5 ? 1.0 + 2.2 * (1.0 - smoothstep(0.2, 0.5, length(h.xz - vec2(0.0, 2.0)))) : ground > 0.5 ? 0.25 : mix(0.5, 0.8, back);
+        lit *= 1.0 - 0.45 * back * step(0.62, cn(vec2(h.x * 2.2 + vTag.y, h.y * 1.9 + storey * 5.0)));
+        float roomId = floor(h1 * 15.999), shopId = floor(h1 * 7.999);
+        vec3 photo = shop > 0.5
+          ? roomPhoto(tShops, vec2(2.0, 4.0), shopId, h, size, 0.0, 1.0, texels)
+          : roomPhoto(tHomes, vec2(4.0), roomId, h, size, floor(h2 * 4.0) * 0.25, 1.0, texels);
+        room = mix(photo * min(lit, 1.15), averageRoom, far);
+      }
+      room *= lamp;
       room *= mix(0.46, 0.86, ch(vec2(pane, storey + 3.0))); // distinct levels even along a row of identical panes
       room *= 0.35 + 0.9 * sqrt(dot(cmTx, vec3(0.333))); // retain blinds, bars and frames in the original texture
       totalEmissiveRadiance += room * mix(0.035, 1.0, on) * uWin * cmGlass * mix(1.0, cmReveal, 0.8);
