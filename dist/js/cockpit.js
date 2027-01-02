@@ -553,30 +553,35 @@ function drawDash(car, v, road, radio) {
   const w = 384, h = 224, x = screenRes(I.dashTex, I.dashCanvas, w, h, 0.352), acc = car.accent || '#4fe6ff';
   x.fillStyle = car.navBg || (car.navBg = '#' + new THREE.Color(acc).lerp(new THREE.Color(0x0e1830), 0.9).getHexString()); x.fillRect(0, 0, w, h);
   const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), i0 = road >= 0 ? road : 0;
-  // Subtle radar grid behind map
   x.save(); x.beginPath(); x.rect(0, 34, w, 148); x.clip();
-  x.strokeStyle = 'rgba(140,185,240,.3)'; x.lineWidth = 1;
-  for (let gx = 48; gx < w; gx += 48) { x.beginPath(); x.moveTo(gx, 34); x.lineTo(gx, 182); x.stroke(); }
-  for (let gy = 64; gy < 182; gy += 36) { x.beginPath(); x.moveTo(0, gy); x.lineTo(w, gy); x.stroke(); }
+  // heading-up map: city blocks and cross streets follow the road, so bends and distance read at a glance
+  const Z = 0.62, at = (wx, wz) => [w / 2 - ((wx - v.x) * cs - (wz - v.z) * sn) * Z, 148 - ((wx - v.x) * sn + (wz - v.z) * cs) * Z];
+  const edge = (k, lat) => { const i = wrapI(i0 + k), P = W.P[i], T = W.T[i]; return at(P[0] + T[1] * lat, P[1] - T[0] * lat); };
+  const quad = (a, b, c, d) => { x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.lineTo(d[0], d[1]); x.closePath(); };
+  x.beginPath(); // blocks are pinned to track samples, so they scroll past instead of swimming
+  for (let k = -(i0 % 16) - 48; k < 112; k += 16) for (const side of [-1, 1]) {
+    quad(edge(k + 2, side * 24), edge(k + 14, side * 24), edge(k + 14, side * 62), edge(k + 2, side * 62));
+    quad(edge(k + 2, side * 76), edge(k + 14, side * 76), edge(k + 14, side * 124), edge(k + 2, side * 124));
+  }
+  x.fillStyle = 'rgba(120,160,220,.17)'; x.fill();
   // Road corridor halo + centerline
   x.lineJoin = 'round'; x.lineCap = 'round';
   x.beginPath();
-  for (let k = -60; k <= 130; k += 3) {
-    const i = wrapI(i0 + k), dx = W.P[i][0] - v.x, dz = W.P[i][1] - v.z;
-    const px = w / 2 - (dx * cs - dz * sn) * 0.86, py = 148 - (dx * sn + dz * cs) * 0.86;
-    k === -60 ? x.moveTo(px, py) : x.lineTo(px, py);
+  for (let k = -48; k <= 112; k += 3) {
+    const i = wrapI(i0 + k), p = at(W.P[i][0], W.P[i][1]);
+    k === -48 ? x.moveTo(p[0], p[1]) : x.lineTo(p[0], p[1]);
   }
-  x.strokeStyle = 'rgba(160,215,255,.22)'; x.lineWidth = 40; x.stroke();
-  x.strokeStyle = '#6f8fc4'; x.lineWidth = 28; x.stroke();
-  x.strokeStyle = acc; x.lineWidth = 7; x.stroke();
+  x.strokeStyle = 'rgba(160,215,255,.22)'; x.lineWidth = 30; x.stroke();
+  x.strokeStyle = '#6f8fc4'; x.lineWidth = 20; x.stroke();
+  x.strokeStyle = acc; x.lineWidth = 6; x.stroke();
   // Live nearby traffic blips — extra valuable in cockpit with bottom-left minimap removed
   if (typeof traffic !== 'undefined' && traffic.cars) {
     x.fillStyle = '#ff9a3c';
     for (const t of traffic.cars) {
       if (t.out) continue;
       const dx = t.x - v.x, dz = t.z - v.z;
-      if (Math.abs(dx) > 190 || Math.abs(dz) > 190) continue;
-      const px = w / 2 - (dx * cs - dz * sn) * 0.86, py = 148 - (dx * sn + dz * cs) * 0.86;
+      if (Math.abs(dx) > 240 || Math.abs(dz) > 240) continue;
+      const [px, py] = at(t.x, t.z);
       if (py < 36 || py > 180 || px < 8 || px > w - 8) continue;
       x.beginPath(); x.arc(px, py, 6.5, 0, TAU); x.fill();
     }
@@ -590,6 +595,20 @@ function drawDash(car, v, road, radio) {
   x.strokeStyle = 'rgba(180,210,240,.28)'; x.lineWidth = 1.5; x.stroke();
   x.strokeStyle = 'rgba(180,210,240,.15)'; x.beginPath(); x.moveTo(gx - gr, gy); x.lineTo(gx + gr, gy); x.moveTo(gx, gy - gr); x.lineTo(gx, gy + gr); x.stroke();
   x.fillStyle = acc; x.beginPath(); x.arc(gx + lg * (gr - 6), gy, 4.5, 0, TAU); x.fill();
+  // the street you are on, and how far the next district is
+  if (W.map.city && typeof rq !== 'undefined' && typeof placeZone === 'function') {
+    const zones = CITY().zones, f = lapF(rq.s), next = zones.find(z => z[0] > f) || zones[0];
+    const m = ((next[0] - f + 1) % 1) * W.L, dist = units ? (m / 1609.34).toFixed(1) + ' mi' : (m / 1000).toFixed(1) + ' km';
+    const tag = (t, ty, size, color, right) => {
+      x.font = `800 ${size}px "Avenir Next", sans-serif`;
+      const tw = Math.min(170, x.measureText(t).width), tx = right ? w - 10 - tw : 10;
+      x.fillStyle = 'rgba(8,14,26,.82)'; x.fillRect(tx - 5, ty - size * 0.7, tw + 10, size * 1.4);
+      x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(t, tx, ty + 1, 170);
+    };
+    tag(placeZone(rq.s).street, 170, 16, '#fff');
+    tag(next[1], 48, 13, acc, true);
+    tag(dist, 66, 13, '#c3d4e8', true);
+  }
   x.restore();
   // Header bar: map name, lap %, clock
   x.fillStyle = 'rgba(14,20,34,.92)'; x.fillRect(0, 0, w, 34);
