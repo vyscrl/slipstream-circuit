@@ -167,7 +167,7 @@ function castShadows(renderer) {
     const d = _sd, revision = CM.shadowRevision;
     // The far pass can show procedural façades before their imported replacements arrive.
     const stale = !at || at.revision !== revision ||
-      Math.hypot(fx - at.x, fz - at.z) > 36 || d.dot(at.d) < 0.9998;
+      Math.hypot(fx - at.x, fz - at.z) > 60 || d.dot(at.d) < 0.999; // the box reaches 150 m either way, and each redraw drops a frame on a busy street
     if (!stale) return;
     at = { x: fx, z: fz, d: d.clone(), revision };
     aimShadow(far, fx, fz, GROUND.far, d); far.updateMatrixWorld();
