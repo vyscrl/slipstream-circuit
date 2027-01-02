@@ -60,7 +60,13 @@ function barkTex(kind) { // 'bark' furrowed, 'plane' patchy, 'palm' fine leaf-sc
     const r = localRand(kind.length * 7 + 3);
     x.fillStyle = { bark: '#5d4f42', plane: '#6f6857', palm: '#8b8173', date: '#77614a' }[kind]; x.fillRect(0, 0, w, h);
     const blot = (n, col, a, rw, rh) => { for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${col},${a * (0.4 + r() * 0.6)})`; x.beginPath(); x.ellipse(r() * w, r() * h, rw * (0.4 + r()), rh * (0.4 + r()), 0, 0, TAU); x.fill(); } };
-    if (kind === 'plane') { blot(46, '164,158,130', 0.65, 20, 34); blot(34, '92,84,66', 0.55, 17, 30); blot(20, '132,140,104', 0.5, 14, 22); }
+    if (kind === 'plane') { // shed in ragged flakes that overlap, drawn twice so the trunk has no seam
+      for (const [n, col, a, size] of [[70, '158,150,120', 0.5, 26], [60, '88,80,62', 0.42, 20], [45, '126,132,98', 0.38, 16], [30, '186,176,146', 0.35, 11]]) for (let i = 0; i < n; i++) {
+        const cx = r() * w, cy = r() * h, edge = Array.from({ length: 11 }, () => 0.35 + r() * 0.9), alpha = a * (0.5 + r() * 0.5), tall = 1.4 + r() * 1.2;
+        x.fillStyle = `rgba(${col},${alpha})`;
+        for (const o of [-w, 0, w]) { x.beginPath(); edge.forEach((k, j) => x[j ? 'lineTo' : 'moveTo'](cx + o + Math.cos(j / 11 * TAU) * size * k * 0.6, cy + Math.sin(j / 11 * TAU) * size * k * tall * 0.6)); x.fill(); }
+      }
+    }
     else blot(60, '30,22,16', 0.16, 12, 40);
     if (kind === 'palm') for (let y = 6; y < h - 6; y += 16 + r() * 14) { // continuous wavy leaf-scar rings
       for (const [dy, lw, style] of [[0, 3, 'rgba(52,42,32,.3)'], [2.5, 1.5, 'rgba(214,202,180,.28)']]) {
@@ -423,7 +429,11 @@ function buildQuays(scene) {
   for (const x of [-1.8, -0.6]) moor.box(1.1, 0.045, 0.045, x, 0.45, 0.18, '#3a3c40');
   moor.box(0.09, 1.5, 0.09, 0.8, 0.75, -0.12, '#d8d4c8'); moor.add(new THREE.TorusGeometry(0.32, 0.085, 6, 16).translate(0.8, 1.22, 0), '#d83c20');
   moor.cyl(0.06, 0.09, 1.15, 1.7, 0.57, 0, '#3a4a52', 8); moor.box(0.28, 0.24, 0.52, 1.7, 1.28, 0, '#5a7a86'); moor.cyl(0.08, 0.08, 0.1, 1.7, 1.3, -0.3, iron, 8);
-  for (const [x, y, z, k, c] of [[2.65, 0.27, 0, 0.54, '#8a6438'], [3.2, 0.23, 0.04, 0.46, '#6a4a2c'], [2.86, 0.74, 0, 0.4, '#9a7446']]) { moor.box(k, k, k, x, y, z, c); moor.box(k + 0.02, 0.05, k + 0.02, x, y, z, '#3a2a1a'); }
+  for (const [x, y, z, k, c] of [[2.65, 0.27, 0, 0.54, '#8a6438'], [3.2, 0.23, 0.04, 0.46, '#6a4a2c'], [2.86, 0.74, 0, 0.4, '#9a7446']]) { moor.box(k, k, k, x, y, z, c); moor.box(k + 0.02, 0.05, k + 0.02, x, y, z, '#3a2a1a');
+    const h = k / 2; for (const dx of [-h, h]) for (const dz of [-h, h]) moor.box(0.06, k + 0.015, 0.06, x + dx, y, z + dz, '#b08a56'); // corner battens
+    for (const dy of [-h, h]) { for (const dz of [-h, h]) moor.box(k, 0.055, 0.03, x, y + dy, z + dz, '#b08a56'); for (const dx of [-h, h]) moor.box(0.03, 0.055, k, x + dx, y + dy, z, '#b08a56'); }
+    for (const dy of [-h * 0.45, h * 0.45]) moor.box(k + 0.012, 0.014, k + 0.012, x, y + dy, z, '#4a3420'); // gaps between the planks
+  }
   const mat = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.15, envMapIntensity: 0.5 }), 'concrete', { scale: 1.4, strength: 0.5 });
   const spots = [[], []], clear = (x, z) => !CY.parked.some(c => Math.hypot(c.x - x, c.z - z) < 4);
   for (const side of [-1, 1]) for (let s = 12 + (side > 0 ? 7 : 0); s < W.L - 8; s += 11 + r() * 9) {
