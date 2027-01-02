@@ -20,7 +20,7 @@ const CITY_STREET = {
   dubai: { fronts: { bands: 1.4, terraces: 1, longblock: 0.8, fins: 1.2, grid: 1, plaza: 1.4, agency: 0.8, k_deco4: 0.8 }, back: ['t_tan', 't_pivotal', 't_miami', 't_lasalle'], paint: ['#f4e2bc', '#ecd4a4', '#ffffff'] },
   sydney: { fronts: { flourex: 0.7, furtex: 0.8, washington: 0.8, grid: 1, fins: 1, plaza: 0.8, north115: 1.4, wentworth: 0.8, k_walkup: 1, bands: 0.6, gallery: 1, k_loft: 0.8, produce: 1 }, back: ['t_pivotal', 't_lasalle', 't_tan'], paint: ['#f0e4cc', '#e0c8a0', '#ffffff', '#c8b8a0'] },
 };
-const CM = { lots: [], street: null, chunks: new Map(), fallback: new Map(), ready: false, done: null, far: 120 };
+const CM = { lots: [], street: null, chunks: new Map(), fallback: new Map(), ready: false, shadowRevision: 0, done: null, far: 120 };
 CM.promise = new Promise(r => { CM.done = r; });
 
 // ---- the hook in canyon.js: is this frontage ours? put() is then filtered to what belongs to the pavement and the skyline behind
@@ -362,6 +362,7 @@ cullChunks = (base => function (view, far, detail) {
     const seen = d2 < far * far && (d2 < 90 * 90 || _fr.intersectsSphere(_sph));
     if (!ch.live && (!driving || !seen || d2 > 200 * 200)) {
       ch.live = true;
+      CM.shadowRevision++;
       CM.scene.add(ch.g);
       const fallback = CM.fallback.get(c);
       if (fallback) fallback.visible = false;
