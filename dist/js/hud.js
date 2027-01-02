@@ -80,8 +80,8 @@ body.fp #pass{top:96px}
   // Open-ring translucent tachometer face: zero chunky dark card, crisp radial ticks, redline sweep & numerals
   const face = document.createElement('canvas');
   let faceKey = '', drawnAt = 0;
-  function drawFace(w, boost, lim, maxK) {
-    const key = `${w},${boost},${lim},${units},${maxK}`;
+  function drawFace(w, boost, lim, maxK, hot) {
+    const key = `${w},${boost},${lim},${units},${maxK},${hot}`;
     if (key === faceKey) return;
     faceKey = key; face.width = face.height = w;
     const x = face.getContext('2d'), c = 146; x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
@@ -93,14 +93,14 @@ body.fp #pass{top:96px}
     x.fillStyle = bg; x.beginPath(); x.arc(c, c, 138, 0, TAU); x.fill();
     // Hairline outer scale arc + glowing redline band
     x.lineWidth = 1.6; x.strokeStyle = 'rgba(255,255,255,.22)';
-    x.beginPath(); x.arc(c, c, 118, A0, A0 + SWEEP * 0.80); x.stroke();
+    x.beginPath(); x.arc(c, c, 118, A0, A0 + SWEEP * hot); x.stroke();
     x.lineWidth = 6.5; x.strokeStyle = 'rgba(255,46,68,.78)';
-    x.beginPath(); x.arc(c, c, 116, A0 + SWEEP * 0.80, A0 + SWEEP); x.stroke();
+    x.beginPath(); x.arc(c, c, 116, A0 + SWEEP * hot, A0 + SWEEP); x.stroke();
     // Crisp major/minor radial RPM ticks & numerals 0..maxK
     const totalTicks = maxK * 5;
     x.textAlign = 'center'; x.textBaseline = 'middle';
     for (let i = 0; i <= totalTicks; i++) {
-      const t = i / totalTicks, ang = A0 + t * SWEEP, major = i % 5 === 0, red = t >= 0.80;
+      const t = i / totalTicks, ang = A0 + t * SWEEP, major = i % 5 === 0, red = t >= hot - 1e-3;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const rOut = 118, rIn = major ? 102 : 110;
       x.strokeStyle = red ? 'rgba(255,68,88,.95)' : major ? 'rgba(255,255,255,.88)' : 'rgba(255,255,255,.38)';
@@ -132,15 +132,17 @@ body.fp #pass{top:96px}
 
   function drawDial(v) {
     const now = performance.now();
-    if (dialKey && now - drawnAt < 15) return; // silky-smooth needle motion
-    const speed = Math.round(v.speed * (units ? MPH : 3.6)), f = clamp(v.rpm / v.p.redline, 0, 1), gear = v.reverse ? 'R' : String(v.gear);
-    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = f > 0.90 ? 1 : 0, maxK = Math.max(7, Math.min(10, Math.round(v.p.redline / 1000)));
+    if (dialKey && now - drawnAt < 30) return; // 30 redraws a second is plenty for a needle
+    const speed = Math.round(v.speed * (units ? MPH : 3.6)), redline = v.p.redline, gear = v.reverse ? 'R' : String(v.gear);
+    // the scale runs to a whole thousand above the redline, so the needle points at the rpm it names
+    const maxK = Math.max(7, Math.ceil(redline / 1000)), f = clamp(v.rpm / (maxK * 1000), 0, 1), hot = redline * 0.9 / (maxK * 1000);
+    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = v.rpm > redline * 0.9 ? 1 : 0;
     const w = Math.round((dialCss || 232) * Math.min(2, window.devicePixelRatio || 1));
-    const key = `${speed},${Math.round(f * 180)},${gear},${Math.round(v.nitro * 60)},${boostOn},${lim},${units},${maxK},${w}`;
+    const key = `${speed},${Math.round(f * 180)},${gear},${Math.round(v.nitro * 60)},${boostOn},${lim},${units},${redline},${w}`;
     if (key === dialKey) return;
     if (dial.width !== w) dial.width = dial.height = w;
     dialKey = key; drawnAt = now;
-    drawFace(w, boostOn, lim, maxK);
+    drawFace(w, boostOn, lim, maxK, hot);
     const x = dial.getContext('2d'), c = 146;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, w); x.drawImage(face, 0, 0);
     x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
