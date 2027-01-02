@@ -46,7 +46,7 @@ function buildStacks(scene, vents) {
       x.fillRect(r() * w, r() * h, 1 + r() * 6, 2 + r() * 20);
     }
     x.fillStyle = 'rgba(24,20,18,0.4)'; x.fillRect(0, 0, 4, h);
-  }, { repeat: false, aniso: 4 });
+  }, { repeat: false, aniso: 16 });
   const parts = [
     new THREE.CylinderGeometry(0.16, 0.22, 1.48, 16, 1, true).translate(0, 0.78, 0),
     new THREE.CylinderGeometry(0.28, 0.31, 0.1, 16).translate(0, 0.05, 0),
@@ -292,7 +292,7 @@ function greenLots(scene) {
       x.strokeStyle = `hsla(${70 + r() * 38},${22 + r() * 22}%,${14 + r() * 24}%,0.75)`;
       wrapped(px, py, 8, (cx, cy) => { x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + lean, cy - tall); x.stroke(); });
     }
-  }, { aniso: 8 });
+  }, { aniso: 16 });
   // the gravel walk through each lot, and the clipped stone that edges lawn and walk
   const gravel = photoMat('concrete', { color: C(0x9e9482), roughness: 0.96, side: THREE.DoubleSide, envMapIntensity: 0.28 });
   gravel.map = photoTex('concrete', 'map', 2); gravel.normalMap = photoTex('concrete', 'nor', 4);

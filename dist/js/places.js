@@ -47,7 +47,7 @@ function textPanel(w, h, bg, fg, lines, font = 'bold') {
   return canvasTex(w, h, x => {
     x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
     lines.forEach(([text, size, y]) => { x.font = `${font} ${size}px sans-serif`; x.fillText(text, w / 2, y * h, w - 16); });
-  }, { repeat: false });
+  }, { repeat: false, aniso: 16 });
 }
 
 // ----- masonry: arched openings cut through walls, and windows set into them -----
@@ -173,9 +173,11 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in live anim
   t.box('dark', 17.2, 0.95, 17.2, 0, 4.0);
   if (typeof tickerMaterial === 'function' && typeof tickerGeo === 'function') {
     const tkMat = tickerMaterial(), tkBand = tickerGeo(new THREE.PlaneGeometry(17.1, 0.72), 17.1 / 0.72);
-    t.group.add(new THREE.Mesh(tkBand.clone().translate(0, 4.0, 8.72), tkMat));
-    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(Math.PI / 2).translate(8.72, 4.0, 0), tkMat));
-    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(-Math.PI / 2).translate(-8.72, 4.0, 0), tkMat));
+    t.group.add(new THREE.Mesh(mergeSurfUV([
+      tkBand.clone().translate(0, 4.0, 8.72),
+      tkBand.clone().rotateY(Math.PI / 2).translate(8.72, 4.0, 0),
+      tkBand.clone().rotateY(-Math.PI / 2).translate(-8.72, 4.0, 0),
+    ]), tkMat));
   } else {
     t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
   }
@@ -579,18 +581,33 @@ function placeWalls(scene, M) {
       }
     }
   }
+  const rockMats = [], stoneMats = [], pavingMats = [];
+  const o = new THREE.Object3D(), parent = new THREE.Matrix4(), local = new THREE.Matrix4();
+  const pushBox = (arr, x, y, z) => { local.makeTranslation(x, y, z); arr.push(new THREE.Matrix4().multiplyMatrices(parent, local)); };
   for (const side of [-1, 1]) for (let s = 0; s < W.L; s += 6) {
     if (!placeClear(s + 3, side) || goldenGate(s + 3)) continue;
     const q = posAt(s + 3, side * (WALK + 0.3));
     colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.25, hd: 3.1, c: q.tz, s: q.tx });
     const waterfront = sea.some(([a, b, k]) => k === side && inSpan(lapF(s + 3), a, b));
     if (waterfront) continue;
-    const t = landmark(scene, M, s + 3, side * (WALK + 0.3));
-    t.box('rock', 6.1, 0.85, 0.45); t.box('stone', 6.2, 0.14, 0.6, 0, 0.92);
+    o.position.set(q.x, 0, q.z); o.rotation.set(0, Math.atan2(-side * q.tz, side * q.tx), 0); o.scale.set(1, 1, 1);
+    o.updateMatrix(); parent.copy(o.matrix);
+    pushBox(rockMats, 0, 0.425, 0);
+    pushBox(stoneMats, 0, 0.92, 0);
     const beachfront = W.beachSpans?.some(([a, b, k]) => k === side && s + 3 > a && s + 3 < b);
-    if (!beachfront && !placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
-    t.done();
+    if (!beachfront && !placeHeadlands(s)) pushBox(pavingMats, 0, 0.05, -11.2);
   }
+  const addWallInst = (arr, geo, mat, cast) => {
+    if (!arr.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, arr.length);
+    for (let i = 0; i < arr.length; i++) im.setMatrixAt(i, arr[i]);
+    im.instanceMatrix.needsUpdate = true;
+    im.receiveShadow = true; im.castShadow = cast; im.frustumCulled = false;
+    scene.add(im);
+  };
+  addWallInst(rockMats, new THREE.BoxGeometry(6.1, 0.85, 0.45), M.rock, true);
+  addWallInst(stoneMats, new THREE.BoxGeometry(6.2, 0.14, 0.6), M.stone, true);
+  addWallInst(pavingMats, new THREE.BoxGeometry(6.3, 0.12, 22), M.paving, false);
 }
 
 function cullPlaces(x, z) {
