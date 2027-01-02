@@ -122,22 +122,29 @@ void main(){
   edge*=1.0-uPhoto;
   vec3 c=alb*(sunL*max(diff+edge*0.5*step(0.02,diff),0.0)+amb)*ao;
 
-  // ---- glass: sky, the city opposite and the sun, each pane sitting a little differently ----
+  // ---- glass: sky, the city opposite (with crisp reflected window bands) and the sun, each pane sitting a little differently ----
   vec2 id=floor(vec2(cx,cy))+vec2(floor(vSide+0.5)*61.0,0.0);
   float near=clamp(1.3-max(wx,wy)*1.8,0.0,1.0);
-  vec3 jit=vec3(h21(id+seed)-0.5,h21(id+seed+7.0)-0.5,h21(id+seed+13.0)-0.5)*0.05*near;
-  vec3 ng=normalize(n+jit+(vn(vec2(u,y)*0.045+seed*31.0)-0.5)*0.09*tg);
+  vec3 jit=vec3(h21(id+seed)-0.5,h21(id+seed+7.0)-0.5,h21(id+seed+13.0)-0.5)*0.058*near;
+  vec3 ng=normalize(n+jit+(vn(vec2(u,y)*0.045+seed*31.0)-0.5)*0.08*tg);
   vec3 r=reflect(-v,ng);
-  float fres=0.09+0.91*pow(1.0-max(dot(ng,v),0.0),4.0);
+  float fres=0.07+0.93*pow(1.0-max(dot(ng,v),0.0),4.2);
   vec2 az=r.xz/max(length(r.xz),1e-4);
-  float horizon=0.02+0.22*vn(az*9.0+seed*3.0)*vn(az*31.0+5.0);
-  vec3 env=mix(uHor*1.15,uMid,smoothstep(0.0,0.45,r.y));
-  env=mix(env,uMid*0.6+uGlow*uNight*0.3,smoothstep(0.45,0.95,r.y));
-  vec3 cityR=(uHor*0.16+uSun*uSunI*0.025*day+vec3(0.012,0.013,0.018))*(0.6+0.8*vn(az*40.0+r.y*60.0));
+  float horizon=0.03+0.24*vn(az*9.0+seed*3.0)*vn(az*31.0+5.0);
+  vec3 env=mix(uHor*1.28+uGlow*uNight*0.22,uMid*1.08,smoothstep(0.0,0.42,r.y));
+  env=mix(env,uMid*0.62+uGlow*uNight*0.32,smoothstep(0.42,0.95,r.y));
+  // Opposite-tower reflection silhouette + crisp horizontal/vertical window bands (ported from canyon-of-glass)
+  float reflFloor=smoothstep(0.32,0.52,abs(fract(r.y*22.0)-0.5)*1.25);
+  float reflCol=smoothstep(0.30,0.48,abs(fract((az.x+az.y)*18.0)-0.5));
+  float reflLit=step(0.76,h21(floor(vec2((az.x+az.y)*18.0,r.y*22.0))+seed*13.0))*uNight;
+  vec3 cityR=(uHor*0.22+uSun*uSunI*0.035*day+vec3(0.016,0.022,0.036))*(0.55+0.72*vn(az*36.0+r.y*54.0));
+  cityR*=0.68+0.55*max(reflFloor,reflCol);
+  cityR+=mix(vec3(1.0,0.68,0.34),vec3(0.68,0.84,1.0),h21(floor(vec2(az.x*16.0,r.y*20.0))))*reflLit*0.28;
   env=mix(cityR,env,smoothstep(horizon-0.02,horizon+0.02,r.y));
-  vec3 refl=env*tintG*(fres+0.22*glassTower+0.08*corp)*1.5;
-  float spec=pow(max(dot(r,uSunDir),0.0),90.0)*4.0+pow(max(dot(r,uSunDir),0.0),9.0)*0.28;
-  refl+=sunL*spec*mix(vec3(1.0),tintG,0.4)*step(0.001,diff);
+  vec3 glassTint=mix(tintG,mix(vec3(0.68,0.84,0.96),vec3(0.92,0.82,0.68),step(0.62,s2)),glassTower*0.45);
+  vec3 refl=env*glassTint*(fres+0.28*glassTower+0.10*corp)*1.65;
+  float spec=pow(max(dot(r,uSunDir),0.0),120.0)*5.2+pow(max(dot(r,uSunDir),0.0),14.0)*0.34;
+  refl+=sunL*spec*mix(vec3(1.0),glassTint,0.35)*step(0.001,diff);
   // Soft feathered roller shades and ceiling-to-sill interior gradient per visible window bay
   float roomY=clamp(fract(cy),0.0,1.0);
   float hasShade=step(0.54,h21(id*2.3+seed*11.7))*near;

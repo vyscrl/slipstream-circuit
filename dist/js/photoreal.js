@@ -98,7 +98,7 @@ FAR_U.uPhoto = { value: 0 };
 function loadFacades() {
   let left = 8;
   PHOTO_WORLD.facades.forEach((f, i) => ['map', 'night'].forEach(slot => loadPhoto(f[slot], t => {
-    t.anisotropy = 8; FAR_U[(slot === 'map' ? 'uC' : 'uN') + i].value = t;
+    t.anisotropy = 16; FAR_U[(slot === 'map' ? 'uC' : 'uN') + i].value = t;
     if (--left === 0) FAR_U.uPhoto.value = 1;
   })));
 }
