@@ -419,46 +419,42 @@ function marinHeadlands(scene, M, from, to) { // bare coastal hills either side 
   }
 }
 
-// Continuous coping follows the same spline samples as the water. Keep the quay out of bridge spans.
-function shoreCoping(scene, M, from, to, side, edge) {
-  const first = Math.floor(from / W.ds), last = Math.ceil(to / W.ds);
-  const strip = (a, b, ya, yb, mat) => {
-    const g = side > 0 ? ribbon(a, b, ya, yb, 0, 1, 4, false, first, last)
-      : ribbon(-b, -a, yb, ya, 0, 1, 4, false, first, last);
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  };
-  strip(edge - 0.75, edge + 0.11, 0.16, 0.16, M.stone);
-  strip(edge + 0.11, edge + 0.18, 0.16, 0.025, M.granite);
-  strip(edge + 0.18, edge + 0.26, 0.025, -0.42, M.dark);
-}
-
-function nycQuay(scene, from, to, side, mat) {
-  // All courses share one indexed mesh per 90 m, so each stretch can cull out of the mirror.
-  const first = Math.ceil(from / W.ds), last = Math.floor(to / W.ds), step = Math.ceil(90 / W.ds);
-  const edge = WALK + 0.6;
+// Each waterfront uses the same continuous, bevelled profile. The cap, face and
+// wet toe share a single material and can be culled in short sections.
+const QUAY_PROFILE = {
+  nyc: { name: 'East River quay', height: 0.86, colors: [0x958674, 0x8a8275, 0x968d7e, 0xc2b4a0, 0xa89c8a, 0x867b6e, 0x514b43] },
+  miami: { name: 'Biscayne seawall', cap: 0xd5c6ac, face: 0xb9aa90, wet: 0x645c48, height: 0.72 },
+  london: { name: 'Thames embankment', cap: 0xa9a59a, face: 0x817c73, wet: 0x494640, height: 0.86 },
+  hongkong: { name: 'Harbour seawall', cap: 0xa7ada7, face: 0x898e87, wet: 0x494c43, height: 0.78 },
+  tokyo: { name: 'Sumida embankment', cap: 0xb5b8b4, face: 0x91958e, wet: 0x535951, height: 0.78 },
+  sf: { name: 'Bay seawall', cap: 0xb1a696, face: 0x928778, wet: 0x504b44, height: 0.76 },
+  sydney: { name: 'Harbour seawall', cap: 0xc6ac8e, face: 0x988673, wet: 0x565048, height: 0.78 },
+};
+function shoreQuay(scene, first, last, side, mat, profile) {
+  const step = Math.ceil(90 / W.ds), edge = WALK + 0.6;
+  const { cap, face, wet, height } = profile;
+  const colors = profile.colors || [face, face, face, cap, cap, face, wet];
   const courses = [
-    [-0.68, -0.53, 0.06, 0.06, 0x958674],
-    [-0.53, -0.47, 0.06, 0.82, 0x8a8275],
-    [-0.47, -0.43, 0.82, 0.86, 0x968d7e],
-    [-0.43, 0.058, 0.86, 0.86, 0xc2b4a0],
-    [0.058, 0.091, 0.86, 0.81, 0xa89c8a],
-    [0.091, 0.15, 0.81, 0.025, 0x867b6e],
-    [0.15, 0.22, 0.025, -0.41, 0x514b43],
+    [-0.68, -0.53, 0.06, 0.06],
+    [-0.53, -0.47, 0.06, height - 0.04],
+    [-0.47, -0.43, height - 0.04, height],
+    [-0.43, 0.058, height, height],
+    [0.058, 0.091, height, height - 0.05],
+    [0.091, 0.15, height - 0.05, 0.025],
+    [0.15, 0.22, 0.025, -0.41],
   ];
   for (let start = first; start < last; start += step) {
     const end = Math.min(start + step, last), pieces = [];
-    for (const [a, b, ya, yb, hex] of courses) {
+    for (const [i, [a, b, ya, yb]] of courses.entries()) {
       const g = side > 0 ? ribbon(edge + a, edge + b, ya, yb, 0, 1, 4, false, start, end)
         : ribbon(-edge - b, -edge - a, yb, ya, 0, 1, 4, false, start, end);
-      const colors = new Float32Array(g.attributes.position.count * 3), color = C(hex);
-      for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const tint = new Float32Array(g.attributes.position.count * 3), color = C(colors[i]);
+      for (let j = 0; j < tint.length; j += 3) color.toArray(tint, j);
+      g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
       pieces.push(new THREE.Mesh(g, mat));
     }
     const m = weld(pieces);
-    m.name = 'East River quay';
+    m.name = profile.name;
     m.receiveShadow = true;
     scene.add(m);
     for (const { geometry } of pieces) geometry.dispose();
@@ -467,30 +463,34 @@ function nycQuay(scene, from, to, side, mat) {
 
 // low wall along every cleared stretch so a gap in the buildings is never a way off the road
 function placeWalls(scene, M) {
-  const city = CITY(), sea = city.water, nyc = W.map.city === 'nyc';
-  if (nyc) {
+  const city = CITY(), sea = city.water;
+  if (sea.length) {
+    const profile = QUAY_PROFILE[W.map.city] || QUAY_PROFILE.sf;
     const mat = weathered(new THREE.MeshStandardMaterial({ roughness: 0.86, vertexColors: true }), 'stone',
       { scale: 4.2, strength: 0.55, bump: 0.75 });
-    const bridgeStart = city.bridge.at * W.L - 210;
-    const bridgeEnd = city.bridge.at * W.L + 210;
+    mat.name = profile.name;
     for (const [a, b, side] of sea) {
-      const from = a * W.L, to = b * W.L;
-      nycQuay(scene, from, Math.min(to, bridgeStart), side, mat);
-      nycQuay(scene, Math.max(from, bridgeEnd), to, side, mat);
+      const first = Math.floor(a * W.L / W.ds), last = Math.ceil(b * W.L / W.ds);
+      if (city.bridge) {
+        const centre = city.bridge.at * W.L;
+        const start = Math.floor((centre - 210) / W.ds), end = Math.ceil((centre + 210) / W.ds);
+        shoreQuay(scene, first, Math.min(last, start), side, mat, profile);
+        shoreQuay(scene, Math.max(first, end), last, side, mat, profile);
+      } else {
+        shoreQuay(scene, first, last, side, mat, profile);
+      }
     }
-  } else {
-    for (const [a, b, side] of sea) shoreCoping(scene, M, a * W.L, b * W.L, side, WALK + 0.6);
   }
   for (const side of [-1, 1]) for (let s = 0; s < W.L; s += 6) {
     if (!placeClear(s + 3, side) || goldenGate(s + 3)) continue;
     const q = posAt(s + 3, side * (WALK + 0.3));
     colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.25, hd: 3.1, c: q.tz, s: q.tx });
     const waterfront = sea.some(([a, b, k]) => k === side && inSpan(lapF(s + 3), a, b));
-    if (nyc && waterfront) continue;
+    if (waterfront) continue;
     const t = landmark(scene, M, s + 3, side * (WALK + 0.3));
     t.box('rock', 6.1, 0.85, 0.45); t.box('stone', 6.2, 0.14, 0.6, 0, 0.92);
     const beachfront = W.beachSpans?.some(([a, b, k]) => k === side && s + 3 > a && s + 3 < b);
-    if (!waterfront && !beachfront && !placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
+    if (!beachfront && !placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
     t.done();
   }
 }
