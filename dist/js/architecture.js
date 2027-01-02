@@ -204,11 +204,15 @@ function skyGlass() {
     vec3 n = normalize(vGn), view = normalize(vGp - cameraPosition);
     float light = fract(sin(dot(floor(vec3(vGp.x * 0.16, vGp.y / 7.0, vGp.z * 0.16)), vec3(12.99, 78.23, 37.71))) * 43758.5); // one answer per window
     vec3 r = reflect(view, n);
-    float az = atan(r.z, r.x), roofline = 0.2 + 0.09 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
-    vec3 sky = mix(uSkyHor * 1.15, uSkyMid, smoothstep(0.15, 0.85, r.y));
-    vec3 env = mix(uSkyHor * 0.16 + 0.012, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
-    float fres = 0.3 + 0.7 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.0);
-    totalEmissiveRadiance += env * vec3(0.85, 0.93, 1.0) * fres * (0.75 + 0.5 * light);
+    float az = atan(r.z, r.x), block = floor(az * 9.0), roofline = 0.16 + 0.12 * sin(az * 7.0) + 0.06 * sin(az * 17.0 + 2.0);
+    vec3 sky = mix(uSkyHor * 1.35, uSkyMid * 1.25, smoothstep(0.12, 0.82, r.y)) * mix(1.0, 0.78, uNight);
+    vec2 wc = vec2(floor(az * 54.0), floor(r.y * 24.0)), wf = vec2(fract(az * 54.0), fract(r.y * 24.0));
+    float wpane = step(0.32, wf.x) * step(0.32, wf.y);
+    vec3 across = (uSkyHor * 0.22 + 0.018) * (0.45 + 0.95 * fract(sin(block * 12.9898) * 43758.5)) * (1.0 - 0.35 * wpane);
+    across += uNight * mix(vec3(1.0, 0.68, 0.36), vec3(0.62, 0.82, 1.0), fract(sin(dot(wc, vec2(17.1, 31.7))) * 43758.5)) * 0.36 * wpane * step(0.84, fract(sin(dot(wc, vec2(12.99, 78.23))) * 43758.5)) * step(0.0, r.y);
+    vec3 env = mix(across, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
+    float fres = 0.26 + 0.74 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 3.2);
+    totalEmissiveRadiance += env * vec3(0.80, 0.92, 1.0) * fres * (0.85 + 0.45 * light);
     float fold = 0.8 + 0.2 * sin((vGp.x + vGp.z) * 11.0);
     if (light > 0.6) totalEmissiveRadiance += (vec3(0.07, 0.06, 0.045) * (1.0 - uNight) + vec3(0.75, 0.52, 0.27) * uNight * (0.6 + 0.4 * fract(light * 7.0))) * fold;
   }`);
@@ -477,14 +481,16 @@ function facadeMaterial(key) {
       vec3 r = reflect(view, normalize(vWn + tg * tilt.x + vec3(0.0, tilt.y, 0.0)));
       float az = atan(r.z, r.x), block = floor(az * 9.0);
       float roofline = 0.06 + 0.3 * hs(vec2(block, 3.0)) + 0.05 * step(0.6, fract(az * 31.0));
-      vec3 sky = mix(uSkyHor * 1.5, uSkyMid * 1.3, smoothstep(0.15, 0.85, r.y)) * mix(1.0, 0.55, uNight);
+      vec3 sky = mix(uSkyHor * 1.65, uSkyMid * 1.45, smoothstep(0.12, 0.82, r.y)) * mix(1.0, 0.82, uNight);
       vec2 wc = vec2(floor(az * 60.0), floor(r.y * 26.0)), wf = vec2(fract(az * 60.0), fract(r.y * 26.0));
-      float pane2 = step(0.35, wf.x) * step(0.35, wf.y);
-      vec3 across = (uSkyHor * 0.16 + 0.012) * (0.45 + 1.1 * hs(vec2(block, 7.0))) * (1.0 - 0.35 * pane2);
-      across += uNight * (vec3(1.0, 0.68, 0.38) * (0.35 * pane2 * step(0.86, hs(wc)) * step(0.0, r.y) + 0.16 * exp(-abs(r.y + 0.02) * 14.0))); // lit rooms and lamps opposite
+      float pane2 = step(0.32, wf.x) * step(0.32, wf.y);
+      vec3 across = (uSkyHor * 0.22 + 0.018) * (0.48 + 1.05 * hs(vec2(block, 7.0))) * (1.0 - 0.38 * pane2);
+      vec3 oppTint = mix(vec3(1.0, 0.68, 0.36), vec3(0.64, 0.84, 1.0), hs(wc + 9.3));
+      across += uNight * (oppTint * (0.42 * pane2 * step(0.83, hs(wc)) * step(0.0, r.y)) + vec3(1.0, 0.68, 0.38) * 0.18 * exp(-abs(r.y + 0.02) * 14.0)); // lit rooms and lamps opposite
       vec3 env = mix(across, sky, smoothstep(roofline - 0.012, roofline + 0.012, r.y));
-      float fres = ${f.wall ? '0.14 + 0.86' : '0.3 + 0.7'} * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.0);
-      totalEmissiveRadiance += env * gFacTint * fres * gFacGlass * gFacShade * (1.0 - vRoof);
+      float fres = ${f.wall ? '0.16 + 0.84' : '0.32 + 0.68'} * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.0);
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, totalEmissiveRadiance * (1.0 - fres * 0.42), gFacGlass * (1.0 - vRoof));
+      totalEmissiveRadiance += env * gFacTint * fres * gFacGlass * gFacShade * (1.0 - vRoof) * ${f.wall ? '1.05' : '1.22'};
     }
   }`);
   };
