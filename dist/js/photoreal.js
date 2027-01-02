@@ -18,8 +18,8 @@
 const LIGHT = { ambient: 1, sky: 1, sun: 1, bloom: 1, lamps: 1, exposure: 1 };
 const LOOKS = {
   Morning: { sky: 'morning', level: 0.8 }, Midday: { sky: 'day', level: 0.85 }, Overcast: { sky: 'overcast', level: 0.8 },
-  'Golden Hour': { sky: 'golden', level: 0.6 }, Fog: { sky: 'white', level: 0.75 },
-  Dawn: { sky: 'miami', level: 0.55, tint: '#ffc8b0', tintK: 0.15, glow: '#ffb48a', glowI: 0.06 }, Sunset: { sky: 'desert', level: 0.42, tint: '#ffb080', tintK: 0.24 },
+  'Golden Hour': { sky: 'golden', level: 0.6, fill: 1.10 }, Fog: { sky: 'white', level: 0.75 },
+  Dawn: { sky: 'miami', level: 0.55, tint: '#ffc8b0', tintK: 0.15, glow: '#ffb48a', glowI: 0.06 }, Sunset: { sky: 'desert', level: 0.42, tint: '#ffb080', tintK: 0.24, fill: 1.15 },
   'Rio Dusk': { sky: 'rio', level: 0.3, tint: '#ffb890', tintK: 0.1, glow: '#ff9a5a', glowI: 0.05 },
   'Bay Fog': { sky: 'bay', level: 0.5, tint: '#ffd8b8', tintK: 0.1 }, 'Neon Sunset': { sky: 'neonset', level: 0.3, tint: '#ff9c78', tintK: 0.3 },
   Night: { sky: 'night', level: 0.016, tint: '#8ea6e0', tintK: 0.6, glow: '#ffa66a', glowI: 0.05, stars: 1 },
@@ -30,7 +30,7 @@ const LOOKS = {
   'Tokyo Rain': { sky: 'rain', level: 0.022, tint: '#94a4dc', tintK: 0.55, glow: '#ff7cb4', glowI: 0.14 },
   'Harbour Rain': { sky: 'rain', level: 0.02, tint: '#64c8d8', tintK: 0.58, glow: '#40e8d0', glowI: 0.14 },
   'London Drizzle': { sky: 'evening', level: 0.024, tint: '#8c9ec4', tintK: 0.62, glow: '#ffb478', glowI: 0.1, stars: 0.1 },
-  'New York Night': { sky: 'evening', level: 0.014, tint: '#8c9ccc', tintK: 0.65, glow: '#ffa468', glowI: 0.07, stars: 0.25 },
+  'New York Night': { sky: 'evening', level: 0.0165, tint: '#91a6df', tintK: 0.65, glow: '#ffac77', glowI: 0.075, fill: 0.72, stars: 0.25 },
   'Miami Twilight': { sky: 'miami', level: 0.068, tint: '#9c52ee', tintK: 0.68, glow: '#ff4ca8', glowI: 0.22, stars: 0.28 },
   'Miami Evening': { sky: 'miami', level: 0.072, tint: '#a454f0', tintK: 0.74, glow: '#ff48a4', glowI: 0.26, stars: 0.25 },
   'Miami Night': { sky: 'miami', level: 0.048, tint: '#904ce8', tintK: 0.72, glow: '#ff4c9c', glowI: 0.2, stars: 0.4 },
