@@ -2,12 +2,12 @@
 // ---------- Passo Sera peaks: strata, gullies and a ragged snow line on the summits passo-lake.js raises ----------
 // The geometry stays theirs; only the paint changes, worked out per pixel from where it sits on the mountain.
 if (typeof window.buildPassoSera === 'function') {
-  const peakMaterial = top => {
+  const peakMaterial = (top, haze) => {
     const m = new THREE.MeshPhongMaterial({ shininess: 1, specular: 0x000000, side: THREE.DoubleSide, fog: false });
     m.onBeforeCompile = sh => {
-      sh.uniforms.uTop = { value: top };
+      sh.uniforms.uTop = { value: top }; sh.uniforms.uHaze = { value: haze };
       sh.vertexShader = 'varying vec3 vRock;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vRock = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = `uniform float uTop; varying vec3 vRock;
+      sh.fragmentShader = `uniform float uTop; uniform vec3 uHaze; varying vec3 vRock;
 float ph(vec3 p) { p = fract(p * 0.3183 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float pn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(ph(i), ph(i + vec3(1, 0, 0)), f.x), mix(ph(i + vec3(0, 1, 0)), ph(i + vec3(1, 1, 0)), f.x), f.y),
@@ -29,6 +29,8 @@ float crag(vec3 p) { vec3 q = p * vec3(0.045, 0.014, 0.045); return (1.0 - abs(p
   float snow = smoothstep(0.5, 0.62, h + (broad - 0.5) * 0.3 + (fine - 0.5) * 0.12 - crag(vRock) * 0.16 + (level - 0.55) * 0.42);
   tint = mix(tint, vec3(0.62, 0.67, 0.78) * (0.9 + 0.2 * fine), snow);
   diffuseColor.rgb = mix(tint, vec3(0.23, 0.33, 0.48), 0.2 + 0.24 * (1.0 - smoothstep(0.0, 0.5, h))); // air between here and there`);
+      // the hills in front dissolve into haze, so the feet of the mountains must too, or the summits seem to hang in the air
+      sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, 0.9 * (1.0 - smoothstep(0.02, 0.42, vRock.y / uTop)) * smoothstep(350.0, 900.0, distance(cameraPosition.xz, vRock.xz)));`);
     };
     m.extensions = { derivatives: true };
     m.customProgramCacheKey = () => 'passo-peaks';
@@ -57,7 +59,7 @@ float crag(vec3 p) { vec3 q = p * vec3(0.045, 0.014, 0.045); return (1.0 - abs(p
     for (const o of scene.children) {
       if (!o.isMesh || !o.material.isMeshLambertMaterial || o.material.fog !== false || !o.material.vertexColors) continue;
       o.geometry.computeBoundingBox();
-      o.material = peakMaterial(Math.max(60, o.geometry.boundingBox.max.y));
+      o.material = peakMaterial(Math.max(60, o.geometry.boundingBox.max.y), scene.fog ? scene.fog.color : new THREE.Color(0.6, 0.66, 0.74));
       soften(o.geometry);
     }
   })(window.buildPassoSera);
