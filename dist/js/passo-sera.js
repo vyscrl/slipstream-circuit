@@ -302,7 +302,7 @@
     b.def('ps_refW', new THREE.BoxGeometry(0.08, 0.16, 0.045), refWhiteMat);
     b.def('ps_refR', new THREE.BoxGeometry(0.08, 0.16, 0.045), refRedMat);
     b.def('ps_chevPole', new THREE.CylinderGeometry(0.045, 0.055, 2.0, 8), postMat);
-    b.def('ps_chev', new THREE.PlaneGeometry(0.76, 0.76), chevMat);
+    b.def('ps_chev', new THREE.PlaneGeometry(1.4, 1.4), chevMat);
     b.def('ps_rock', new THREE.IcosahedronGeometry(1, 1).scale(1.25, 0.85, 1.05), rockMat, { recv: true });
     b.def('ps_cliff', new THREE.BoxGeometry(1, 1, 1), rockMat.clone(), { recv: true });
     b.def('ps_pineTrunk', new THREE.CylinderGeometry(0.14, 0.34, 14, 8), pineBarkMat, { recv: true });
@@ -346,14 +346,14 @@
     }
 
     // ---- Automatic curve warning chevron boards on outer bends ----
-    for (let s = 24; s < W.L - 24; s += 26) {
+    for (let s = 24; s < W.L - 24; s += 17) {
       const k = roadCurvature(s);
       if (Math.abs(k) > 0.011) {
         const outSide = k > 0 ? -1 : 1;
         const q = posAt(s, outSide * (ROAD_HALF + 1.15));
         const a = Math.atan2(-q.tx, -q.tz);
-        b.put(s, 'ps_chevPole', q.x, 1.0, q.z, a, 1, 1, 1);
-        b.put(s, 'ps_chev', q.x - q.tx * 0.07, 1.72, q.z - q.tz * 0.07, a + (k > 0 ? Math.PI : 0), 1, 1, 1);
+        b.put(s, 'ps_chevPole', q.x, 1.15, q.z, a, 1.3, 1.15, 1.3);
+        b.put(s, 'ps_chev', q.x - q.tx * 0.09, 2.25, q.z - q.tz * 0.09, a + (k > 0 ? Math.PI : 0), 1, 1, 1);
       }
     }
 
@@ -373,6 +373,52 @@
         // warm amber gallery ceiling lamp
         b.put(s, 'ps_galLamp', q.x, 6.42, q.z, a, 1.35, 0.14, 0.42);
       }
+    }
+
+    // ---- Gallery mouths: a stone arch at each end, a rock mound overhead and lamps down the inside wall ----
+    const portalTex = rockMat.map.clone(); portalTex.needsUpdate = true; portalTex.repeat.set(0.16, 0.16);
+    const portalMat = std({ map: portalTex, color: C(0xc9c3b4), roughness: 0.93 });
+    const trimMat = std({ color: C(0x9a937f), roughness: 0.86, flatShading: true });
+    const face = new THREE.Shape([[-12.6, 0], [-12.6, 9.4], [-8, 11], [0, 11.6], [8, 11], [12.6, 9.4], [12.6, 0]].map(p => new THREE.Vector2(...p)));
+    const mouth = new THREE.Path(); mouth.moveTo(-8.9, 0); mouth.lineTo(-8.9, 4.3); mouth.absellipse(0, 4.3, 8.9, 2.5, Math.PI, 0, true); mouth.lineTo(8.9, 0); face.holes.push(mouth);
+    const portalGeo = new THREE.ExtrudeGeometry(face, { depth: 1.5, bevelEnabled: false, curveSegments: 20 }); portalGeo.translate(0, 0, -0.75);
+    const stoneTint = [0x8c8e86, 0x767a72, 0x9e9c90].map(C), rr = localRand(8181);
+    for (const [s0, s1] of GALLERY_SPANS) {
+      for (const s of [s0 - 5, s1 + 5]) {
+        const q = posAt(s, 0), yaw = Math.atan2(q.tx, q.tz);
+        const portal = new THREE.Mesh(portalGeo, portalMat); portal.position.set(q.x, 0, q.z); portal.rotation.y = yaw; portal.receiveShadow = portal.castShadow = true; scene.add(portal);
+        for (let k = 0; k <= 12; k++) { // dressed stones round the arch
+          const t = Math.PI * k / 12, stone = new THREE.Mesh(box, trimMat);
+          const x = Math.cos(t) * 9.35, y = 4.3 + Math.sin(t) * 2.95;
+          stone.position.set(q.x + x * q.tz, y, q.z - x * q.tx); stone.rotation.set(0, yaw, Math.atan2(Math.sin(t) * 9.35, Math.cos(t) * 2.95) - Math.PI / 2, 'YXZ'); stone.scale.set(k === 6 ? 1.5 : 2.2, k === 6 ? 1.4 : 0.8, 1.85);
+          scene.add(stone);
+        }
+      }
+      for (let s = s0 - 3; s <= s1 + 3; s += 5) { // the mountain carrying on over the roof
+        for (const lat of [-6, 0, 6, 11]) {
+          const q = posAt(s + rr() * 3, lat + (rr() - 0.5) * 2), h = 1 + rr() * 1.4 + (lat > 5 ? 1.4 : 0);
+          b.put(s, 'ps_rock', q.x, 8.1 + h * 0.25, q.z, rr() * TAU, 2.6 + rr() * 1.8, h, 2.6 + rr() * 1.8, stoneTint[(rr() * 3) | 0]);
+        }
+      }
+      for (let s = s0 + 4; s <= s1; s += 9.5) {
+        const q = posAt(s, ROAD_HALF + 1.25), a = Math.atan2(q.tx, q.tz);
+        b.put(s, 'ps_galLamp', q.x, 3.1, q.z, a, 0.12, 0.22, 1.5);
+      }
+    }
+
+    // ---- Village name boards on the run in ----
+    const board = (top, name) => mkCanvas(512, 192, (x, w, h) => {
+      x.fillStyle = '#f1efe6'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#17191a'; x.lineWidth = 10; x.strokeRect(9, 9, w - 18, h - 18);
+      x.fillStyle = '#17191a'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '600 34px system-ui,sans-serif'; x.fillText(top, w / 2, 48);
+      x.font = '900 76px system-ui,sans-serif'; x.fillText(name, w / 2, 122);
+    });
+    for (const [s, top, name] of [[1290, 'COMUNE DI SERA', 'LAGO ALTO'], [4170, 'COMUNE DI SERA', 'BORGO PIANO'], [930, 'BELVEDERE  400 m', 'LAGO ALTO'], [3720, 'BELVEDERE  500 m', 'BORGO PIANO']]) {
+      const q = posAt(s, -(ROAD_HALF + 1.5)), yaw = Math.atan2(-q.tx, -q.tz);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.35), std({ map: board(top, name), roughness: 0.6, emissive: 0x222222 }));
+      sign.position.set(q.x, 2.35, q.z); sign.rotation.y = yaw; scene.add(sign);
+      for (const d of [-1.3, 1.3]) { const post = new THREE.Mesh(box, postMat); post.scale.set(0.12, 1.75, 0.12); post.position.set(q.x + d * q.tz, 0.85, q.z - d * q.tx); scene.add(post); }
     }
 
     // ---- Dense alpine forest, silver birches, mossy embankments & undergrowth ----
@@ -400,7 +446,9 @@
         }
 
         // mossy schist boulders right beside the verge
-        if (r() < (side === 1 ? 0.62 : 0.34) && !gallery) {
+        // nothing bulky in the sightline to a village name board
+        const hidesBoard = side === -1 && [930, 1290, 3720, 4170].some(at => s > at - 45 && s < at + 4);
+        if (r() < (side === 1 ? 0.62 : 0.34) && !gallery && !hidesBoard) {
           const lb = side * (ROAD_HALF + R(2.1, 7.5));
           const qb = posAt(s + R(-2, 2), lb);
           const sc = R(0.85, 2.8);
@@ -408,14 +456,14 @@
         }
 
         // tall mossy uphill rock bank behind the verge
-        if (side === 1 && !gallery && r() < 0.7) {
+        if (side === 1 && !gallery && !(s > 3150 && s < 3280) && r() < 0.7) {
           const lc = ROAD_HALF + R(12.5, 20.5);
           const qc = posAt(s, lc);
           const h = R(6, 15.5);
           b.put(s, 'ps_rock', qc.x, h * 0.32, qc.z, a + R(-0.4, 0.4), R(5.5, 11.5), h * 0.72, R(6.0, 12.0), rockTint[(r() * rockTint.length) | 0]);
         }
 
-        if (openVista) continue;
+        if (openVista || (side === 1 && s > 3180 && s < 3270)) continue; // the lakes, and the view of the waterfall
 
         // 2-3 layered rows of trees (spruce, silver birch, broadleaf oak/beech)
         const rows = side === 1 ? 2 : 3;

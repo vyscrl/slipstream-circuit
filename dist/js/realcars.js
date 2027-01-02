@@ -6,7 +6,10 @@ function loadScript(src) { return new Promise((ok, fail) => { const s = document
 function loadModel(id, draco) {
   return MODEL_JOBS[id] || (MODEL_JOBS[id] = (async () => {
     // both asked for at once, so neither queues behind the street's scripts
-    await Promise.all([draco && (dracoSrc = dracoSrc || loadScript('models/draco.js')), loadScript(`models/${id}.js`)]);
+    await Promise.all([draco && (dracoSrc = dracoSrc || loadScript('models/draco.js').catch(error => {
+      dracoSrc = undefined;
+      throw error;
+    })), loadScript(`models/${id}.js`)]);
     const bin = atob(window.MODEL_DATA[id]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     delete window.MODEL_DATA[id];
     const loader = new THREE.GLTFLoader();
@@ -15,7 +18,10 @@ function loadModel(id, draco) {
       loader.setDRACOLoader(dracoLoader);
     }
     return new Promise((ok, fail) => loader.parse(buf.buffer, '', g => ok(g.scene), fail));
-  })());
+  })().catch(error => {
+    delete MODEL_JOBS[id];
+    throw error;
+  }));
 }
 
 // downloaded cars were decimated hard, and their stored normals shade black paint as a patchwork of triangles.
@@ -131,7 +137,10 @@ async function pumpPrep() {
   preparing = false;
 }
 function prepModel(M_) {
-  return MODEL_PREP[M_.id] || (MODEL_PREP[M_.id] = loadModel(M_.id, M_.draco).then(scene => new Promise((ok, fail) => {
+  const id = M_.id;
+  if (MODEL_PREP[id]) return MODEL_PREP[id];
+  const load = loadModel(id, M_.draco);
+  return (MODEL_PREP[id] = load.then(scene => new Promise((ok, fail) => {
     const work = async () => {
     const meshes = [], done = new Set(), aniso = Math.min(8, W.renderer.capabilities.getMaxAnisotropy());
     scene.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -145,9 +154,14 @@ function prepModel(M_) {
     }
     return scene;
     };
-    PREP_QUEUE.push({ id: M_.id, run: () => work().then(ok, fail) });
+    PREP_QUEUE.push({ id, run: () => work().then(ok, fail) });
     pumpPrep();
-  })));
+  })).catch(error => {
+    delete MODEL_PREP[id];
+    // A failed preparation can leave partially processed geometry.
+    if (MODEL_JOBS[id] === load) delete MODEL_JOBS[id];
+    throw error;
+  }));
 }
 
 // some models reuse the tail-lamp material on window surrounds and trim, which then glowed red along the glass
