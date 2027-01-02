@@ -131,7 +131,15 @@
   }
   // main.js calls showSelection on every car change; the garage and the dock tile follow it
   const baseSelection = showSelection;
-  showSelection = () => { baseSelection(); paintDock(); if (openNow) paintInfo(); };
+  // a car model that never arrives left a spinner with no word of why
+  let loadWatch = 0;
+  function watchLoad() {
+    clearTimeout(loadWatch);
+    loadWatch = setTimeout(() => {
+      if (state === 'menu' && cur.spec.model && !cur.ready && !document.querySelector('#loading:not(.hide)')) toast(`The ${modelOf(cur.spec)} has not loaded. Pick another car, or reload the page.`);
+    }, 15000);
+  }
+  showSelection = () => { baseSelection(); paintDock(); watchLoad(); if (openNow) paintInfo(); };
 
   function build() {
     const head = el('div', 'gb-head'), back = el('button', 'x', 'BACK'); back.type = 'button';
@@ -340,6 +348,7 @@
     list.children[at]?.scrollIntoView({ block: 'nearest' });
   }
   RUN.onChange = paintTour;
+  watchLoad();
   paintTour();
   paintDock();
 })();

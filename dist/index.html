@@ -129,6 +129,17 @@ button.g{background:rgba(255,255,255,.12);color:#fff}
 <body>
 <canvas id="c"></canvas><div class="vig"></div>
 <div id="loading"><div class="wordmark"><b>Visceral's</b><span>RACE</span></div><i></i><p id="loadMap"></p><p id="loadTip"></p></div>
+<script>
+// if the game never gets past the loading screen, say so and offer a way out
+setTimeout(() => {
+  const box = document.getElementById('loading');
+  if (!box || box.classList.contains('hide')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'STILL LOADING. TAP TO RELOAD'; b.onclick = () => location.reload();
+  b.style.cssText = 'margin-top:18px;padding:12px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font:800 11px/1 sans-serif;letter-spacing:.18em;pointer-events:auto';
+  box.append(b);
+}, 30000);
+</script>
 <div id="menu">
   <div class="logo wordmark"><b>Visceral's</b><span>RACE</span></div>
   <div class="sub"></div>
