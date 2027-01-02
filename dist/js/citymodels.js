@@ -196,23 +196,40 @@ function cmRuns() {
   }
   return runs;
 }
-function cmBow(a, b, side) { // how far the road edge bends away from a straight front of this length
-  const p = posAt(a, side * WALK), q = posAt(b, side * WALK), m = posAt((a + b) / 2, side * WALK);
+function cmBow(a, b, side, p = posAt(a, side * WALK)) { // how far the road edge bends away from a straight front of this length
+  const q = posAt(b, side * WALK), m = posAt((a + b) / 2, side * WALK);
   return Math.hypot((p.x + q.x) / 2 - m.x, (p.z + q.z) / 2 - m.z);
 }
 function cmPlan(models) {
   const odds = CM.street.fronts, ids = Object.keys(odds).filter(id => models[id]), r = localRand(20261), plan = [], recent = [];
+  const shortest = ids.reduce((best, id) => models[id].w < models[best].w ? id : best);
   for (const run of cmRuns()) {
-    const len = run.b - run.a; let best = null;
+    const len = run.b - run.a;
+    // Retries revisit the same offsets. Keep the spline work out of the retry loop.
+    const fitsAt = new Map();
+    let best = null;
     for (let tries = 0; tries < 60; tries++) {
       const row = []; let used = 0;
       while (used < len - 2) {
-        const last = row.length ? row.slice(-3).map(e => e.id) : recent.slice(-3), fits = ids.filter(id => used + models[id].w < len * 1.03 + 1 && cmBow(run.a + used, run.a + used + models[id].w, run.side) < 0.9);
+        let fits = fitsAt.get(used);
+        if (!fits) {
+          const from = run.a + used;
+          const edge = posAt(from, run.side * WALK);
+          const byWidth = new Map();
+          fits = ids.filter(id => {
+            const width = models[id].w;
+            if (used + width >= len * 1.03 + 1) return false;
+            if (!byWidth.has(width)) byWidth.set(width, cmBow(from, from + width, run.side, edge) < 0.9);
+            return byWidth.get(width);
+          });
+          fitsAt.set(used, fits);
+        }
+        const last = row.length ? row.slice(-3).map(e => e.id) : recent.slice(-3);
         const pool = fits.filter(id => !last.includes(id)), from = pool.length ? pool : fits; if (!from.length) break;
         let k = r() * from.reduce((n, id) => n + odds[id], 0), id = from[0]; for (const c of from) { k -= odds[c]; if (k <= 0) { id = c; break; } }
         row.push({ id, w: models[id].w }); used += models[id].w;
       }
-      if (!row.length) { const id = ids.reduce((m, c) => (models[c].w < models[m].w ? c : m)); row.push({ id, w: models[id].w }); used = models[id].w; }
+      if (!row.length) { used = models[shortest].w; row.push({ id: shortest, w: used }); }
       const k = len / used, bad = Math.abs(Math.log(k)) + row.length * 0.0005; if (!best || bad < best.bad) best = { bad, k, row };
     }
     let s = run.a;
@@ -273,7 +290,7 @@ const lz0 = l => l.lo[2] + l.span[2]; // how far a model reaches forward of its 
 const CM_TINT = [[1, 1, 1], [1, 0.96, 0.9], [0.92, 0.95, 1], [0.86, 0.84, 0.82], [1.04, 1, 0.94], [0.95, 0.9, 0.86]];
 function cmMerge(list, models, lod) {
   let nv = 0, ni = 0; for (const e of list) { const l = models[e.id].lod[Math.min(lod, models[e.id].lod.length - 1)]; nv += l.n; ni += l.t * 3; }
-  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), tag = new Float32Array(nv * 4), run = new Float32Array(nv * 3), col = new Uint8Array(nv * 4), idx = new Uint32Array(ni);
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), tag = new Float32Array(nv * 4), run = new Float32Array(nv * 3), col = new Uint8Array(nv * 4), idx = nv <= 65536 ? new Uint16Array(ni) : new Uint32Array(ni);
   let v = 0, i = 0;
   for (const e of list) {
     const d = models[e.id], l = d.lod[Math.min(lod, d.lod.length - 1)], bow = cmBow(e.s - e.w / 2, e.s + e.w / 2, e.side);
