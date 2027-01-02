@@ -162,9 +162,9 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in live anim
   t.box('dark', 17.2, 0.95, 17.2, 0, 4.0);
   if (typeof tickerMaterial === 'function' && typeof tickerGeo === 'function') {
     const tkMat = tickerMaterial(), tkBand = tickerGeo(new THREE.PlaneGeometry(17.1, 0.72), 17.1 / 0.72);
-    t.group.add(new THREE.Mesh(tkBand.clone().translate(0, 4.0, 8.64), tkMat));
-    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(Math.PI / 2).translate(8.64, 4.0, 0), tkMat));
-    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(-Math.PI / 2).translate(-8.64, 4.0, 0), tkMat));
+    t.group.add(new THREE.Mesh(tkBand.clone().translate(0, 4.0, 8.72), tkMat));
+    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(Math.PI / 2).translate(8.72, 4.0, 0), tkMat));
+    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(-Math.PI / 2).translate(-8.72, 4.0, 0), tkMat));
   } else {
     t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
   }
@@ -260,8 +260,8 @@ function shibuya109(t) { // silver cylinder on the corner with the vertical 109 
   t.box('office', 36, 28, 14, 0, 14, -10);
   t.cyl('steel', 8.6, 8.6, 46, 0, 23, 0, 32);
   for (let y = 6; y < 30; y += 4.2) {
-    t.cyl('dark', 8.63, 8.63, 0.9, 0, y + 0.55, 0, 32);
-    t.cyl('coolLit', 8.67, 8.67, 0.28, 0, y, 0, 32);
+    t.cyl('dark', 8.68, 8.68, 0.9, 0, y + 0.55, 0, 32);
+    t.cyl('coolLit', 8.72, 8.72, 0.28, 0, y, 0, 32);
   }
   t.cyl('dark', 9.05, 9.05, 1.4, 0, 46.6, 0, 32);
   t.cyl('coolLit', 9.1, 9.1, 0.28, 0, 46.1, 0, 32);

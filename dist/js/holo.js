@@ -86,12 +86,14 @@ void main(){
   float sweep=exp(-pow((vUv.x*0.75+vUv.y*0.25-sweepPos*1.4+0.2)*12.0,2.0));
   c+=c*(0.20*sweep)+vec3(0.05,0.06,0.08)*sweep*(0.4+0.6*uPower);
 
-  // close-up RGB SMD LED pitch (prevents moire at distance)
-  float near=1.0-smoothstep(10.0,36.0,vD);
-  vec2 led=abs(fract(vUv*vec2(320.0,160.0))-0.5);
-  float grid=smoothstep(0.5,0.18,max(led.x,led.y));
-  c*=mix(1.0,0.82+0.42*grid,near);
-  c*=0.97+0.03*sin(vUv.y*360.0-uTime*7.0);
+  // close-up RGB SMD LED pitch (skipped beyond 36 m for higher FPS and zero moire)
+  if(vD<36.0){
+    float near=1.0-smoothstep(10.0,36.0,vD);
+    vec2 led=abs(fract(vUv*vec2(320.0,160.0))-0.5);
+    float grid=smoothstep(0.5,0.18,max(led.x,led.y));
+    c*=mix(1.0,0.82+0.42*grid,near);
+    c*=mix(1.0,0.97+0.03*sin(vUv.y*360.0-uTime*7.0),near);
+  }
   c+=uTint*edgeGlow*0.82;
 
   // slim dark anodized aluminum bezel
@@ -261,14 +263,14 @@ function holoBoard(scene, s, lat, w, y, k, batch) {
     addBox(batch.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
     addBox(batch.trim, 0.52, 0.06, 0.18, u, y + h + 0.32, 0.84);
   }
-  batch.quad(batch.screens[idx], w, h, 0, y + h / 2, 0.01);
+  batch.quad(batch.screens[idx], w, h, 0, y + h / 2, 0.04);
   // Crisp scrolling live LED ticker band along the bottom of hero spectaculars
   if (w >= 10.5 && typeof makeTickerTex === 'function') {
-    batch.quad(batch.tickers, w + 0.16, 0.92, 0, y - 0.78, 0.06, 0, 0, ((w + 0.16) / 0.92) / 16);
+    batch.quad(batch.tickers, w + 0.16, 0.92, 0, y - 0.78, 0.09, 0, 0, ((w + 0.16) / 0.92) / 16);
     addBox(batch.steel, w + 0.36, 1.08, 0.28, 0, y - 0.78, -0.1);
   }
   const sw = w + 4.5, sh = h + 4.5;
-  batch.quad(batch.halos[idx], sw, sh, 0, y + h / 2, 0.05, 0, 0, 1, w / 2, h / 2, sw, sh);
+  batch.quad(batch.halos[idx], sw, sh, 0, y + h / 2, 0.10, 0, 0, 1, w / 2, h / 2, sw, sh);
   batch.quad(batch.spills[idx], w * 1.35, 6.2, 0, 0.19, 2.0, -Math.PI / 2, 0, 1);
   colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.35 });
   (HOLO.boards || (HOLO.boards = [])).push({ x: q.x, z: q.z, tint: m.tint });
