@@ -22,7 +22,7 @@ let prKept = 1.1; try { prKept = clamp(+localStorage.getItem('visceralPr') || 1.
 let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, prKept) : prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
+addEventListener('resize', () => { tried = null; held = 0; prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 initMats();
 buildWorld(scene, renderer, QUALITY);
@@ -531,7 +531,7 @@ let calm = 0, backoff = 8, probing = false, warming = true;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
 let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
-let tried = null, held = 0; // the frame time and resolution before the last run of resolution drops; windows left with resolution held
+let tried = null, held = 0, triedFor = OPT.quality; // the frame time and resolution before the last run of resolution drops; windows left with resolution held
 let bare = lean; // the night extras (damp road, lamp streaks, beams): shed before resolution goes under 1x, and not brought back, or they flap
 const _sun = new THREE.Vector3();
 function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
@@ -544,7 +544,7 @@ const _tmpCam = new THREE.Quaternion();
 function frame(now) {
   requestAnimationFrame(frame);
   // an even 60 on a 120 Hz screen: drawn whenever it can be, frames land unevenly and feel like stutter
-  if (now - last < 12.5 && !ultra()) return;
+  if (now - last < 9 && !ultra()) return; // 9, not more: 90 and 100 Hz screens must not be halved
   const elapsed = (now - last) / 1000;
   last = now;
   if (paused || document.hidden || elapsed <= 0) {
@@ -566,9 +566,10 @@ function frame(now) {
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
     // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
+    if (triedFor !== OPT.quality) { tried = null; held = 0; triedFor = OPT.quality; }
     if (held > 0) held--;
     if (tried && ms <= 17.3) tried = null;
-    else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = tried.pr; resize(); held = 60; } tried = null; }
+    else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = Math.min(prMax, tried.pr); resize(); held = 60; } tried = null; }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
     else if (ms > 17.3 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // multisampling goes first, then refresh rates, then resolution down to 1x, the night extras, and the rest of the resolution
       if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
@@ -625,7 +626,7 @@ function frame(now) {
     cullChunks(camera, 150, 60); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
   }
   renderer.shadowMap.needsUpdate = !lean || frames % 2 === 0; // drawn with the main view, so the player's car is never missing
-  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 22) / 55, 0, 1) : 0, rush = sp * (0.5 + 0.5 * sp) + (state === 'drive' ? veh.boosting * 0.5 : 0), ride = camMode === 0 ? 3.2 : camera.position.distanceTo(cur.root.position) + 2.6; post.render(scene, camera, { threshold: 1.15 + (1 - W.night) * 0.75 + (W.map.canyon ? 0.25 : 0), bloom: 0.2 + W.night * 0.15, blur: camMode === 0 ? rush * 0.7 : rush * 1.15, keepZ: ride, keepW: camMode === 0 ? 1 : Math.min(0.5, 1.5 / (2 * ride * Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.02), ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
+  if (post) { const sp = state === 'drive' ? clamp((veh.speed - 22) / 55, 0, 1) : 0, rush = sp * (0.5 + 0.5 * sp) + (state === 'drive' ? veh.boosting * 0.5 : 0), ride = camMode === 0 ? 3.2 : camera.position.distanceTo(cur.root.position) + 2.6; post.render(scene, camera, { threshold: 1.15 + (1 - W.night) * 0.75 + (W.map.canyon ? 0.25 : 0), bloom: 0.2 + W.night * 0.15, blur: camMode === 0 ? rush * 0.7 : rush * 1.15, keepZ: ride, camY: camMode === 0 ? 0 : camera.position.y, keepW: camMode === 0 ? 1 : camMode === 1 ? 0.5 : Math.min(0.5, 1.5 / (2 * ride * Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.02), ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
 RUN.init(); resize(); selectCar(carIdx, QS.has('paint') ? +QS.get('paint') : 0);

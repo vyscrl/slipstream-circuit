@@ -408,7 +408,10 @@ function attachModel(car, S) {
         const name = o.material.name || '';
         m = o.material.clone();
         const lamp = lampKind(M_.id, name);
-        if (M_.paint.includes(name)) { m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.55, roughnessMap: m.roughnessMap, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.025, envMapIntensity: 1.6 }); car.modelPaint.push(m); }
+        if (M_.paint.includes(name)) { // keep the file's side: the Enzo and DB11 doors are wound backwards and vanished when culled
+          m = new THREE.MeshPhysicalMaterial({ name, color: m.color, map: m.map, normalMap: m.normalMap, metalness: 0.55, roughnessMap: m.roughnessMap, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.025, envMapIntensity: 1.6, side: m.side });
+          m.shadowSide = THREE.BackSide; car.modelPaint.push(m); // shadows as before, so no new acne
+        }
         else if (M_.id === 'concept' && name === 'Dashboard') {
           // The original emissive atlas contains a static zero. Keep the native UVs.
           const tex = car.interior.clusterTex;
@@ -499,6 +502,7 @@ function attachModel(car, S) {
     for (const root of [holder, ...wheels]) root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.renderOrder) o.renderOrder = -15; }); // nearest thing on screen: draw it first
     car.parts.cab = new THREE.Group();
     setPaint(car, car.paintIdx || 0);
+    if (typeof mendNormals === 'function') mendNormals(car.root);
     car.ready = true;
     setCockpitMode(car, !!car.fp);
   }).catch(err => { console.error(err.message || err); });

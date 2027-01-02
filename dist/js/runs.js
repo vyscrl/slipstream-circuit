@@ -32,7 +32,7 @@ const RUN = (() => {
   const stop = () => { const c = cities(); return c[tour.leg % c.length]; };
   const touring = () => live && R.mode === 'tour';
   function travel() { // maps are built once per page, so a new city is a reload that drives straight off
-    save('visceralTour', tour); save('visceralMap', stop().id);
+    save('visceralTour', tour); try { localStorage.setItem('visceralMap', stop().id); } catch (e) {} // read raw by world.js
     const q = new URLSearchParams(location.search); q.set('map', stop().id); q.delete('tod'); q.set('car', carIdx); q.set('tour', '1'); location.search = q.toString();
   }
 
