@@ -577,11 +577,16 @@ function makeCactus() {
 }
 
 // ---------- time of day ----------
-function initTod(idx) { W.tod = todCopy(TODS[idx]); W.todIdx = idx; W.todTarget = null; applyTod(); }
-function startTodChange(idx) { W.todIdx = idx; W.todFrom = todCopy(Object.assign({}, W.tod, {})); W.todFromRaw = W.tod; W.todTarget = todCopy(TODS[idx]); W.todT = 0; }
+function initTod(idx) { W.tod = todCopy(TODS[idx]); W.todIdx = idx; W.todSrc = null; W.todTarget = null; applyTod(); }
+function startTodChange(idx) { W.todIdx = idx; W.todSrc = W.tod; W.todTarget = todCopy(TODS[idx]); W.todT = 0; }
 function mixTod(a, b, t) {
   const o = {};
-  for (const k in b) { const va = a[k], vb = b[k]; o[k] = (typeof vb === 'number') ? lerp(va, vb, t) : (vb && vb.isColor ? va.clone().lerp(vb, t) : vb); }
+  for (const k in b) {
+    const va = a[k], vb = b[k];
+    if (k === 'az') o[k] = va + angDiff(va, vb) * t;
+    else if (typeof vb === 'number') o[k] = lerp(va, vb, t);
+    else o[k] = vb && vb.isColor ? va.clone().lerp(vb, t) : vb;
+  }
   return o;
 }
 function updateTod(dt) {
@@ -589,8 +594,9 @@ function updateTod(dt) {
   W.todT = Math.min(1, W.todT + dt / 2.2);
   const t = sstep(0, 1, W.todT);
   const src = W.todSrc || (W.todSrc = W.tod);
-  W.tod = mixTod(src, W.todTarget, t); applyTod();
   if (W.todT >= 1) { W.tod = W.todTarget; W.todSrc = null; W.todTarget = null; applyTod(); return true; }
+  W.tod = mixTod(src, W.todTarget, t);
+  applyTod();
   return false;
 }
 function applyTod() {
@@ -611,8 +617,19 @@ function applyTod() {
 }
 // reflections and fill light come from the sky on screen and a rough street under it (streetEnv, photoreal.js)
 function regenEnv() {
-  const pm = W.pmrem || (W.pmrem = new THREE.PMREMGenerator(W.renderer)), rt = pm.fromScene(streetEnv(), 0.015, 0.1, 100);
-  if (W.envRT) W.envRT.dispose();
-  W.envRT = rt; W.scene.environment = rt.texture;
-  for (const m of [...ENV_MATS, W.bMat, W.shopMat, W.waterMat]) { if (!m.envMap) m.needsUpdate = true; m.envMap = rt.texture; }
+  const env = streetEnv(), sky = PHOTO_SKY;
+  const inputs = [W.tod, sky.uPicA.value, sky.uPicB.value, sky.uFade.value, sky.uGain.value, LIGHT.sun];
+  // Weather and the photograph can finish together and request the same cube twice.
+  if (!W.envRT || !W.envInputs || inputs.some((input, i) => input !== W.envInputs[i])) {
+    const pm = W.pmrem || (W.pmrem = new THREE.PMREMGenerator(W.renderer));
+    const rt = pm.fromScene(env, 0.015, 0.1, 100);
+    if (W.envRT) W.envRT.dispose();
+    W.envRT = rt;
+    W.envInputs = inputs;
+    W.scene.environment = rt.texture;
+  }
+  for (const m of [...ENV_MATS, W.bMat, W.shopMat, W.waterMat]) {
+    if (!m.envMap) m.needsUpdate = true;
+    m.envMap = W.envRT.texture;
+  }
 }
