@@ -55,6 +55,8 @@ function stPauls(t) {
 }
 function towerBridge(scene, M, centre) { // two gothic stone towers, high walkways, suspension chains in pale blue
   const gate = { a: 10.4, spring: 11, k: 0.55 }, turret = (t, x, z) => {
+  // painted and weathered steel: the flat pale blue read as a plastic tube, above all after dark
+  if (!M.towerBlue) M.towerBlue = weathered(new THREE.MeshStandardMaterial({ color: C(0x2f566e), roughness: 0.55, metalness: 0.45, envMapIntensity: 0.5 }), 'metal', { scale: 2.2, strength: 1.1 });
     t.cyl('stone', 1.55, 1.75, 45, x, 22.5, z, 8, Math.PI / 8);
     for (const y of [6, 24, 30.5, 37, 45]) t.cyl('stone', 2, 2, 0.5, x, y, z, 8, Math.PI / 8);
     t.cyl('stone', 1.35, 1.35, 3.2, x, 46.8, z, 8, Math.PI / 8); t.cyl('stone', 1.9, 1.9, 0.5, x, 48.5, z, 8, Math.PI / 8);
@@ -87,12 +89,12 @@ function towerBridge(scene, M, centre) { // two gothic stone towers, high walkwa
     t.group.position.set(0, 0, 0); t.group.rotation.y = 0;
     const at = (u, lat, y) => { const q = posAt(centre + u, lat); return V3(q.x, y, q.z); };
     for (const lat of [-12.8, 12.8]) for (let u = from; u < from + 70; u += 7) {
-      if (Math.abs(u + 3.5) > 55) { t.strut('sky', at(u, lat, height(u)), at(u + 7, lat, height(u + 7)), 0.36); t.strut('sky', at(u, lat, 1.2), at(u, lat, height(u)), 0.08); }
-      t.strut('sky', at(u, lat * 0.875, 1.2), at(u + 7, lat * 0.875, 1.2), 0.11);
+      if (Math.abs(u + 3.5) > 55) { t.strut('towerBlue', at(u, lat, height(u)), at(u + 7, lat, height(u + 7)), 0.36); t.strut('towerBlue', at(u, lat, 1.2), at(u, lat, height(u)), 0.08); }
+      t.strut('towerBlue', at(u, lat * 0.875, 1.2), at(u + 7, lat * 0.875, 1.2), 0.11);
       if (u >= -51 && u + 7 <= 53) { // the two high-level walkways between the towers, latticed girders
         const w = lat * 0.8;
-        for (const y of [31, 34.4]) t.strut('sky', at(u, w, y), at(u + 7, w, y), 0.3);
-        t.strut('white', at(u, w, 31), at(u + 3.5, w, 34.4), 0.11); t.strut('white', at(u + 3.5, w, 34.4), at(u + 7, w, 31), 0.11); t.strut('sky', at(u, w, 31), at(u, w, 34.4), 0.14);
+        for (const y of [31, 34.4]) t.strut('towerBlue', at(u, w, y), at(u + 7, w, y), 0.3);
+        t.strut('white', at(u, w, 31), at(u + 3.5, w, 34.4), 0.11); t.strut('white', at(u + 3.5, w, 34.4), at(u + 7, w, 31), 0.11); t.strut('towerBlue', at(u, w, 31), at(u, w, 34.4), 0.14);
       } t.strut('white', at(u, lat * 0.875, 0), at(u, lat * 0.875, 1.2), 0.11);
     }
     t.done();

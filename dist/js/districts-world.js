@@ -443,7 +443,7 @@ cityMaterial = (base => function () {
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), cap = mix(0.14, 0.3, smoothstep(1.4, 2.8, vWp.y));
     if (vWp.y < 2.8) diffuseColor.rgb *= min(1.0, mix(1.0, cap / max(lum, 0.001), 1.0 - cmGlass));
     // after dark a pale wall is still stone, not a lit panel: hold its colour down so windows and lamps carry the street
-    float top = ${southBeach ? '0.36' : '0.24'};
+    float top = ${southBeach ? '0.36' : '0.16'};
     if (lum > top) diffuseColor.rgb *= mix(1.0, (top + (lum - top) * 0.25) / lum, smoothstep(0.4, 0.9, uNight) * (1.0 - cmGlass));
     // windows: blinds and curtains let down to different heights, in this building's cloth
     if (cmGlass > 0.0 && vWp.y > vFh.y) {
