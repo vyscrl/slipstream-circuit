@@ -94,7 +94,7 @@ ${CAR_LIGHT_GLSL}
 float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }
 ${ROOM_GLSL}
-float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
+float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0, cmParty = 0.0; vec3 cmTx;
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `
   vec4 tx = texture(tCity, vec3(vCuv, vTag.x), -0.6);
@@ -119,6 +119,15 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
   weather *= mix(0.84, 1.07, smoothstep(0.18, 0.83, stucco)) * (1.0 - 0.13 * smoothstep(0.54, 0.85, runoff));
   ` : ''}
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
+  if (vTag.y > 999.0 && vWp.y > vFh.y + 0.3) { // a blank party wall gets a few columns of windows, some lit
+    float storey = max(vFh.x, 2.6), u = dot(vWp.xz, normalize(vec2(-vWn.z, vWn.x))) / 3.1, up = (vWp.y - vFh.y) / storey;
+    vec2 f = vec2(fract(u), fract(up));
+    float has = step(0.45, ch(vec2(floor(u) * 7.3 + vTag.w * 31.0, 3.1)));
+    float frame = has * step(0.28, f.x) * step(f.x, 0.72) * step(0.22, f.y) * step(f.y, 0.82), pane = has * step(0.31, f.x) * step(f.x, 0.69) * step(0.26, f.y) * step(f.y, 0.78);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5, frame);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.026, 0.036), pane);
+    cmParty = pane * step(0.74, ch(vec2(floor(u) * 3.1 + vTag.w * 11.0, floor(up) * 5.7))) * (1.0 - 0.5 * step(0.46, f.y) * step(f.y, 0.5));
+  }
   ${W.map.city === 'nyc' ? `float entranceShade = mix(0.81, 1.0, smoothstep(0.35, 3.9, vWp.y));
   diffuseColor.rgb *= mix(entranceShade, 1.0, cmGlass);` : ''}
   ${W.map.city === 'london' ? `float damp = (1.0 - smoothstep(0.3, 1.6, vWp.y)) * (1.0 - cmGlass);
@@ -148,7 +157,7 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
       .replace('#include <emissivemap_fragment>', `
   {
     vec3 view = normalize(vWp - cameraPosition);
-    totalEmissiveRadiance += carWallLight(vWp, vWn, view, diffuseColor.rgb, cmGlass);
+    totalEmissiveRadiance += carWallLight(vWp, vWn, view, diffuseColor.rgb, cmGlass) + cmParty * vec3(0.5, 0.33, 0.16) * uWin;
     if (cmGlass > 0.0) {
       vec3 tg = normalize(vec3(vWn.z, 0.0, -vWn.x) + vec3(1e-5, 0.0, 0.0));
       float pane = floor(cmLevel * 130.0 + 0.5), storey = floor((vWp.y - vFh.y) / vFh.x), shop = step(vWp.y, vFh.y);
@@ -401,7 +410,7 @@ function cmMerge(list, models, lod) {
       const a = l.nor[k * 3], c = l.nor[k * 3 + 2]; nor[v * 4] = ax * a + nx * c; nor[v * 4 + 1] = l.nor[k * 3 + 1]; nor[v * 4 + 2] = az * a + nz * c;
       if (p.tile) { uv[v * 2] = l.uv[k * 2] * p.w / CM_PAGE; uv[v * 2 + 1] = l.uv[k * 2 + 1] * p.h / CM_PAGE; }
       else { uv[v * 2] = (p.x + 0.5 + l.uv[k * 2] * (p.pw - 1)) / CM_PAGE; uv[v * 2 + 1] = (p.y + 0.5 + l.uv[k * 2 + 1] * (p.ph - 1)) / CM_PAGE; }
-      tag[v * 4] = p.layer; tag[v * 4 + 1] = l.tag[k * 2 + 1]; tag[v * 4 + 2] = lampSide; tag[v * 4 + 3] = e.rnd;
+      tag[v * 4] = p.layer; tag[v * 4 + 1] = l.tag[k * 2 + 1] + (p.tile && Math.abs(a) > 3 * Math.abs(c) ? 1000 : 0); // +1000: a plain side wall tag[v * 4 + 2] = lampSide; tag[v * 4 + 3] = e.rnd;
       run[v * 3] = e.s + sgn * x; run[v * 3 + 1] = d.fh; run[v * 3 + 2] = d.y0;
       const c0 = p.paint === 1 ? paint : t, m0 = p.paint === 1 ? 255 : 225; for (let c = 0; c < 3; c++) col[v * 4 + c] = Math.min(255, (p.paint === 2 ? 0.45 + 0.55 * paint[c] : c0[c]) * m0); col[v * 4 + 3] = 255;
     }
