@@ -180,5 +180,15 @@ if (typeof window.buildPassoSera === 'function') {
       o.updateMatrix(); wall.setMatrixAt(i, o.matrix);
     });
     wall.receiveShadow = true; wall.frustumCulled = false; scene.add(wall);
+    // boulders and shingle along the water's edge, so the shore is not a ruled line
+    const edge = [];
+    for (const [from, to] of window.PASSO_LAKES) for (let s = from + 10; s < to - 10; s += 1.7) edge.push(s);
+    const shore = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: C(0x7d7a70), roughness: 0.96, flatShading: true }), edge.length);
+    edge.forEach((s, i) => {
+      const q = posAt(s + r(), -(SHORE + 2.2 * Math.sin(s * 0.043) + 1.4 * Math.sin(s * 0.117) + r() * 2.4 - 0.9)), k = r() < 0.12 ? 0.75 + r() * 0.7 : 0.2 + r() * 0.4;
+      o.position.set(q.x, k * 0.18, q.z); o.rotation.set(r() * 3, r() * 3, r() * 3); o.scale.set(k * 1.3, k * 0.7, k);
+      o.updateMatrix(); shore.setMatrixAt(i, o.matrix);
+    });
+    shore.receiveShadow = true; shore.frustumCulled = false; scene.add(shore);
   })(window.buildPassoSera);
 }
