@@ -36,7 +36,29 @@ const CITY_FACADES = {
 // one set of uniforms for every wall: clock, window glow for the time of day, and the nearest car lamps
 const CAR_LIGHTS = 10;
 const FAC_U = { uTime: { value: 0 }, uWin: { value: 1 }, uNight: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSkyHor: { value: new THREE.Color(0.5, 0.6, 0.7) }, uSkyMid: { value: new THREE.Color(0.2, 0.35, 0.6) },
+  uCarCount: { value: 0 }, uCarBounds: { value: new THREE.Vector4() },
   uCarP: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3(0, -999, 0)) }, uCarC: { value: Array.from({ length: CAR_LIGHTS }, () => new THREE.Vector3()) } };
+
+const CAR_LIGHT_GLSL = `
+uniform int uCarCount;
+uniform vec4 uCarBounds;
+uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}];
+vec3 carWallLight(vec3 p, vec3 n, vec3 view, vec3 albedo, float glass) {
+  if (p.y > 41.0 || !all(greaterThanEqual(p.xz, uCarBounds.xy)) ||
+      !all(lessThanEqual(p.xz, uCarBounds.zw))) return vec3(0.0);
+  vec3 mirror = reflect(view, n), light = vec3(0.0);
+  for (int i = 0; i < ${CAR_LIGHTS}; i++) {
+    if (i >= uCarCount) break;
+    vec3 L = uCarP[i] - p;
+    float d2 = dot(L, L);
+    if (d2 > 1600.0) continue;
+    L *= inversesqrt(d2 + 0.01);
+    float glint = glass > 0.0 ? pow(max(dot(mirror, L), 0.0), 220.0) * glass * 7.0 / (1.0 + d2 * 0.008) : 0.0;
+    light += uCarC[i] * (albedo * max(dot(n, L), 0.0) * 2.2 / (1.0 + d2 * 0.07) + glint);
+  }
+  return light;
+}
+`;
 
 const FACADE_VS = `#include <project_vertex>
 {
@@ -421,7 +443,7 @@ function facadeMaterial(key) {
     if (scan) { sh.uniforms.tWall = { value: photoTex(scan[0], 'map') }; sh.uniforms.tNor = { value: photoTex(scan[0], 'nor') }; sh.uniforms.tRough = { value: photoTex(scan[0], 'rough') }; }
     const vary = 'varying vec4 vFace, vPk; varying vec3 vRay; varying vec2 vBox; varying float vRoof; varying vec3 vWp; varying vec3 vWn;\n';
     sh.vertexShader = vary + sh.vertexShader.replace('#include <project_vertex>', FACADE_VS);
-    sh.fragmentShader = vary + `uniform float uTime, uWin; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}]; uniform vec3 uSkyHor, uSkyMid, uSunV; uniform float uNight; uniform sampler2D tHomes;\n` + (f.wall ? 'uniform sampler2D tWall, tNor, tRough;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
+    sh.fragmentShader = vary + `uniform float uTime, uWin; uniform vec3 uSkyHor, uSkyMid, uSunV; uniform float uNight; uniform sampler2D tHomes;\n${CAR_LIGHT_GLSL}` + (f.wall ? 'uniform sampler2D tWall, tNor, tRough;\n' : '') + facadeFragment(f) + '\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   facade(diffuseColor.rgb);
   diffuseColor.rgb = mix(gFacAlb * nightFall(vWp), vec3(0.03, 0.032, 0.036), vRoof);`)
@@ -439,14 +461,7 @@ function facadeMaterial(key) {
   reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.45)); // a whole street of panes catching a low sun must not flare white`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = gFacLight * uWin * (1.0 - vRoof) + diffuseColor.rgb * streetGlow(vWp, vWn.y) * (1.0 - 0.8 * gFacGlass) * (1.0 - vRoof);
   { // passing headlamps and tail lamps light the wall and glint off the glass
-    vec3 mirror = reflect(normalize(vWp - cameraPosition), vWn);
-    for (int i = 0; i < ${CAR_LIGHTS}; i++) {
-      vec3 L = uCarP[i] - vWp; float d2 = dot(L, L);
-      if (d2 > 1600.0) continue;
-      L *= inversesqrt(d2 + 0.01);
-      float glint = pow(max(dot(mirror, L), 0.0), 220.0) * gFacGlass * 7.0 / (1.0 + d2 * 0.008);
-      totalEmissiveRadiance += uCarC[i] * (diffuseColor.rgb * max(dot(vWn, L), 0.0) * 2.2 / (1.0 + d2 * 0.07) + glint);
-    }
+    totalEmissiveRadiance += carWallLight(vWp, vWn, normalize(vWp - cameraPosition), diffuseColor.rgb, gFacGlass);
     if (gFacGlass > 0.0) { // the pane mirrors the sky, and the roofline across the street, each a little out of true
       vec3 view = normalize(vWp - cameraPosition), tg = vec3(vWn.z, 0.0, -vWn.x);
       vec2 tilt = (vec2(hs(gFacCell + 11.0), hs(gFacCell + 17.0)) - 0.5) * 0.06 + gFacBow * vec2(0.03, 0.022) + 0.008 * vec2(sin(vFace.x * 2.3 + vFace.y * 1.1), sin(vFace.y * 1.9 - vFace.x * 0.7));

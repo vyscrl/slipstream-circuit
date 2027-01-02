@@ -722,8 +722,13 @@ const _flashSpill = new THREE.Color(0.75, 0.8, 0.9);
 // feed the wall shader the lamps nearest the camera: our own beam first, then heads and tails of close traffic
 function wallLights(cars, eye, night) {
   const P = FAC_U.uCarP.value, C3 = FAC_U.uCarC.value, e = camera.matrixWorld.elements, k = 0.25 + 0.75 * night;
-  let n = 0;
-  const put = (x, y, z, r, g, b) => { P[n].set(x, y, z); C3[n++].set(r * k, g * k, b * k); };
+  let n = 0, left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
+  const put = (x, y, z, r, g, b) => {
+    P[n].set(x, y, z);
+    C3[n++].set(r * k, g * k, b * k);
+    left = Math.min(left, x); right = Math.max(right, x);
+    near = Math.min(near, z); far = Math.max(far, z);
+  };
   put(eye.x - e[8] * 14, 0.9, eye.z - e[10] * 14, 0.55, 0.6, 0.72);
   const close = [];
   cars.forEach(c => { const d = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2; if (d < 90 * 90) close.push([d, c]); });
@@ -734,7 +739,8 @@ function wallLights(cars, eye, night) {
     put(c.x + sy * L, 0.8, c.z + cy * L, 0.7 * hi, 0.76 * hi, 0.9 * hi);
     put(c.x - sy * L, 0.9, c.z - cy * L, red, red * 0.04, red * 0.02);
   }
-  while (n < CAR_LIGHTS) { P[n].set(0, -999, 0); C3[n++].set(0, 0, 0); }
+  FAC_U.uCarCount.value = n;
+  FAC_U.uCarBounds.value.set(left - 40, near - 40, right + 40, far + 40);
 }
 function drawHoverTraffic(cars, now, night) {
   const F = CY.moving, road = CY.road;

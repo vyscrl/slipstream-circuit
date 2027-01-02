@@ -134,19 +134,22 @@ function chrysler(t) { // white brick shaft, stacked stainless sunburst arches, 
 }
 function timesSquare(t) { // One Times Square: narrow tower wrapped in live animated LED video walls and ball mast
   t.box('dark', 16.4, 72, 16.4);
-  const blank = textPanel(4, 4, '#080b12', '#fff', []);
   const mats = typeof holoMaterials === 'function' ? holoMaterials().mats : null;
+  const blank = mats ? null : textPanel(4, 4, '#080b12', '#fff', []);
+  const screens = new Map();
+  const panel = (campaign, w, h, x, y, z, rotation = 0) => {
+    if (!mats) return t.panel(blank, w, h, x, y, z, rotation);
+    const mat = mats[campaign % mats.length].screen;
+    if (!screens.has(mat)) screens.set(mat, []);
+    screens.get(mat).push(new THREE.PlaneGeometry(w, h).rotateY(rotation).translate(x, y, z));
+  };
   // Five stacked architectural LED cabinets on the front and both flanks
   for (let k = 0; k < 5; k++) {
     const y = 9.5 + k * 11.2, h = 9.4, w = 15.2;
     t.box('dark', w + 0.6, h + 0.6, 17.0, 0, y, 0);
     t.box('steel', w + 0.9, 0.32, 17.4, 0, y - h / 2 - 0.36, 0); // catwalk divider rail
-    const front = t.panel(blank, w, h, 0, y, 8.58);
-    if (mats) front.material = mats[(k * 2) % mats.length].screen;
-    for (const f of [-1, 1]) {
-      const side = t.panel(blank, w, h, f * 8.58, y, 0, f * Math.PI / 2);
-      if (mats) side.material = mats[(k * 2 + (f > 0 ? 3 : 6)) % mats.length].screen;
-    }
+    panel(k * 2, w, h, 0, y, 8.58);
+    for (const f of [-1, 1]) panel(k * 2 + (f > 0 ? 3 : 6), w, h, f * 8.58, y, 0, f * Math.PI / 2);
   }
   // Thin illuminated horizontal ticker band wrapping the podium
   t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
@@ -161,10 +164,10 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in live anim
     for (let i = 0; i < 3; i++) {
       const py = 10.5 + i * (w / 2 + 1.6);
       t.box('steel', w + 0.5, 0.24, 1.5, x, py - w / 4 - 0.2, 2.0);
-      const p = t.panel(blank, w, w / 2, x, py, 2.62);
-      if (mats) p.material = mats[(i * 3 + shift) % mats.length].screen;
+      panel(i * 3 + shift, w, w / 2, x, py, 2.62);
     }
   }
+  for (const [mat, faces] of screens) t.group.add(new THREE.Mesh(mergeSurfUV(faces), mat));
 }
 function grandCentral(t) { // Beaux-Arts terminal: three arched windows between paired columns, clock group above
   t.box('stone', 74, 26, 22, 0, 13, -4); t.box('stone', 77, 2.4, 24, 0, 27.2, -4);

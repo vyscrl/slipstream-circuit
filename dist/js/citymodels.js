@@ -89,7 +89,8 @@ function cityMaterial() {
   vCuv = aUv; vTag = aTag; vS = aRun.x; vFh = aRun.yz; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);`);
     sh.fragmentShader = vary + `precision highp sampler2DArray; uniform sampler2DArray tCity;
 uniform sampler2D tHomes, tShops;
-uniform float uWin, uNight, uStLamp, uStNight; uniform vec3 uCarP[${CAR_LIGHTS}], uCarC[${CAR_LIGHTS}]; uniform vec3 uSkyHor, uSkyMid;
+uniform float uWin, uNight, uStLamp, uStNight; uniform vec3 uSkyHor, uSkyMid;
+${CAR_LIGHT_GLSL}
 float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1.0, 0.0)), f.x), mix(ch(i + vec2(0.0, 1.0)), ch(i + 1.0), f.x), f.y); }
 ${ROOM_GLSL}
@@ -116,16 +117,20 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
   weather *= mix(0.84, 1.07, smoothstep(0.18, 0.83, stucco)) * (1.0 - 0.13 * smoothstep(0.54, 0.85, runoff));
   ` : ''}
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
+  ${W.map.city === 'nyc' ? `float entranceShade = mix(0.81, 1.0, smoothstep(0.35, 3.9, vWp.y));
+  diffuseColor.rgb *= mix(entranceShade, 1.0, cmGlass);` : ''}
   diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight)); // unlit rooms go dark behind the glass`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.16, cmGlass);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.25 * cmGlass;')
       .replace('#include <normal_fragment_maps>', `
-  if (cmNear > 0.0) { // brick courses and mouldings catch the light: relief read from the picture's own shading
+  if (cmNear > 0.0 && cmGlass < 0.98) { // brick courses and mouldings catch the light: relief read from the picture's own shading
     vec3 k = vec3(0.3, 0.59, 0.11);
     float h0 = sqrt(dot(tx.rgb, k)), hx = sqrt(dot(texture(tCity, vec3(vCuv + dFdx(vCuv), vTag.x)).rgb, k)), hy = sqrt(dot(texture(tCity, vec3(vCuv + dFdy(vCuv), vTag.x)).rgb, k));
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), ra = cross(sy, normal), rb = cross(normal, sx); float det = dot(sx, ra);
     vec3 grad = sign(det) * ((hx - h0) * ra + (hy - h0) * rb) * 0.05 * cmNear * (1.0 - cmGlass);
-    normal = normalize(abs(det) * normal - grad);
+    vec3 bump = abs(det) * normal - grad;
+    float bumpSize = dot(bump, bump);
+    if (bumpSize > 1e-22) normal = bump * inversesqrt(bumpSize);
   }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.45));
@@ -139,11 +144,7 @@ float cmGlass, cmLevel, cmNear, cmReveal = 1.0; vec3 cmTx;
       .replace('#include <emissivemap_fragment>', `
   {
     vec3 view = normalize(vWp - cameraPosition);
-    vec3 mirror = reflect(view, vWn);
-    for (int i = 0; i < ${CAR_LIGHTS}; i++) { // passing head and tail lamps
-      vec3 L = uCarP[i] - vWp; float d2 = dot(L, L); if (d2 > 1600.0) continue; L *= inversesqrt(d2 + 0.01);
-      totalEmissiveRadiance += uCarC[i] * (diffuseColor.rgb * max(dot(vWn, L), 0.0) * 2.2 / (1.0 + d2 * 0.07) + pow(max(dot(mirror, L), 0.0), 220.0) * cmGlass * 7.0 / (1.0 + d2 * 0.008));
-    }
+    totalEmissiveRadiance += carWallLight(vWp, vWn, view, diffuseColor.rgb, cmGlass);
     if (cmGlass > 0.0) {
       vec3 tg = normalize(vec3(vWn.z, 0.0, -vWn.x) + vec3(1e-5, 0.0, 0.0));
       float pane = floor(cmLevel * 130.0 + 0.5), storey = floor((vWp.y - vFh.y) / vFh.x), shop = step(vWp.y, vFh.y);
@@ -249,13 +250,41 @@ const cmBytes = async (b64, Type) => new Type(await (await fetch('data:applicati
 function cmScript(id) {
   return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'models/city/' + id + '.js'; s.onload = () => { const d = window.CITY_MODELS && window.CITY_MODELS[id]; if (d) delete window.CITY_MODELS[id]; s.remove(); d ? ok(d) : no(id); }; s.onerror = () => { s.remove(); no(id); }; document.head.append(s); });
 }
+// Compression can collapse a thin triangle or quantize an averaged normal to zero.
+function cleanCityTriangles(lod) {
+  const { pos, nor, span, idx } = lod;
+  let end = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    const x = pos[b] - pos[a], y = pos[b + 1] - pos[a + 1], z = pos[b + 2] - pos[a + 2];
+    const u = pos[c] - pos[a], v = pos[c + 1] - pos[a + 1], w = pos[c + 2] - pos[a + 2];
+    const nx = y * w - z * v, ny = z * u - x * w, nz = x * v - y * u;
+    if (!(nx || ny || nz)) continue;
+    idx[end++] = idx[i]; idx[end++] = idx[i + 1]; idx[end++] = idx[i + 2];
+    if ((nor[a] || nor[a + 1] || nor[a + 2]) &&
+        (nor[b] || nor[b + 1] || nor[b + 2]) &&
+        (nor[c] || nor[c + 1] || nor[c + 2])) continue;
+    // Restore the nonuniform position scale before using the first valid adjoining face.
+    const sx = nx * span[1] * span[2], sy = ny * span[0] * span[2], sz = nz * span[0] * span[1];
+    const scale = 127 / Math.hypot(sx, sy, sz);
+    for (const k of [a, b, c]) {
+      if (nor[k] || nor[k + 1] || nor[k + 2]) continue;
+      nor[k] = Math.round(sx * scale); nor[k + 1] = Math.round(sy * scale); nor[k + 2] = Math.round(sz * scale);
+    }
+  }
+  // Vertices left unused by the removed faces still have valid attributes.
+  for (let i = 0; i < nor.length; i += 3) if (!(nor[i] || nor[i + 1] || nor[i + 2])) nor[i + 1] = 127;
+  lod.idx = idx.subarray(0, end);
+  lod.t = end / 3;
+}
+
 async function cmLoad() {
   const models = {}, ids = [...Object.keys(CM.street.fronts), ...(CM.street.back || [])], shared = {}, pool = new Map();
   const kit = name => shared[name] = shared[name] || cmScript(name);
   await Promise.all(ids.map(async id => {
     try {
       const d = await cmScript(id);
-      for (const l of d.lod) { l.pos = await cmBytes(l.pos, Uint16Array); l.nor = await cmBytes(l.nor, Int8Array); l.uv = await cmBytes(l.uv, Float32Array); l.tag = await cmBytes(l.tag, Uint8Array); l.idx = await cmBytes(l.idx, l.wide ? Uint32Array : Uint16Array); }
+      for (const l of d.lod) { l.pos = await cmBytes(l.pos, Uint16Array); l.nor = await cmBytes(l.nor, Int8Array); l.uv = await cmBytes(l.uv, Float32Array); l.tag = await cmBytes(l.tag, Uint8Array); l.idx = await cmBytes(l.idx, l.wide ? Uint32Array : Uint16Array); cleanCityTriangles(l); }
       for (let i = 0; i < d.img.length; i++) {
         const p = d.img[i], key = p.ref ? `${p.ref}/${p.key}` : `${id}/${i}`;
         if (!pool.has(key)) pool.set(key, (async () => {
@@ -342,6 +371,8 @@ buildCanyon = (base => function (scene) {
   base(scene);
   if (!CM.lots.length) return;
   CM.scene = scene;
+  // The high-detail NYC kit includes individual fire-escape treads and frames. Give them the near draw.
+  if (W.map.city === 'nyc') CM.far = 102;
   setTimeout(() => cmLoad().catch(e => { console.warn('city models', e); CM.done(); }), 0);
 })(buildCanyon);
 // the loading screen on RACE waits for the buildings too (main.js decides everything else)
