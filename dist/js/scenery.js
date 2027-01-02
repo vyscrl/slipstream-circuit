@@ -63,15 +63,16 @@ function stallGeometry() {
   return { body: mergeGeos(body, cols), cloth: mergeGeos(cloth, clothCols) };
 }
 
-const leafClusterTexture = () => canvasTex(128, 128, (x, w, h) => {
+const leafClusterTexture = () => canvasTex(512, 512, (x, w, h) => {
   const q = localRand(816);
   x.clearRect(0, 0, w, h);
+  x.scale(4, 4);
   for (let i = 0; i < 46; i++) {
     const l = 150 + q() * 105 | 0;
     x.fillStyle = `rgb(${l * 0.86 | 0},${l},${l * 0.72 | 0})`;
     x.beginPath(); x.ellipse(18 + q() * 92, 18 + q() * 92, 15, 6.5, q() * TAU, 0, TAU); x.fill();
   }
-}, { repeat: false });
+}, { repeat: false, aniso: 4 });
 
 function buildScenery(scene) {
   const b = kitBuilder(scene), r = localRand(91177), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0];
@@ -81,7 +82,8 @@ function buildScenery(scene) {
   b.def('post', box, dark, { fx: true });
   b.def('wood', box, weathered(std({ color: C(0x6a4a32), roughness: 0.75 }), 'plaster', { scale: 0.8, strength: 1.2 }), { fx: true });
   b.def('glowStrip', box, lit(3.2, 1.9, 0.8), { fx: true });
-  const ad = canvasTex(256, 384, (x, w, h) => {
+  const ad = canvasTex(512, 768, (x) => {
+    const w = 256, h = 384; x.scale(2, 2);
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0f1624'); g.addColorStop(0.55, '#1d2d44'); g.addColorStop(1, '#0c1018');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
     const glow = x.createRadialGradient(w * 0.5, h * 0.42, 8, w * 0.5, h * 0.42, 118);
@@ -93,7 +95,7 @@ function buildScenery(scene) {
     x.fillStyle = '#e69f56'; x.fillRect(68, 68, w - 136, 3);
     x.fillStyle = '#ffffff'; x.font = '900 44px "Avenir Next", sans-serif'; x.fillText('NIGHT', w / 2, 238); x.fillText('DRIVE', w / 2, 286);
     x.fillStyle = 'rgba(220,230,242,0.82)'; x.font = '600 16px ui-sans-serif, system-ui, sans-serif'; x.fillText('GALLERY 14  ·  OPEN LATE', w / 2, 336);
-  }, { repeat: false, aniso: 4 });
+  }, { repeat: false, aniso: 8 });
   // two faces back to back, so the lettering reads from either side
   b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.25, 1.25, 1.25) }), { fx: true });
   b.def('pot', mergeSurf([new THREE.CylinderGeometry(0.5, 0.38, 0.9, 12), new THREE.CylinderGeometry(0.55, 0.52, 0.12, 12).translate(0, 0.44, 0)]), photoMat('concrete', { color: C(0x7c7870), roughness: 0.88 }), { fx: true });
@@ -112,14 +114,14 @@ function buildScenery(scene) {
     new THREE.TorusGeometry(0.275, 0.025, 6, 12).rotateX(Math.PI / 2).translate(0, 0.41, 0),
     new THREE.CylinderGeometry(0.22, 0.29, 0.14, 12).translate(0, 0.48, 0),
   ]), std({ color: C(0x233830), roughness: 0.46, metalness: 0.55 }), { fx: true });
-  const chochinTex = (hi, mid, rim) => canvasTex(128, 128, (x, w, h) => {
+  const chochinTex = (hi, mid, rim) => canvasTex(256, 256, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, rim); g.addColorStop(0.14, mid); g.addColorStop(0.5, hi); g.addColorStop(0.86, mid); g.addColorStop(1, rim);
     x.fillStyle = g; x.fillRect(0, 0, w, h);
     x.fillStyle = 'rgba(18,12,8,0.42)';
-    for (let y = 18; y < h - 14; y += 14) x.fillRect(0, y, w, 2);
-    x.fillStyle = 'rgba(20,16,12,0.88)'; x.fillRect(0, 0, w, 12); x.fillRect(0, h - 12, w, 12);
-  }, { repeat: false });
+    for (let y = 36; y < h - 28; y += 28) x.fillRect(0, y, w, 4);
+    x.fillStyle = 'rgba(20,16,12,0.88)'; x.fillRect(0, 0, w, 24); x.fillRect(0, h - 24, w, 24);
+  }, { repeat: false, aniso: 4 });
   const lantern = new THREE.SphereGeometry(0.5, 14, 10).scale(1, 1.25, 1);
   b.def('lampRed', lantern, basic({ map: chochinTex('#ff9c5e', '#d64528', '#2a0e0a'), color: new THREE.Color(2.4, 2.0, 1.8) }));
   b.def('lampGold', lantern, basic({ map: chochinTex('#fff0b8', '#d99834', '#2a1c0a'), color: new THREE.Color(2.6, 2.3, 1.9) }));
@@ -130,7 +132,8 @@ function buildScenery(scene) {
   const stall = stallGeometry();
   b.def('stall', stall.body, weathered(std({ vertexColors: true, roughness: 0.62, metalness: 0.2 }), 'metal', { scale: 0.9, strength: 0.9, bump: 0.5 }), { fx: true, recv: true });
   b.def('stallCloth', stall.cloth, weathered(std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 'plaster', { scale: 0.7, strength: 0.6 }), { fx: true });
-  const board = canvasTex(256, 128, (x, w, h) => {
+  const board = canvasTex(512, 256, (x) => {
+    const w = 256, h = 128; x.scale(2, 2);
     x.fillStyle = '#181c1a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#6a4a2c'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
     x.fillStyle = '#f2e8d4'; x.textBaseline = 'middle'; x.font = 'bold 22px sans-serif';
     [['COFFEE', '3.00'], ['PRETZEL', '4.50'], ['HOT DOG', '6.00'], ['LEMONADE', '3.50']].forEach(([n, p], j) => { x.textAlign = 'left'; x.fillText(n, 20, 26 + j * 26); x.textAlign = 'right'; x.fillText(p, w - 20, 26 + j * 26); });

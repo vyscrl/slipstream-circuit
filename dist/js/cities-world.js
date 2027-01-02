@@ -3,7 +3,7 @@
 // Same layout rules as cities.js. Everything stands behind the kerb or passes well overhead.
 
 function clockFace(t, x, y, z, ry, size) {
-  const face = canvasTex(128, 128, c => { c.fillStyle = '#fff0c0'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#2a2212'; c.lineWidth = 6; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44); c.lineTo(64 + Math.cos(a) * 55, 64 + Math.sin(a) * 55); c.stroke(); } c.lineWidth = 7; c.beginPath(); c.moveTo(36, 46); c.lineTo(64, 64); c.lineTo(64, 18); c.stroke(); }, { repeat: false });
+  const face = canvasTex(512, 512, c => { c.scale(4, 4); c.fillStyle = '#fff0c0'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#2a2212'; c.lineWidth = 6; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44); c.lineTo(64 + Math.cos(a) * 55, 64 + Math.sin(a) * 55); c.stroke(); } c.lineWidth = 7; c.beginPath(); c.moveTo(36, 46); c.lineTo(64, 64); c.lineTo(64, 18); c.stroke(); }, { repeat: false, aniso: 4 });
   t.panel(face, size, size, x, y, z, ry, 1.7).material.transparent = true;
 }
 

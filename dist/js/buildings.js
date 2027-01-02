@@ -328,7 +328,7 @@ function defBuildingKit(b, box, plane) {
   b.def('railing', plane, railingMaterial(), { fx: true });
   b.def('lantern', box, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.8) }), { fx: true });
   b.def('trimDark', box, weathered(new THREE.MeshStandardMaterial({ color: C(0x2a2e33), roughness: 0.45, metalness: 0.7, envMapIntensity: 1.1 }), 'metal'), { recv: true });
-  const pad = canvasTex(256, 256, x => { x.fillStyle = '#3a3d40'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffd23a'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 96, 0, TAU); x.stroke(); x.fillStyle = '#f2f2ee'; for (const [l, t, w, h] of [[80, 72, 24, 112], [152, 72, 24, 112], [80, 116, 96, 24]]) x.fillRect(l, t, w, h); }, { repeat: false });
+  const pad = canvasTex(512, 512, x => { x.scale(2, 2); x.fillStyle = '#3a3d40'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffd23a'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 96, 0, TAU); x.stroke(); x.fillStyle = '#f2f2ee'; for (const [l, t, w, h] of [[80, 72, 24, 112], [152, 72, 24, 112], [80, 116, 96, 24]]) x.fillRect(l, t, w, h); }, { repeat: false, aniso: 4 });
   b.def('helipad', box, new THREE.MeshStandardMaterial({ map: pad, roughness: 0.7, emissive: 0xffffff, emissiveMap: pad, emissiveIntensity: 0.25 }));
   DR = localRand(2718);
   b.def('kit', box, weathered(new THREE.MeshStandardMaterial({ roughness: 0.66, metalness: 0.12 }), 'plaster', { scale: 1.3, bump: 0.5 }), { fx: true, recv: true });

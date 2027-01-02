@@ -28,7 +28,7 @@ function buildSteam(scene, vents) {
 
 // New York's weathered orange-and-white steam stacks: ribbed base flange, clamp collars and upper hood ring
 function buildStacks(scene, vents) {
-  const map = canvasTex(64, 256, (x, w, h) => {
+  const map = canvasTex(256, 512, (x, w, h) => {
     const r = localRand(412);
     for (let i = 0; i < 6; i++) {
       x.fillStyle = i % 2 ? '#dbd5c8' : '#cf5818';
@@ -41,11 +41,11 @@ function buildStacks(scene, vents) {
     const soot = x.createLinearGradient(0, 0, 0, h * 0.25);
     soot.addColorStop(0, 'rgba(26,22,18,0.48)'); soot.addColorStop(1, 'rgba(26,22,18,0)');
     x.fillStyle = soot; x.fillRect(0, 0, w, h * 0.25);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 180; i++) {
       x.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(18,14,10,0.16)';
-      x.fillRect(r() * w, r() * h, 1 + r() * 4, 2 + r() * 14);
+      x.fillRect(r() * w, r() * h, 1 + r() * 6, 2 + r() * 20);
     }
-    x.fillStyle = 'rgba(24,20,18,0.4)'; x.fillRect(0, 0, 2, h);
+    x.fillStyle = 'rgba(24,20,18,0.4)'; x.fillRect(0, 0, 4, h);
   }, { repeat: false, aniso: 4 });
   const parts = [
     new THREE.CylinderGeometry(0.16, 0.22, 1.48, 16, 1, true).translate(0, 0.78, 0),
@@ -267,9 +267,10 @@ function greenLots(scene) {
   for (const x of [-0.74, 0.74]) { part(0.07, 0.45, 0.06, x, 0.22, 0.2, iron); part(0.07, 0.86, 0.06, x, 0.43, -0.23, iron, -0.1); part(0.08, 0.05, 0.5, x, 0.61, 0, iron); }
   many(mergeGeos(slats, paint), new THREE.MeshLambertMaterial({ vertexColors: true }), benches, 0.2);
   // botanical shrub & bloom sprays: alpha-cutout crossed foliage cards (replaces icosahedron blobs)
-  const shrubTex = canvasTex(256, 256, (x, w, h) => {
+  const shrubTex = canvasTex(512, 512, (x) => {
     const q = localRand(928);
-    x.clearRect(0, 0, w, h);
+    x.clearRect(0, 0, 512, 512);
+    x.scale(2, 2);
     for (let i = 0; i < 64; i++) {
       const a = q() * TAU, rad = Math.pow(q(), 0.7) * 92;
       const lx = 128 + Math.cos(a) * rad, ly = 138 + Math.sin(a) * rad * 0.72;

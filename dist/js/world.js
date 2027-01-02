@@ -126,7 +126,8 @@ function makeWorldTextures() {
     x.fillStyle = grey(wet ? 0.3 : 0.62); for (const u of [0.025, 0.5, 0.975]) x.fillRect(u * w - 2, 0, 3, h);
     if (wet) for (let i = 0; i < 46; i++) blot(x, w, h, r() * w, r() * h, 6 + r() * 26, '8,8,8', 0.9);
   }, { aniso: 8, linear: true });
-  T.walk = canvasTex(256, 256, (x, w, h) => {
+  T.walk = canvasTex(512, 512, (x) => {
+    const w = 256, h = 256; x.scale(2, 2);
     if (urban) { // 2x2 poured slabs
       grain(x, w, h, '#8b877f', 26, r);
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { x.fillStyle = r() < 0.5 ? `rgba(0,0,0,${r() * 0.1})` : `rgba(255,244,224,${r() * 0.09})`; x.fillRect(i * 128, j * 128, 128, 128); }
@@ -139,16 +140,19 @@ function makeWorldTextures() {
       for (let i = 0; i < 40; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 34, r() < 0.5 ? '60,48,36' : '225,218,205', 0.1 + r() * 0.12);
       for (let i = 0; i < 900; i++) { const v = 70 + r() * 120 | 0; x.fillStyle = `rgba(${v + 10},${v},${v - 8},.7)`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 2); }
     }
-  });
-  T.curb = canvasTex(64, 256, (x, w, h) => { grain(x, w, h, '#a5a198', 28, r);
+  }, { aniso: 8 });
+  T.curb = canvasTex(256, 512, (x) => {
+    const w = 64, h = 256; x.scale(4, 2);
+    grain(x, w, h, '#a5a198', 28, r);
     for (let i = 0; i < 16; i++) blot(x, w, h, r() * w, r() * h, 8 + r() * 24, '50,44,34', 0.1 + r() * 0.14);
-    for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(28,26,23,.65)'; x.fillRect(0, k * 64, w, 2); } });
+    for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(28,26,23,.65)'; x.fillRect(0, k * 64, w, 2); }
+  }, { aniso: 8 });
   T.ground = canvasTex(512, 512, (x, w, h) => {
     grain(x, w, h, MP.ground, 36, r);
     for (let i = 0; i < 220; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 60, r() < 0.55 ? '40,34,22' : '190,172,130', 0.05 + r() * 0.1);
     for (let i = 0; i < 2200; i++) { x.fillStyle = r() < 0.5 ? 'rgba(30,28,18,.22)' : 'rgba(205,195,160,.2)'; x.fillRect(r() * w, r() * h, 1 + r() * 3, 2 + r() * 4); }
   });
-  T.sand = canvasTex(256, 256, (x, w, h) => { grain(x, w, h, '#c7b58c', 32, r); for (let i = 0; i < 50; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 40, '110,92,62', 0.06 + r() * 0.08); });
+  T.sand = canvasTex(512, 512, (x) => { const w = 256, h = 256; x.scale(2, 2); grain(x, w, h, '#c7b58c', 32, r); for (let i = 0; i < 50; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 40, '110,92,62', 0.06 + r() * 0.08); }, { aniso: 4 });
   // 8 bays x 8 floors = 24 m x 26 m
   T.facade = canvasTex(256, 256, (x, w, h) => {
     grain(x, w, h, '#bdb8ae', 18, r);
@@ -209,12 +213,12 @@ function makeWorldTextures() {
     for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(204,201,190,.82)'; x.fillRect(22 + i * 34, 14, 19, h - 28); }
     x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(0,0,0,${0.25 + r() * 0.6})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); } x.globalCompositeOperation = 'source-over';
   }, { repeat: false, aniso: 8 });
-  T.manhole = canvasTex(64, 64, (x) => { x.clearRect(0, 0, 64, 64);
+  T.manhole = canvasTex(256, 256, (x) => { x.clearRect(0, 0, 256, 256); x.scale(4, 4);
     const ring = (rad, c) => { x.fillStyle = c; x.beginPath(); x.arc(32, 32, rad, 0, TAU); x.fill(); };
     ring(31, '#1b1a19'); ring(28, '#4b4640'); ring(24, '#2c2a27');
     x.fillStyle = '#48433c'; for (let j = 14; j < 52; j += 9) for (let i = 14; i < 52; i += 9) x.fillRect(i, j, 5, 5);
-  }, { repeat: false });
-  T.drain = canvasTex(32, 64, (x, w, h) => { x.fillStyle = '#48443d'; x.fillRect(0, 0, w, h); x.fillStyle = '#0d0d0d'; for (let j = 5; j < h - 6; j += 8) x.fillRect(4, j, w - 8, 4); }, { repeat: false });
+  }, { repeat: false, aniso: 4 });
+  T.drain = canvasTex(128, 256, (x) => { const w = 32, h = 64; x.scale(4, 4); x.fillStyle = '#48443d'; x.fillRect(0, 0, w, h); x.fillStyle = '#0d0d0d'; for (let j = 5; j < h - 6; j += 8) x.fillRect(4, j, w - 8, 4); }, { repeat: false, aniso: 4 });
   T.glowTex = canvasTex(64, 64, (x, w, h) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }, { repeat: false });
   T.waterN = coastTexture('wave');
   for (let i = 0; i < TEX_RND; i++) rnd();

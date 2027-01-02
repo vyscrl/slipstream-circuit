@@ -222,14 +222,14 @@ class RoadFleet {
       }
       if (name === 'van') {
         // Give the commercial van a crisp painted-panel roughness/seam map instead of the plain white placeholder JPEG.
-        const map = canvasTex(256, 256, (x, w, h) => {
+        const map = canvasTex(512, 512, (x, w, h) => {
           const g = x.createLinearGradient(0, 0, 0, h);
           g.addColorStop(0, '#eef0f2'); g.addColorStop(0.55, '#dfe3e8'); g.addColorStop(1, '#bcc2c9');
           x.fillStyle = g; x.fillRect(0, 0, w, h);
           x.fillStyle = 'rgba(24,28,34,0.16)';
-          for (const px of [64, 128, 192]) x.fillRect(px, 0, 2, h);
-          x.fillRect(0, h * 0.62, w, 3);
-        }, { repeat: false });
+          for (const px of [128, 256, 384]) x.fillRect(px, 0, 3, h);
+          x.fillRect(0, h * 0.62, w, 5);
+        }, { repeat: false, aniso: 8 });
         const set = this.heavy[name] = this.addSet(batch, capacity, name, data, map, false, this.wheels[1]);
         heavyDrawn.add(name);
         continue;

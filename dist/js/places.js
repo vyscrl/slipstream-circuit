@@ -179,7 +179,7 @@ function grandCentral(t) { // Beaux-Arts terminal: three arched windows between 
   course(t, 'stone', 74, 22, 0, 24.6, -4, 0.5); course(t, 'stone', 77, 24, 0, 28.4, -4, 0.4); course(t, 'stone', 74, 22, 0, 0.6, -4, 0.3);
   const r = localRand(1913);
   for (let i = 0; i < 60; i++) t.add('stone', new THREE.IcosahedronGeometry(0.5 + r() * 0.7, 1).scale(0.8, 1.5, 0.6).rotateZ((r() - 0.5) * 1.2).translate((r() - 0.5) * 15 * (1 - (i % 3) * 0.25), 29.6 + (i % 3) * 1.5, 6.4));
-  const clock = canvasTex(128, 128, c => { c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false });
+  const clock = canvasTex(512, 512, c => { c.scale(4, 4); c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false, aniso: 4 });
   t.cyl('stone', 5.2, 5.2, 1.4, 0, 33, 6).rotateX(0);
   t.panel(clock, 7, 7, 0, 33, 7.9).material.transparent = true;
   t.panel(textPanel(512, 64, '#cfc6b2', '#2b261c', [['GRAND CENTRAL TERMINAL', 40, 0.5]]), 34, 3, 0, 24.5, 7.1, 0, 1);
@@ -282,7 +282,7 @@ function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
   for (const ry of [0, Math.PI / 2, -Math.PI / 2]) for (const u of [-3, 0, 3]) archWindow(t, 'stone', u * Math.cos(ry) + 5.55 * Math.sin(ry), 31, -3 - u * Math.sin(ry) + 5.55 * Math.cos(ry), ry, 1.6, 7, 0);
   t.box('stone', 11, 30, 11, 0, 35, -3); t.box('stone', 12.4, 1.6, 12.4, 0, 50.5, -3); t.box('stone', 8, 10, 8, 0, 56, -3); t.box('stone', 6, 6, 6, 0, 64, -3);
   t.cyl('copper', 0.4, 4.4, 8, 0, 71, -3, 8); t.cyl('steel', 0.15, 0.3, 8, 0, 79, -3, 6);
-  const face = canvasTex(128, 128, c => { c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false });
+  const face = canvasTex(512, 512, c => { c.scale(4, 4); c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false, aniso: 4 });
   for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
   t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 2.2, 0, 12.6, 6.1);
 }
