@@ -175,7 +175,9 @@ function wheelRoles(wheels) {
       let sum = 0, max = 0, n = 0;
       for (let i = 0; i < p.count; i += step, n++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y - c.y, v.z - c.z) / R; sum += r; max = Math.max(max, r); }
       const col = o.material.color;
-      roles.set(o, max > 0.93 && sum / n > 0.77 && col.r + col.g + col.b < 0.6 ? 'tyre' : 'rim');
+      const darkOrMapped = !!o.material.map || (col.r + col.g + col.b < 0.85);
+      const isTyre = max > 0.90 && sum / n > 0.73 && darkOrMapped && o.material.metalness < 0.65;
+      roles.set(o, isTyre ? 'tyre' : 'rim');
     });
   }
   return roles;
@@ -284,7 +286,8 @@ function alignCar(holder, wheels, wb) {
   holder.rotation.y = -Math.atan2(f.x - r.x, f.z - r.z); holder.updateMatrixWorld(true);
   f = centre(wheels[0]); r = centre(wheels[2]); holder.scale.setScalar(wb / Math.abs(f.z - r.z)); holder.updateMatrixWorld(true);
   f = centre(wheels[0]); r = centre(wheels[2]); const f2 = centre(wheels[1]);
-  holder.position.set(-(f.x + f2.x) / 2, -new THREE.Box3().setFromObject(wheels[0]).min.y, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
+  const minY = Math.min(...wheels.map(w => new THREE.Box3().setFromObject(w).min.y));
+  holder.position.set(-(f.x + f2.x) / 2, -minY, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
 }
 
 // [tail, head] materials per model, picked by colour/emissive and front-rear position; prep-car's head_/tail_ prefixes are loose substring hits
@@ -445,10 +448,14 @@ function attachModel(car, S) {
     });
     car.root.add(holder); holder.updateMatrixWorld(true); car.root.updateMatrixWorld(true);
     fitLamps(car, M_.id, holder);
-    const local = o => car.root.worldToLocal(centre(o));
+    const wheelCenter = node => {
+      let tyreObj = null;
+      node.traverse(o => { if (!tyreObj && o.isMesh && roles.get(o) === 'tyre') tyreObj = o; });
+      return car.root.worldToLocal(centre(tyreObj || node));
+    };
     const hover = !!S.hover;
     car.wheels = wheels.map((node, i) => {
-      const c = local(node), root = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
+      const c = wheelCenter(node), root = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
       root.position.copy(c); car.root.add(root); root.add(steer); steer.add(spin); car.root.updateMatrixWorld(true); spin.attach(node);
       if (hover) { // wheels fold flat into the arches and become repulsors
         const side = Math.sign(c.x) || 1; steer.rotation.z = side * Math.PI / 2; root.position.y = c.y * 0.95; root.position.x = c.x * 0.93;

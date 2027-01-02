@@ -528,7 +528,7 @@ let lastDt = 0.016;
 const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vector3();
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
-let calm = 0, backoff = 8, probing = false, warming = true;
+let calm = 0, backoff = 16, probing = false, warming = true;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
 let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
@@ -557,7 +557,7 @@ function frame(now) {
   const dt = Math.min(0.05, elapsed);
   lastDt = dt;
   if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; adaptWorst = 0; return; }
-  fpsAvg += (1 / elapsed - fpsAvg) * 0.08;
+  fpsAvg += (1 / Math.max(elapsed, 0.004) - fpsAvg) * 0.08;
   if (state === 'drive') driven += dt;
   if (elapsed < 0.1 && !warming && driven > 2.5) { adaptSum += elapsed; adaptT++; adaptWorst = Math.max(adaptWorst, elapsed); }
   if (adaptT >= 30) {
@@ -572,23 +572,23 @@ function frame(now) {
     // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
     if (triedFor !== OPT.quality) { tried = null; held = 0; triedFor = OPT.quality; }
     if (held > 0) held--;
-    if (tried && ms <= 17.3) tried = null;
+    if (tried && ms <= 17.8) tried = null;
     else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = Math.min(prMax, tried.pr); resize(); held = 60; } tried = null; }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
-    else if (ms > 17.3 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // multisampling goes first, then refresh rates, then resolution down to 1x, the night extras, and the rest of the resolution
-      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
+    else if (ms > 19.0 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // wider hysteresis stops mid-race resize() thrashing
+      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 26 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
-    } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && ++calm >= backoff))) {
+    } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.2 || (ms < 14.5 && !held && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
       probing = true; calm = 0;
     } else {
       probing = false;
       // a window that held 60 without a change is a resolution worth starting from next time
-      if (OPT.quality === 'auto' && ms <= 17.3 && Math.abs(pr - prKept) > 0.05) { prKept = pr; try { localStorage.setItem('visceralPr', pr.toFixed(2)); } catch (e) {} }
+      if (OPT.quality === 'auto' && ms <= 17.8 && Math.abs(pr - prKept) > 0.05) { prKept = pr; try { localStorage.setItem('visceralPr', pr.toFixed(2)); } catch (e) {} }
     }
     // and after a long stretch without a slow one, the extras come back, waiting twice as long each time
-    if (ms > 17.3) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
+    if (ms > 19.0) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
   simFrame(dt);
