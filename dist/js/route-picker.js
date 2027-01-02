@@ -249,7 +249,10 @@ addEventListener('DOMContentLoaded', () => {
     paintArt(card, i);
     card.addEventListener('pointerdown', e => { touchPreview = e.pointerType === 'touch' && i !== shown; });
     // focus follows the mouse, so Enter always picks the map that is previewed
-    card.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && i !== shown) card.focus({ preventScroll: true }); });
+    // a short rest, so crossing other cards on the way to DRIVE NOW does not change the route
+    let rest = 0;
+    card.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && i !== shown && !rest) rest = setTimeout(() => { rest = 0; card.focus({ preventScroll: true }); }, 130); });
+    card.addEventListener('pointerleave', () => { clearTimeout(rest); rest = 0; });
     card.addEventListener('focus', () => show(i));
     // a first tap on a touch screen previews the map; a second tap (or the button) picks it
     card.addEventListener('click', e => { const preview = touchPreview && e.detail > 0; touchPreview = false; if (preview) show(i); else pick(i); });
