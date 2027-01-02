@@ -96,11 +96,12 @@ if (typeof window.buildPassoSera === 'function') {
   function summit(at, seed) {
     const road = {}, p = posAt(at, 0);
     let x = 0, z = 0;
-    for (let d = 750; d <= 1700; d += 50) { // as near as it can stand without its foot crossing the road
+    for (let d = 750; d <= 2600; d += 50) { // as near as it can stand without its foot crossing the road
       x = p.x + p.tx * d; z = p.z + p.tz * d;
       roadQuery(x, z, -1, road);
-      if (Math.abs(road.lat) > 330) break;
+      if (road.dist > 450) break; // dist, not lat: dead ahead of the road the sideways offset is small or anything at all
     }
+    const fit = clamp((road.dist - 40) / 410, 0.15, 1); // if no site is clear enough, a narrower foot
     const r = localRand(seed), around = 40, up = 14, H = 330, pos = [], col = [], idx = [];
     const rock = C(0x46525f), wood = C(0x1f2c1e), snow = C(0xeef2f8), haze = C(0x8ea6c4), c = new THREE.Color();
     const ridge = Array.from({ length: around }, () => r());
@@ -108,7 +109,7 @@ if (typeof window.buildPassoSera === 'function') {
       const a = TAU * i / around, k = ridge[i % around];
       for (let j = 0; j <= up; j++) {
         const v = j / up; // foot to peak
-        const radius = 290 * Math.pow(1 - v, 0.85) * (0.75 + 0.55 * k + 0.16 * Math.sin(i * 2.3 + j * 1.9));
+        const radius = fit * 290 * Math.pow(1 - v, 0.85) * (0.75 + 0.55 * k + 0.16 * Math.sin(i * 2.3 + j * 1.9));
         const y = H * Math.pow(v, 1.12) * (1 + 0.05 * Math.sin(i * 3.1 + j * 2.7) * (1 - v)) - 4;
         pos.push(x + Math.cos(a) * radius, y, z + Math.sin(a) * radius);
         c.copy(wood).lerp(rock, clamp((y - 45) / 50, 0, 1)).lerp(snow, clamp((y - 165 - 70 * k) / 35, 0, 1)).lerp(haze, 0.3 - 0.12 * v);
