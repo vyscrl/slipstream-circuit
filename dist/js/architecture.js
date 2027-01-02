@@ -160,8 +160,9 @@ function forest() {
 vec3 gCrown;\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
-    vec3 warp = vec3(h3(floor(vGp / 1.7)) - 0.5) * 0.24;
-    vec3 p = vGp / 4.6 + 0.35 * sin(vGp.zxy * 0.31) + warp, cell = floor(p - 0.5);
+    // two sizes of jitter fray the outlines; without it the crowns meet in straight lines and read as facets
+    vec3 warp = (h3(floor(vGp / 1.3)) - 0.5) * 0.3 + (h3(floor(vGp / 0.5)) - 0.5) * 0.16 * clamp(1.0 - length(fwidth(vGp)) * 5.0, 0.0, 1.0);
+    vec3 p = vGp / 3.4 + 0.35 * sin(vGp.zxy * 0.43) + warp, cell = floor(p - 0.5);
     float near = clamp(1.4 - length(fwidth(p)) * 1.6, 0.0, 1.0);
     gCrown = vec3(0.0);
     if (near > 0.0) { // once crowns are subpixel, the average canopy already supplies all the color
@@ -171,13 +172,13 @@ vec3 gCrown;\n` + sh.fragmentShader
         float q = dot(d, d); if (q < best) { best = q; id = c; gCrown = d; }
       }
       vec3 tone = h3(id + 7.0);
-      vec3 leaf = diffuseColor.rgb * mix(vec3(0.6, 0.75, 0.7), vec3(1.55, 1.45, 0.8), tone.x) * (1.15 - 0.55 * best) * (0.7 + 0.6 * h3(floor(vGp / 0.9)).y);
+      vec3 leaf = diffuseColor.rgb * mix(vec3(0.6, 0.75, 0.7), vec3(1.55, 1.45, 0.8), tone.x) * (1.32 - 1.05 * min(best, 0.95)) * (1.0 + clamp(1.0 - length(fwidth(vGp)) * 5.0, 0.0, 1.0) * (0.4 * sin(dot(vGp, vec3(7.1, 5.3, 6.7))) * sin(dot(vGp, vec3(-5.9, 8.1, 4.3))))); // leaf fleck, gone before it can shimmer
       diffuseColor.rgb = mix(diffuseColor.rgb, leaf, near);
       gCrown = normalize(gCrown + 1e-4) * near;
     }
   }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  normal = normalize(normal + mat3(viewMatrix) * gCrown * 0.5);`);
+  normal = normalize(normal + mat3(viewMatrix) * gCrown * 0.75);`);
   };
   m.customProgramCacheKey = () => 'forest';
   return m;

@@ -12,7 +12,7 @@ function placeMaterials() {
     limestone: facadeMaterial('limestone'), brick: facadeMaterial('brick'), glass: facadeMaterial('glassBlue'), office: facadeMaterial('office'),
     stone: skin('stone', floodlit(0xb3a58a, 0.12), { strength: 0.42, scale: 6.5, bump: 1.1 }), dark: skin('metal', flat(0x2b2f34, { metalness: 0.5 })), steel: skin('metal', floodlit(0xc3c9cf, 0.16, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.6 }), { scale: 3 }),
     gate: skin('metal', floodlit(0xc0442c, 0.28, { metalness: 0.25, roughness: 0.5 }), { scale: 3, strength: 0.6 }), vermilion: skin('plaster', floodlit(0xc8321e, 0.55)), white: skin('plaster', floodlit(0xd8d2c4, 0.2), { strength: 1.5, scale: 5, bump: 1.4 }), copper: skin('concrete', floodlit(0x5f8a78, 0.3, { metalness: 0.35 })),
-    grass: flat(0x2c4a26, { roughness: 1 }), leaf: flat(0x23482a, { roughness: 0.95, flatShading: true }), trunk: flat(0x3a2b20),
+    grass: flat(0x2c4a26, { roughness: 1 }), leaf: Object.assign(forest(), { color: C(0x2c4e26) }), // the hillside's canopy shader, so shrubs read as leaves trunk: flat(0x3a2b20),
     hill: forest(), rock: skin('stone', flat(0x6a6258, { roughness: 1 }), { scale: 3.5, bump: 1.4 }),
     ...Object.fromEntries(Object.entries({ pink: 0xd8a2a0, mint: 0x9cc4ae, butter: 0xe0cb8e, sky: 0x94b6cc, lilac: 0xb6a2c4 }).map(([k, hex]) => [k, skin('plaster', floodlit(hex, 0.2))])), paving: skin('stone', flat(0x5c584f, { roughness: 0.75 }), { scale: 4.2, strength: 0.8, bump: 1.3 }),
     pane: skyGlass(), slate: skin('stone', flat(0x3a414c, { roughness: 0.5, metalness: 0.4 }), { scale: 2.2, strength: 0.7 }),
@@ -93,6 +93,17 @@ function archWindow(t, mat, x, y, z, ry, w, h, k = 0.8) {
 // a string course or cornice: two stepped mouldings round a block
 function course(t, mat, w, d, x, y, z, out = 0.45) {
   t.box(mat, w + out, 0.3, d + out, x, y, z); t.box(mat, w + out * 2, 0.35, d + out * 2, x, y + 0.32, z);
+}
+
+// a ragged shrub: a finer ball with every corner pushed in or out, so its outline is not a hexagon
+function shrubClump(size, seed) {
+  const g = new THREE.IcosahedronGeometry(size, 2), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.24 * Math.sin(x * 4.1 + seed) * Math.sin(y * 5.3 + z * 3.7) + 0.14 * Math.sin(z * 9.1 - x * 7.3 + seed * 2);
+    P.setXYZ(i, x * k, y * k * 0.85, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 // a forested hillside with gullies and spurs (the canopy is drawn by its shader)
@@ -500,7 +511,7 @@ function marinHeadlands(scene, M, from, to) { // bare coastal hills either side 
   for (const side of [-1, 1]) for (let s = from; s < to; s += 60) {
     const h = 14 + r() * 30, t = landmark(scene, M, s, side * (62 + r() * 25));
     crag(t, 44, h, 30 + r() * 12, 0, -2, -8, 100 + s + side);
-    for (let i = 0; i < 7; i++) t.add('leaf', new THREE.IcosahedronGeometry(1.4 + r() * 1.8, 0).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
+    for (let i = 0; i < 7; i++) t.add('leaf', shrubClump(1.4 + r() * 1.8, i + s).translate(r() * 60 - 30, 1.2, 20 + r() * 26));
     for (let i = 0; i < 3; i++) t.add('rock', new THREE.IcosahedronGeometry(1 + r() * 1.6, 0).translate(r() * 60 - 30, 0.4, 36 + r() * 10));
     t.done();
   }
