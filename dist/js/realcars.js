@@ -467,16 +467,25 @@ function attachModel(car, S) {
       }
       o.material = m;
     });
+    // Measure tyre centres in aligned model space before the player's yaw or
+    // showroom animation can skew the wheel's world-space bounding box.
+    const wheelCenters = wheels.map(node => {
+      const bounds = new THREE.Box3(), point = new THREE.Vector3();
+      node.traverse(o => {
+        if (!o.isMesh || roles.get(o) !== 'tyre') return;
+        const positions = o.geometry.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+          bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(o.matrixWorld));
+        }
+      });
+      if (bounds.isEmpty()) bounds.setFromObject(node);
+      return bounds.getCenter(point);
+    });
     car.root.add(holder); holder.updateMatrixWorld(true); car.root.updateMatrixWorld(true);
     fitLamps(car, M_.id, holder);
-    const wheelCenter = node => {
-      let tyreObj = null;
-      node.traverse(o => { if (!tyreObj && o.isMesh && roles.get(o) === 'tyre') tyreObj = o; });
-      return car.root.worldToLocal(centre(tyreObj || node));
-    };
     const hover = !!S.hover;
     car.wheels = wheels.map((node, i) => {
-      const c = wheelCenter(node), root = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
+      const c = wheelCenters[i], root = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
       root.position.copy(c); car.root.add(root); root.add(steer); steer.add(spin); car.root.updateMatrixWorld(true); spin.attach(node);
       if (hover) { // wheels fold flat into the arches and become repulsors
         const side = Math.sign(c.x) || 1; steer.rotation.z = side * Math.PI / 2; root.position.y = c.y * 0.95; root.position.x = c.x * 0.93;
