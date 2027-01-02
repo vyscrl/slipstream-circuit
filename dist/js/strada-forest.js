@@ -4,6 +4,13 @@
 // dist/licenses/strada.txt. passo-sera.js still decides where everything stands; this swaps what stands there.
 // The 2.5 MB of art is fetched only on this map, and the old shapes stay until it has arrived.
 const STRADA = { key: new Map(), NEAR: 80 };
+// where the villages stand (strada-village.js builds them): the forest and the rock banks keep off these
+const STRADA_VILLAGES = [{ from: 1360, to: 1760, sides: [-1, 1], chapel: -1 }, { from: 4240, to: 4640, sides: [-1, 1] }];
+function inVillage(x, z, depth = 27) {
+  const q = {};
+  roadQuery(x, z, -1, q);
+  return Math.abs(q.lat) < ROAD_HALF + depth && STRADA_VILLAGES.some(v => q.s > v.from - 6 && q.s < v.to + 6);
+}
 
 if (typeof window.buildPassoSera === 'function') window.buildPassoSera = (base => function (scene, b) {
   const def = b.def;
@@ -155,6 +162,8 @@ function stradaMaterials(atlas, rockMap) {
 
 // one instanced mesh of the chosen instances of an existing batch
 function stradaBatch(group, source, geo, mat, picks, tint) {
+  const probe = new THREE.Matrix4();
+  picks = picks.filter(i => { source.getMatrixAt(i, probe); return !inVillage(probe.elements[12], probe.elements[14]); });
   if (!picks.length) return null;
   const mesh = new THREE.InstancedMesh(geo, mat, picks.length), m = new THREE.Matrix4(), c = new THREE.Color();
   picks.forEach((i, n) => {
@@ -228,7 +237,7 @@ function stradaWoods(models, M) {
   for (let s = 0; s < W.L; s += 11) for (const side of [-1, 1]) for (const [lo, hi] of [[27, 52], [58, 105]]) {
     const q = posAt(s + R(-4, 4), side * R(lo, hi));
     roadQuery(q.x, q.z, -1, road);
-    if (Math.abs(road.lat) < 22) continue; // the lap folds back on itself here
+    if (Math.abs(road.lat) < 22 || inVillage(q.x, q.z, 34)) continue; // the lap folds back on itself here
     let best = null, d = Infinity;
     for (const c of CY.chunks) { const e = (c.x - q.x) ** 2 + (c.z - q.z) ** 2; if (e < d) { d = e; best = c; } }
     const roll = r(), kind = roll < 0.45 ? 3 : roll < 0.65 ? 0 : roll < 0.82 ? 1 : roll < 0.94 ? 2 : 4;
@@ -263,7 +272,7 @@ function stradaCrest(group, rocks, cards, mat) {
       const h = (i * 7.31 + k * 3.17) % 1, a = (i * 2.4 + k * 1.9) % TAU, out = 0.25 + h * 0.5;
       o.position.set(at.x + Math.cos(a) * size.x * out, at.y + size.y * 0.74 * Math.sqrt(1 - out * out), at.z + Math.sin(a) * size.z * out);
       roadQuery(o.position.x, o.position.z, -1, road);
-      if (Math.abs(road.lat) < ROAD_HALF + 2.5) continue;
+      if (Math.abs(road.lat) < ROAD_HALF + 2.5 || inVillage(o.position.x, o.position.z)) continue;
       o.rotation.set(0, a, 0); o.scale.setScalar(0.9 + h * 1.3); o.updateMatrix();
       list[k % 2].push(o.matrix.clone());
     }
@@ -283,6 +292,7 @@ function stradaVerge(cards, mat) {
   const chunks = new Map(CY.chunks.map(c => [c.g, []]));
   for (let s = 1; s < W.L; s += 1.5) for (const side of [-1, 1]) {
     const q = posAt(s + R(-0.7, 0.7), side * (ROAD_HALF + R(0.75, 4.6)));
+    if (inVillage(q.x, q.z)) continue;
     let best = null, d = Infinity;
     for (const c of CY.chunks) { const e = (c.x - q.x) ** 2 + (c.z - q.z) ** 2; if (e < d) { d = e; best = c; } }
     o.position.set(q.x, -0.04, q.z); o.rotation.set(0, R(0, TAU), 0); o.scale.setScalar(R(0.55, 1.25)); o.updateMatrix();
