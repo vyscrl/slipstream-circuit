@@ -110,14 +110,21 @@ function crag(t, rx, ry, rz, x, y, z, seed) {
 }
 
 // ----- New York -----
-function empireState(t) { // 5th & 34th: five-storey base, stepped Art Deco shaft, mooring mast, antenna
+function empireState(t) { // 5th & 34th: five-storey base, stepped Art Deco shaft, floodlit crown tiers, mooring mast, antenna
   t.box('limestone', 52, 24, 34);
   let y = 24;
   for (const [w, d, h] of [[40, 28, 16], [32, 24, 92], [26, 20, 22], [20, 16, 14], [14, 12, 8]]) { t.box('limestone', w, h, d, 0, y + h / 2); t.box('stone', w + 1, 0.9, d + 1, 0, y + h); y += h; }
   for (const x of [-9, -3, 3, 9]) t.box('steel', 0.7, 92, 0.5, x, 86, 12.2); // vertical steel mullions
-  t.box('lit', 14.6, 2.2, 12.6, 0, y - 6);
-  t.cyl('steel', 4.2, 5.4, 12, 0, y + 6, 0, 16); t.cyl('steel', 1.6, 4.2, 6, 0, y + 15, 0, 16);
-  t.cyl('dark', 0.25, 0.8, 30, 0, y + 33, 0, 8); t.box('red', 0.9, 0.9, 0.9, 0, y + 48.5);
+  for (const x of [-9, -3, 3, 9]) t.box('steel', 0.7, 92, 0.5, x, 86, -12.2);
+  // Iconic floodlit Art Deco crown bands & observation deck ring
+  t.box('lit', 20.6, 1.4, 16.6, 0, y - 16);
+  t.box('lit', 14.8, 2.4, 12.8, 0, y - 5.5);
+  t.cyl('steel', 4.2, 5.4, 12, 0, y + 6, 0, 16);
+  t.cyl('lit', 4.35, 4.75, 1.6, 0, y + 9.5, 0, 16);
+  t.cyl('steel', 1.6, 4.2, 6, 0, y + 15, 0, 16);
+  t.cyl('dark', 0.25, 0.8, 30, 0, y + 33, 0, 8);
+  t.cyl('coolLit', 0.36, 0.55, 8, 0, y + 26, 0, 8);
+  t.box('red', 0.95, 0.95, 0.95, 0, y + 48.5);
 }
 function chrysler(t) { // white brick shaft, stacked stainless sunburst arches, needle spire
   t.box('limestone', 30, 30, 26);
@@ -151,8 +158,16 @@ function timesSquare(t) { // One Times Square: narrow tower wrapped in live anim
     panel(k * 2, w, h, 0, y, 8.58);
     for (const f of [-1, 1]) panel(k * 2 + (f > 0 ? 3 : 6), w, h, f * 8.58, y, 0, f * Math.PI / 2);
   }
-  // Thin illuminated horizontal ticker band wrapping the podium
-  t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
+  // Dark anodized ticker fascia + live glowing scrolling Broadway ticker band
+  t.box('dark', 17.2, 0.95, 17.2, 0, 4.0);
+  if (typeof tickerMaterial === 'function' && typeof tickerGeo === 'function') {
+    const tkMat = tickerMaterial(), tkBand = tickerGeo(new THREE.PlaneGeometry(17.1, 0.72), 17.1 / 0.72);
+    t.group.add(new THREE.Mesh(tkBand.clone().translate(0, 4.0, 8.64), tkMat));
+    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(Math.PI / 2).translate(8.64, 4.0, 0), tkMat));
+    t.group.add(new THREE.Mesh(tkBand.clone().rotateY(-Math.PI / 2).translate(-8.64, 4.0, 0), tkMat));
+  } else {
+    t.box('lit', 17.1, 0.55, 17.1, 0, 4.0);
+  }
   // Rooftop mast and New Year's Ball geodesic crystal globe
   t.cyl('steel', 0.22, 0.48, 16, 0, 79, 0, 8);
   t.add('coolLit', new THREE.IcosahedronGeometry(2.3, 2).translate(0, 86.5, 0));
@@ -182,9 +197,24 @@ function grandCentral(t) { // Beaux-Arts terminal: three arched windows between 
   course(t, 'stone', 74, 22, 0, 24.6, -4, 0.5); course(t, 'stone', 77, 24, 0, 28.4, -4, 0.4); course(t, 'stone', 74, 22, 0, 0.6, -4, 0.3);
   const r = localRand(1913);
   for (let i = 0; i < 60; i++) t.add('stone', new THREE.IcosahedronGeometry(0.5 + r() * 0.7, 1).scale(0.8, 1.5, 0.6).rotateZ((r() - 0.5) * 1.2).translate((r() - 0.5) * 15 * (1 - (i % 3) * 0.25), 29.6 + (i % 3) * 1.5, 6.4));
-  const clock = canvasTex(512, 512, c => { c.scale(4, 4); c.fillStyle = '#f4ecd2'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke(); c.lineWidth = 7; c.beginPath(); c.moveTo(64, 20); c.lineTo(64, 64); c.lineTo(96, 80); c.stroke(); }, { repeat: false, aniso: 4 });
-  t.cyl('stone', 5.2, 5.2, 1.4, 0, 33, 6).rotateX(0);
-  t.panel(clock, 7, 7, 0, 33, 7.9).material.transparent = true;
+  const clock = canvasTex(512, 512, c => {
+    c.scale(4, 4);
+    const g = c.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, '#fff9e4'); g.addColorStop(0.85, '#ece0be'); g.addColorStop(1, '#c8b48a');
+    c.fillStyle = g; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill();
+    c.strokeStyle = '#1c1a14'; c.lineWidth = 6; c.stroke();
+    c.strokeStyle = '#6c5a34'; c.lineWidth = 2; c.beginPath(); c.arc(64, 64, 52, 0, TAU); c.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU - Math.PI / 2;
+      c.strokeStyle = '#1c1a14'; c.lineWidth = i % 3 === 0 ? 4 : 2;
+      c.beginPath(); c.moveTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40); c.lineTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); c.stroke();
+    }
+    c.strokeStyle = '#1c1a14'; c.lineCap = 'round';
+    c.lineWidth = 5; c.beginPath(); c.moveTo(64, 64); c.lineTo(64, 28); c.stroke();
+    c.lineWidth = 4; c.beginPath(); c.moveTo(64, 64); c.lineTo(92, 76); c.stroke();
+    c.fillStyle = '#1c1a14'; c.beginPath(); c.arc(64, 64, 4, 0, TAU); c.fill();
+  }, { repeat: false, aniso: 8 });
+  t.add('stone', new THREE.CylinderGeometry(5.2, 5.2, 1.4, 24).rotateX(Math.PI / 2).translate(0, 33, 6.2));
+  t.panel(clock, 7.6, 7.6, 0, 33, 7.05, 0, 1.25).material.transparent = true;
   t.panel(textPanel(512, 64, '#cfc6b2', '#2b261c', [['GRAND CENTRAL TERMINAL', 40, 0.5]]), 34, 3, 0, 24.5, 7.1, 0, 1);
 }
 function flatiron(t) { // triangular wedge with its rounded prow toward the road
