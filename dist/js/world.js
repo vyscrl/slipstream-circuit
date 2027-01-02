@@ -24,8 +24,9 @@ const MAPS = [
 const MAP_IDX = (() => {
   const at = v => MAPS.findIndex((m, i) => m.id === v || String(i) === v);
   let v = new URLSearchParams(location.search).get('map');
-  if (v === null) try { v = localStorage.getItem('visceralMap'); } catch (e) {}
-  return Math.max(0, at(v));
+  // New York is the default; a route saved before it became so is replaced once
+  if (v === null) try { if (!localStorage.getItem('visceralNycDefault')) { localStorage.setItem('visceralNycDefault', '1'); localStorage.setItem('visceralMap', 'nyc'); } v = localStorage.getItem('visceralMap'); } catch (e) {}
+  const i = at(v); return i < 0 ? at('nyc') : i;
 })();
 W.map = MAPS[MAP_IDX];
 
