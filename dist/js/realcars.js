@@ -188,6 +188,22 @@ function wheelRoles(wheels) {
   return roles;
 }
 
+// Vertical ground-contact & wheel-arch cavity occlusion (ported from Strada/src/rolling.js, MIT):
+// stays vertical in world space as the wheel spins, planting tyres onto the road & darkening upper spokes.
+function wheelCavity(m) {
+  m.customProgramCacheKey = () => 'wheelCavity';
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vWCavY;\n' + sh.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvWCavY=(modelMatrix*vec4(transformed,1.0)).y;'
+    );
+    sh.fragmentShader = 'varying float vWCavY;\n' + sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      'float wCav=(0.52+0.48*smoothstep(0.0,0.16,vWCavY))*(1.0-0.28*smoothstep(0.46,0.68,vWCavY));\ngl_FragColor.rgb*=wCav;\n#include <dithering_fragment>'
+    );
+  };
+}
+
 const phys = (base, o) => Object.assign({}, base.phys, o);
 const specOf = id => CAR_SPECS.find(s => s.id === id);
 (() => {
@@ -440,10 +456,10 @@ function attachModel(car, S) {
         }
         else if (M_.id === 'amgbs' && name === 'part_2') m = new THREE.MeshPhysicalMaterial({ name, color: C(0x06090e), metalness: 0.08, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.85, emissive: C(0x000000), emissiveIntensity: 0 });
         else if (M_.id === 'amgbs' && name === 'part_14') m = new THREE.MeshStandardMaterial({ name, color: C(0x161a20), metalness: 0.1, roughness: 0.65, envMapIntensity: 0.35, emissive: C(0x000000), emissiveIntensity: 0 });
-        else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; }
+        else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; wheelCavity(m); }
         else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x4a5660 : 0x05080b), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0, roughness: 0.01, reflectivity: 0.55, clearcoat: 1, clearcoatRoughness: 0, transparent: true, opacity: M_.own ? 0.34 : 0.72, depthWrite: false, envMapIntensity: 1.5, side: THREE.DoubleSide });
         else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }
-        else if (role === 'rim' && (m.metalness > 0.5 || m.color.r > 0.2)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = clamp(m.roughness, 0.14, 0.26); m.envMapIntensity = 1.7; }
+        else if (role === 'rim' && (m.metalness > 0.5 || m.color.r > 0.2)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = clamp(m.roughness, 0.14, 0.26); m.envMapIntensity = 1.7; wheelCavity(m); }
         else if (/chrome|metal|(^|[^t])rim|alloy|jante|alum/i.test(name)) { m.metalness = 1; if (!m.roughnessMap) m.roughness = Math.min(m.roughness, 0.24); m.envMapIntensity = 1.9; }
         else if (!M_.artist && !m.roughnessMap) m.roughness = Math.max(m.roughness, 0.08); // a perfect mirror only sparkles
         ENV_MATS.push(m); mats.set(key, m);
