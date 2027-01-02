@@ -523,6 +523,7 @@ function drawMiniFixed() {
 
 // ---------- main loop ----------
 let last = performance.now(), acc = 0, fpsAvg = 60, frames = 0, adaptT = 0, adaptSum = 0, clusterT = 0, gearLabel = '1';
+let adaptWorst = 0;
 let lastDt = 0.016;
 const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vector3();
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
@@ -550,16 +551,19 @@ function frame(now) {
   if (paused || document.hidden || elapsed <= 0) {
     adaptT = 0;
     adaptSum = 0;
+    adaptWorst = 0;
     return;
   }
   const dt = Math.min(0.05, elapsed);
   lastDt = dt;
-  if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; return; }
+  if (state === 'menu') { updateShowroom(dt); renderShowroom(post); adaptT = 0; adaptSum = 0; adaptWorst = 0; return; }
   fpsAvg += (1 / elapsed - fpsAvg) * 0.08;
   if (state === 'drive') driven += dt;
-  if (elapsed < 0.1 && !warming && driven > 2.5) { adaptSum += elapsed; adaptT++; }
+  if (elapsed < 0.1 && !warming && driven > 2.5) { adaptSum += elapsed; adaptT++; adaptWorst = Math.max(adaptWorst, elapsed); }
   if (adaptT >= 30) {
-    const ms = adaptSum / adaptT * 1000;
+    // one hitch in half a second (a late upload, another program) is not load, and fewer pixels would not have stopped it
+    const ms = (adaptSum - adaptWorst) / (adaptT - 1) * 1000;
+    adaptWorst = 0;
     adaptT = 0;
     adaptSum = 0;
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
@@ -617,7 +621,7 @@ function frame(now) {
   if (now >= paintAt && camMode !== 1 && frames % 2 === 1) { paintAt = now + (camMode === 0 ? 120 : 80) * (lean ? 3 : 1); renderPaintReflection(); } // rare, so it goes first
   else if (camMode === 0 && state === 'drive' && now >= mirrorAt && frames % 2 === 1) { mirrorAt = now + (lean ? 62 : 28); renderMirror(); }
   // the wet road holds its last reflection for a frame; it is re-projected, so it does not swim
-  if (W.map.canyon && CY.refl.wet.value > 0.01 && frames % (lean ? 4 : 2) === 0) {
+  if (W.map.canyon && CY.refl.wet.value > 0.01 && frames % (lean || camMode === 0 ? 4 : 2) === 0) {
     const hide = [precip && precip.mesh, fx.mesh, ...W.reflective].filter(Boolean); CY.chunks.forEach(c => c.g.children.forEach(m => { if (m.userData.fx) hide.push(m); }));
     CY.moving.types.forEach(set => set.cyan && hide.push(set.cyan)); hide.push(...CY.moving.extras);
     if (W.far) hide.push(W.far.towers, W.far.masts, W.far.pts);
@@ -625,7 +629,7 @@ function frame(now) {
     if (typeof PLACES !== 'undefined') for (const p of PLACES.groups) if ((p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 > 180 * 180) hide.push(p.g);
     cullChunks(camera, 150, 60); CY.refl.render(renderer, scene, camera, hide); cullChunks(camera, 310, 130);
   }
-  renderer.shadowMap.needsUpdate = !lean || frames % 2 === 0; // drawn with the main view, so the player's car is never missing
+  renderer.shadowMap.needsUpdate = !(lean || (camMode === 0 && state === 'drive')) || frames % 2 === 0; // in the cockpit the extra passes need the time // drawn with the main view, so the player's car is never missing
   if (post) { const sp = state === 'drive' ? clamp((veh.speed - 22) / 55, 0, 1) : 0, rush = sp * (0.5 + 0.5 * sp) + (state === 'drive' ? veh.boosting * 0.5 : 0), ride = camMode === 0 ? 3.2 : camera.position.distanceTo(cur.root.position) + 2.6; post.render(scene, camera, { threshold: 1.15 + (1 - W.night) * 0.75 + (W.map.canyon ? 0.25 : 0), bloom: 0.2 + W.night * 0.15, blur: camMode === 0 ? rush * 0.7 : rush * 1.15, keepZ: ride, camY: camMode === 0 ? 0 : camera.position.y, keepW: camMode === 0 ? 1 : camMode === 1 ? 0.5 : Math.min(0.5, 1.5 / (2 * ride * Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.02), ca: camMode === 0 ? 0.0015 : sp * 0.004 + veh.boosting * 0.004, aoLayer: camMode === 0 && cur.donor ? AO_LAYER : 0, night: W.night, vig: 0.32, wet: W.map.wet && !W.map.canyon ? 1 : 0, grade: CY.grade, horizon: horizonUv(), sun: sunUv(), tint: _tn.set(W.tod.tr, W.tod.tg, W.tod.tb), lift: _lf.set(W.tod.lr, W.tod.lg, W.tod.lb), contrast: W.tod.con });  }
   else renderer.render(scene, camera);
 }
