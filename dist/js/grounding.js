@@ -265,16 +265,32 @@ function grassTexture(src, rep, srgb) {
 function bladeClump() {
   const r = localRand(77), pos = [], col = [], nor = [];
   for (let b = 0; b < 18; b++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.07 + r() * 0.13, w = 0.012 + r() * 0.01, turn = r() * TAU, lean = 0.02 + r() * 0.08;
+    const a = r() * TAU, d = Math.sqrt(r()) * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.045 + r() * 0.085, w = 0.017 + r() * 0.014, turn = r() * TAU, lean = 0.02 + r() * 0.08;
     const sx = Math.cos(turn) * w, sz = Math.sin(turn) * w, lx = -Math.sin(turn) * lean, lz = Math.cos(turn) * lean;
     const p = [[x - sx, 0, z - sz], [x + sx, 0, z + sz], [x + lx * 0.4 + sx * 0.6, h * 0.65, z + lz * 0.4 + sz * 0.6], [x + lx * 0.4 - sx * 0.6, h * 0.65, z + lz * 0.4 - sz * 0.6], [x + lx, h, z + lz]];
     const dry = r() < 0.12;
     for (const i of [0, 1, 2, 0, 2, 3, 3, 2, 4]) {
-      pos.push(...p[i]); nor.push(lx * 2, 1, lz * 2);
-      const k = 0.45 + 0.75 * (p[i][1] / h); col.push((dry ? 0.17 : 0.055) * k, (dry ? 0.15 : 0.115) * k, (dry ? 0.06 : 0.028) * k);
+      pos.push(...p[i]); nor.push(lx, 1, lz);
+      const k = 0.62 + 0.55 * (p[i][1] / h); col.push((dry ? 0.34 : 0.15) * k, (dry ? 0.3 : 0.27) * k, (dry ? 0.1 : 0.055) * k); // the turf's own greens, darker at the root
+    }
+  }
+  // seed stems and a flower head, after the meadow in Strada: Passo Sera (Leonxlnx, MIT). Every clump carries them;
+  // the shader lets only a few clumps show theirs, so a lawn gets scattered daisies without another draw
+  const bloom = new Array(pos.length / 3).fill(0);
+  const tri = (p, c, flower) => { for (let i = 0; i < 3; i++) { pos.push(...p[i]); col.push(...c); nor.push(0, 1, 0); bloom.push(flower); } };
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3 + r(), x = Math.cos(a) * 0.14, z = Math.sin(a) * 0.14, h = 0.22 + r() * 0.1, flower = i === 2 ? 2 : 1;
+    tri([[x - 0.004, 0, z], [x + 0.004, 0, z], [x * 1.35, h, z * 1.35]], [0.07, 0.1, 0.025], flower);
+    const cx = x * 1.35, cz = z * 1.35;
+    if (flower === 1) tri([[cx - 0.01, h, cz], [cx + 0.01, h, cz], [cx, h + 0.055, cz]], [0.3, 0.24, 0.1], 1); // oat head
+    else for (let k = 0; k < 5; k++) { // five petals round a yellow eye
+      const q = k * TAU / 5, w = q + 0.62;
+      tri([[cx, h + 0.006, cz], [cx + Math.cos(q) * 0.034, h, cz + Math.sin(q) * 0.034], [cx + Math.cos(w) * 0.034, h, cz + Math.sin(w) * 0.034]], [0.72, 0.7, 0.62], 2);
+      tri([[cx, h + 0.012, cz], [cx + Math.cos(q) * 0.011, h + 0.009, cz + Math.sin(q) * 0.011], [cx + Math.cos(w) * 0.011, h + 0.009, cz + Math.sin(w) * 0.011]], [0.75, 0.42, 0.03], 2);
     }
   }
   const g = new THREE.BufferGeometry();
+  g.setAttribute('bloom', new THREE.Float32BufferAttribute(bloom, 1));
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 }
@@ -332,13 +348,19 @@ function sowLawns(scene) {
   GROUND.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: C(0x14230c), emissiveIntensity: 0 });
   GROUND.mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = GROUND.u;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  { vec3 at = instanceMatrix[3].xyz; float gust = sin(uTime * 1.7 + at.x * 0.31 + at.z * 0.23) + 0.4 * sin(uTime * 4.3 + at.x + at.z);
+    // a blade has no dark side: light both faces as the front, or half the lawn turns to black spikes
+    sh.fragmentShader = sh.fragmentShader.split('gl_FrontFacing').join('true');
+    sh.vertexShader = 'uniform float uTime; attribute float bloom;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { vec3 at = instanceMatrix[3].xyz;
+    float lot = fract(sin(dot(at.xz, vec2(12.9898, 78.233))) * 43758.5453);
+    if (bloom > 0.5 && lot < (bloom > 1.5 ? 0.9 : 0.55)) transformed *= 0.0; float gust = sin(uTime * 1.7 + at.x * 0.31 + at.z * 0.23) + 0.4 * sin(uTime * 4.3 + at.x + at.z);
     transformed.x += gust * transformed.y * transformed.y * 1.6; }`);
   };
   GROUND.lawn = lawn;
   GROUND.grass = new THREE.InstancedMesh(bladeClump(), GROUND.mat, CLUMPS);
   GROUND.grass.frustumCulled = false; GROUND.grass.receiveShadow = true; GROUND.grass.count = 0;
+  // tendGrass writes only yaw, height and place: without this 1 every clump's matrix collapses and no blade is drawn
+  for (let i = 0; i < CLUMPS; i++) GROUND.grass.instanceMatrix.array[i * 16 + 15] = 1;
   GROUND.grass.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CLUMPS * 3), 3);
   scene.add(GROUND.grass);
 }

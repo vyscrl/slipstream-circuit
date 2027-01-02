@@ -211,3 +211,7 @@ Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/b
 - **Statue of liberty** by 3Dystopia, CC BY 4.0: https://sketchfab.com/3d-models/04a8e7b1ba9142ba8cebc6108cd5bb97 (Liberty Island in New York harbour)
 - **Chrysler Building** by NanoRay, CC BY 4.0: https://sketchfab.com/3d-models/26be9287b12d4234af009e4162135897 (Midtown East Manhattan)
 - **Flatiron building, NYC** by alban, CC BY 4.0: https://sketchfab.com/3d-models/89a30c60bcb2472b88f49717e2f7cdf3 (Broadway & E 23 St)
+
+## Strada: Passo Sera
+
+Meadow seed stems and flower heads (`dist/js/grounding.js`) and reflective road studs (`dist/js/roadstuds.js`) follow ideas from [Strada](https://github.com/Leonxlnx/Strada) by Leonxlnx and contributors, [MIT](dist/licenses/strada.txt).
