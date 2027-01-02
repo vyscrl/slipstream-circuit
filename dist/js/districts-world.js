@@ -487,3 +487,18 @@ londonEye = (base => function (t) {
   for (const x of [-22, 22]) t.box('stone', 5.4, 1.1, 7, x, 0.42, -20);
   base(t);
 })(londonEye);
+
+// Extend both Brooklyn towers through the waterline, in the existing granite tower batches.
+brooklynBridge = (base => function (scene, M, centre) {
+  const first = scene.children.length;
+  base(scene, M, centre);
+  for (const group of scene.children.slice(first, first + 2)) {
+    const pier = group.children.find(mesh => mesh.material === M.granite);
+    if (!pier) continue;
+    const old = pier.geometry;
+    const feet = [-12.8, 12.8].map(x => new THREE.BoxGeometry(6.5, 1.85, 11.4).translate(x, -0.64, 0));
+    pier.geometry = mergeSurf([old, ...feet], 1 / 26);
+    old.dispose();
+    for (const foot of feet) foot.dispose();
+  }
+})(brooklynBridge);

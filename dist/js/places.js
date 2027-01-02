@@ -404,17 +404,61 @@ function shoreCoping(scene, M, from, to, side, edge) {
   strip(edge + 0.18, edge + 0.26, 0.025, -0.42, M.dark);
 }
 
+function nycQuay(scene, from, to, side, mat) {
+  // All courses share one indexed mesh per 90 m, so each stretch can cull out of the mirror.
+  const first = Math.ceil(from / W.ds), last = Math.floor(to / W.ds), step = Math.ceil(90 / W.ds);
+  const edge = WALK + 0.6;
+  const courses = [
+    [-0.68, -0.53, 0.06, 0.06, 0x958674],
+    [-0.53, -0.47, 0.06, 0.82, 0x8a8275],
+    [-0.47, -0.43, 0.82, 0.86, 0x968d7e],
+    [-0.43, 0.058, 0.86, 0.86, 0xc2b4a0],
+    [0.058, 0.091, 0.86, 0.81, 0xa89c8a],
+    [0.091, 0.15, 0.81, 0.025, 0x867b6e],
+    [0.15, 0.22, 0.025, -0.41, 0x514b43],
+  ];
+  for (let start = first; start < last; start += step) {
+    const end = Math.min(start + step, last), pieces = [];
+    for (const [a, b, ya, yb, hex] of courses) {
+      const g = side > 0 ? ribbon(edge + a, edge + b, ya, yb, 0, 1, 4, false, start, end)
+        : ribbon(-edge - b, -edge - a, yb, ya, 0, 1, 4, false, start, end);
+      const colors = new Float32Array(g.attributes.position.count * 3), color = C(hex);
+      for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      pieces.push(new THREE.Mesh(g, mat));
+    }
+    const m = weld(pieces);
+    m.name = 'East River quay';
+    m.receiveShadow = true;
+    scene.add(m);
+    for (const { geometry } of pieces) geometry.dispose();
+  }
+}
+
 // low wall along every cleared stretch so a gap in the buildings is never a way off the road
 function placeWalls(scene, M) {
-  const sea = CITY().water;
-  for (const [a, b, side] of sea) shoreCoping(scene, M, a * W.L, b * W.L, side, WALK + 0.6);
+  const city = CITY(), sea = city.water, nyc = W.map.city === 'nyc';
+  if (nyc) {
+    const mat = weathered(new THREE.MeshStandardMaterial({ roughness: 0.86, vertexColors: true }), 'stone',
+      { scale: 4.2, strength: 0.55, bump: 0.75 });
+    const bridgeStart = city.bridge.at * W.L - 210;
+    const bridgeEnd = city.bridge.at * W.L + 210;
+    for (const [a, b, side] of sea) {
+      const from = a * W.L, to = b * W.L;
+      nycQuay(scene, from, Math.min(to, bridgeStart), side, mat);
+      nycQuay(scene, Math.max(from, bridgeEnd), to, side, mat);
+    }
+  } else {
+    for (const [a, b, side] of sea) shoreCoping(scene, M, a * W.L, b * W.L, side, WALK + 0.6);
+  }
   for (const side of [-1, 1]) for (let s = 0; s < W.L; s += 6) {
     if (!placeClear(s + 3, side) || goldenGate(s + 3)) continue;
     const q = posAt(s + 3, side * (WALK + 0.3));
     colliderAdd({ kind: 'box', x: q.x, z: q.z, hw: 0.25, hd: 3.1, c: q.tz, s: q.tx });
+    const waterfront = sea.some(([a, b, k]) => k === side && inSpan(lapF(s + 3), a, b));
+    if (nyc && waterfront) continue;
     const t = landmark(scene, M, s + 3, side * (WALK + 0.3));
     t.box('rock', 6.1, 0.85, 0.45); t.box('stone', 6.2, 0.14, 0.6, 0, 0.92);
-    const waterfront = sea.some(([a, b, k]) => k === side && inSpan(lapF(s + 3), a, b));
     const beachfront = W.beachSpans?.some(([a, b, k]) => k === side && s + 3 > a && s + 3 < b);
     if (!waterfront && !beachfront && !placeHeadlands(s)) t.box('paving', 6.3, 0.12, 22, 0, 0.05, -11.2);
     t.done();
