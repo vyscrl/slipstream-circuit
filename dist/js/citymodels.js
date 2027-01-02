@@ -299,7 +299,7 @@ function cmShutter(tex, p) {
   tex.put({ x: p.x + 304, y: p.y + 436, layer: p.layer, w, h, pw: w, ph: h }, px);
 }
 
-// the deco kits' window panes are a plain dark swatch that came out of the bake as solid paint: mark it as glass (alpha 90),
+// the building kits' window panes are a plain dark swatch that came out of the bake as solid paint: mark it as glass (alpha 90),
 // which also asks the shader to light each window by its own dice
 function cmPanes(tex, p) {
   if (!p || !p.flat) return;
@@ -369,7 +369,8 @@ async function cmLoad() {
   const layers = cmAtlas(pics), tex = cmTexture(layers);
   for (const p of pics) { tex.put(p, p.bmp); p.bmp.close && p.bmp.close(); p.bmp = null; await cmStep(); }
   if (models.terraces) cmShutter(tex, models.terraces.img[0]);
-  for (const id of ['k_deco2', 'k_deco3', 'k_deco4', 'k_deco5']) if (models[id]) cmPanes(tex, models[id].img[1]);
+  // which flat swatch is the window pane, in each of the kit-built buildings
+  for (const [id, n] of Object.entries({ k_deco2: 1, k_deco3: 1, k_deco4: 1, k_deco5: 1, k_brown3: 3, k_brown4: 3, k_walkup: 3, k_ware: 3, k_mill: 2, k_loft: 2 })) if (models[id]) cmPanes(tex, models[id].img[n]);
   tex.mips(); CM_U.tCity.value = tex.t; await cmStep();
   CM.layers = layers; CM.models = models; CM.mat = cityMaterial(); CM.paints = CM.street.paint.map(h => { const c = C(h); return [c.r, c.g, c.b]; }); CM.plan = cmPlan(models);
   const cells = new Map();
