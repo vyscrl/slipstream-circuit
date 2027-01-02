@@ -427,10 +427,40 @@ function decoHotel(t, k) {
   panes.forEach(([x, y, zz, ry, pw, ph, disc], i) => { m.compose(V3(x, y, zz), q.setFromEuler(e.set(0, ry, 0)), V3(pw, ph, 1)); glass.setMatrixAt(i, m); const on = r() < (y < 4 ? 0.95 : 0.42); glass.setColorAt(i, new THREE.Color(1 + (y < 4 ? 20 + (k % 3) : (r() * 13) | 0) + (on ? (y < 4 ? 0.5 : 0.25 + 0.6 * r()) : 0.02), y < 4 ? (k * 0.37) % 1 : r(), disc ? 1 : y < 4 ? 40 + x * 0.6 : 0)); });
   glass.geometry.boundingSphere = new THREE.Sphere(V3(0, 9, 2), 20); t.group.add(glass); t.group.add(neonWash(strips));
 }
-function lifeguard(t) {
-  for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) t.cyl('white', 0.14, 0.14, 2.6, x, 1.3, z, 6);
-  t.box('mint', 4.2, 0.3, 4.2, 0, 2.7); t.box('pink', 3.4, 2.4, 3.2, 0, 4.1); t.box('lit', 2.2, 1, 0.1, 0, 4.3, 1.65);
-  t.add('butter', new THREE.ConeGeometry(3.3, 1.5, 4).rotateY(Math.PI / 4).translate(0, 6.1, 0));
+function lifeguard(t) { // Iconic South Beach Art Deco lifeguard tower: braced stilts, wrap porch, rails, stairs & overhang
+  for (const x of [-1.7, 1.7]) for (const z of [-1.7, 1.7]) {
+    t.cyl('white', 0.14, 0.18, 2.8, x, 1.4, z, 6);
+    t.box('decoTrim', 0.42, 0.25, 0.42, x, 0.12, z); // footing pad on sand
+  }
+  // X-bracing under deck
+  t.strut('white', V3(-1.7, 0.4, 1.7), V3(1.7, 2.4, 1.7), 0.05);
+  t.strut('white', V3(1.7, 0.4, 1.7), V3(-1.7, 2.4, 1.7), 0.05);
+  t.strut('white', V3(-1.7, 0.4, -1.7), V3(1.7, 2.4, -1.7), 0.05);
+  t.strut('white', V3(1.7, 0.4, -1.7), V3(-1.7, 2.4, -1.7), 0.05);
+  // Wraparound deck & railings
+  t.box('decoTeal', 4.8, 0.28, 4.8, 0, 2.76);
+  t.box('decoTrim', 5.0, 0.12, 5.0, 0, 2.92);
+  for (const s of [-2.3, 2.3]) {
+    t.box('white', 4.7, 0.08, 0.08, 0, 3.82, s);
+    t.box('white', 0.08, 0.08, 4.7, s, 3.82, 0);
+    for (let u = -2.2; u <= 2.25; u += 0.74) { t.box('white', 0.07, 0.9, 0.07, u, 3.38, s); t.box('white', 0.07, 0.9, 0.07, s, 3.38, u); }
+  }
+  // Sloped rear access stair stringer + steps
+  t.strut('decoTeal', V3(-2.4, 2.75, -0.8), V3(-4.5, 0.1, -0.8), 0.14);
+  t.strut('decoTeal', V3(-2.4, 2.75, 0.8), V3(-4.5, 0.1, 0.8), 0.14);
+  for (let i = 0; i < 6; i++) t.box('white', 0.34, 0.08, 1.55, -2.75 - i * 0.32, 2.35 - i * 0.42, 0);
+  // Pastel Art Deco cabin with shuttered windows, warm interior glow & overhanging hipped roof
+  t.box('decoPink', 3.2, 2.55, 3.0, 0, 4.2);
+  t.box('decoTeal', 3.34, 0.26, 3.14, 0, 3.15);
+  t.box('decoButter', 3.34, 0.22, 3.14, 0, 5.42);
+  t.box('lit', 2.4, 0.95, 0.08, 0, 4.45, 1.52);
+  t.box('lit', 2.4, 0.95, 0.08, 0, 4.45, -1.52);
+  t.box('lit', 0.08, 0.95, 2.1, 1.62, 4.45, 0);
+  t.box('lit', 0.08, 0.95, 2.1, -1.62, 4.45, 0);
+  t.box('decoWhite', 4.3, 0.14, 4.1, 0, 5.55); // eaves
+  t.add('decoButter', new THREE.ConeGeometry(3.25, 1.45, 4).rotateY(Math.PI / 4).translate(0, 6.32, 0));
+  t.cyl('steel', 0.04, 0.06, 1.4, 0, 7.35, 0, 5); // finial mast
+  t.box('red', 0.55, 0.55, 0.12, 1.35, 3.45, 2.4); // lifebuoy
 }
 
 function streetSigns(scene, M) { // overhead guide sign where each neighbourhood begins
