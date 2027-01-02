@@ -134,7 +134,8 @@ function castShadows(renderer) {
       // cars, people and trains would leave their shadows behind in a map that is not redrawn
       const skip = o => { if (o.visible) { hide.push(o); o.visible = false; } };
       for (const o of scn.children) if (o === cur.root || o.userData.low || (o.instanceMatrix && o.instanceMatrix.usage === THREE.DynamicDrawUsage)) skip(o);
-      for (const c of CY.chunks) if (c.g.visible) for (const m of c.g.children) if (m.userData.low) skip(m);
+      // low things do not show at this map's texel size, however deep they are nested
+      scn.traverseVisible(o => { if (o.isMesh && o.userData.low) skip(o); });
     }
     map.needsUpdate = true; base.call(map, lights, scn, cam);
     CY.chunks.forEach((c, i) => { c.g.visible = flags[i]; }); flags.length = 0;
@@ -433,7 +434,7 @@ function weld(meshes) {
   }
   out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere();
   const first = meshes[0], m = new THREE.Mesh(out, first.material);
-  m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow; m.renderOrder = first.renderOrder; m.matrixAutoUpdate = false;
+  m.userData.low = meshes.every(x => x.userData.low); m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow; m.renderOrder = first.renderOrder; m.matrixAutoUpdate = false;
   return m;
 }
 // small enough and the right way out (a mirrored part would be turned inside out by baking its matrix in)
