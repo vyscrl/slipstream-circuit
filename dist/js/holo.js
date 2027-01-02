@@ -92,7 +92,7 @@ void main(){
   float grid=smoothstep(0.5,0.18,max(led.x,led.y));
   c*=mix(1.0,0.82+0.42*grid,near);
   c*=0.97+0.03*sin(vUv.y*360.0-uTime*7.0);
-  c+=uTint*edgeGlow*1.15;
+  c+=uTint*edgeGlow*0.82;
 
   // slim dark anodized aluminum bezel
   float bx=abs(vUv.x-0.5)*2.0, by=abs(vUv.y-0.5)*2.0;
@@ -139,7 +139,7 @@ function holoMaterials() {
 function tickerMaterial() {
   if (HOLO.tickerMat) return HOLO.tickerMat;
   const tk = HOLO.tickerTex = makeTickerTex().clone(); tk.needsUpdate = true;
-  HOLO.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.8, 1.8, 1.8) });
+  HOLO.tickerMat = new THREE.MeshBasicMaterial({ map: tk, color: new THREE.Color(1.28, 1.28, 1.28) });
   HOLO.tickerMat.userData.lit = true; // signs.js would clamp it under the bloom threshold
   return HOLO.tickerMat;
 }
@@ -402,7 +402,7 @@ updateBillboards = function (dt) {
   HOLO.time.value += dt;
   const night = W.tod ? W.tod.night : 1;
   HOLO.power.value = 0.62 + 0.38 * sstep(0.1, 0.8, night);
-  if (HOLO.tickerTex) { HOLO.tickerTex.offset.x = (HOLO.time.value * 0.055) % 1; HOLO.tickerMat.color.setScalar(0.8 + sstep(0.1, 0.8, night)); }
+  if (HOLO.tickerTex) { HOLO.tickerTex.offset.x = (HOLO.time.value * 0.055) % 1; HOLO.tickerMat.color.setScalar(0.62 + 0.68 * sstep(0.1, 0.8, night)); }
   // halo, pavement spill and car flanks follow whichever face is on screen (same parity as BB_FS)
   const ease = Math.min(1, dt * 4);
   for (const m of HOLO.mats) {

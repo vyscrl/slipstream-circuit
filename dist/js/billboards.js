@@ -144,7 +144,7 @@ function makeTickerTex() {
   ];
   _tickerTex = canvasTex(2048, 128, (x, w, h) => {
     x.fillStyle = '#07090f'; x.fillRect(0, 0, w, h);
-    const lit = (text, col, px) => { x.fillStyle = x.shadowColor = col; x.shadowBlur = 8; x.fillText(text, px, h * 0.48); x.shadowBlur = 0; };
+    const lit = (text, col, px) => { x.fillStyle = col; x.shadowColor = col; x.shadowBlur = 4; x.fillText(text, px, h * 0.48); x.shadowBlur = 0; };
     x.textBaseline = 'middle'; x.textAlign = 'left';
     let px = 28;
     for (const [k, v, d, col] of items) {
@@ -261,7 +261,7 @@ function paintPhotoAd(tex, img, tint, lines, backlight) {
 }
 function adArt() {
   if (AD_ART) return AD_ART;
-  const make = draw => { const t = canvasTex(AD_W, AD_H, () => {}, { repeat: false, aniso: 8 }); paintAd(t, draw); return t; };
+  const make = draw => { const t = canvasTex(AD_W, AD_H, () => {}, { repeat: false, aniso: 16 }); paintAd(t, draw); return t; };
   const cars = CAR_ADS.map(([, maker, model, line, tone, specs]) => make(carCampaign(null, maker, model, line, tone, specs)));
   const goods = CAMPAIGNS.map(make);
   const extras = [
@@ -300,7 +300,7 @@ function adArt() {
 // steelwork for wall-mounted faces, placed by canyon.js through its instanced kit
 function defBillboardKit(b, box) {
   b.def('adFrame', box, new THREE.MeshStandardMaterial({ color: C(0x15171a), roughness: 0.4, metalness: 0.8 }));
-  b.def('adLamp', box, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.9, 2.1) }), { fx: true });
+  b.def('adLamp', box, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.85, 1.35) }), { fx: true });
 }
 function wallBillboard(put, key, y, w) {
   const h = w / 2;
