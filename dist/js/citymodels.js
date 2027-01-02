@@ -287,6 +287,17 @@ function cleanCityTriangles(lod) {
   lod.t = end / 3;
 }
 
+// the roller shutter in the terraces picture came out of the bake blotched; lay clean steel slats over that rectangle
+function cmShutter(tex, p) {
+  if (!p || p.pw !== 512) return;
+  const w = 83, h = 71, px = new ImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const slat = y % 5, v = (slat === 0 ? 92 : slat === 1 ? 168 : 142) - (y < 4 ? 40 : 0) - (y > h - 7 ? 30 : 0) + ((x * 7 + y * 13) % 5) - (x < 3 || x > w - 4 ? 35 : 0);
+    px.data.set([v - 3, v, v + 5, 255], (y * w + x) * 4);
+  }
+  tex.put({ x: p.x + 304, y: p.y + 436, layer: p.layer, w, h, pw: w, ph: h }, px);
+}
+
 async function cmLoad() {
   const models = {}, ids = [...Object.keys(CM.street.fronts), ...(CM.street.back || [])], shared = {}, pool = new Map();
   const kit = name => shared[name] = shared[name] || cmScript(name);
@@ -313,6 +324,7 @@ async function cmLoad() {
   const pics = [...new Set(Object.values(models).flatMap(d => d.img))].filter(p => p.bmp); if (!pics.length) return CM.done();
   const layers = cmAtlas(pics), tex = cmTexture(layers);
   for (const p of pics) { tex.put(p, p.bmp); p.bmp.close && p.bmp.close(); p.bmp = null; await cmStep(); }
+  if (models.terraces) cmShutter(tex, models.terraces.img[0]);
   tex.mips(); CM_U.tCity.value = tex.t; await cmStep();
   CM.layers = layers; CM.models = models; CM.mat = cityMaterial(); CM.paints = CM.street.paint.map(h => { const c = C(h); return [c.r, c.g, c.b]; }); CM.plan = cmPlan(models);
   const cells = new Map();
