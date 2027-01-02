@@ -216,3 +216,4 @@ Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/b
 
 Meadow seed stems and flower heads (`dist/js/grounding.js`) and reflective road studs (`dist/js/roadstuds.js`) follow ideas from [Strada](https://github.com/Leonxlnx/Strada) by Leonxlnx and contributors, [MIT](dist/licenses/strada.txt).
 - **Passo Sera lighting & environment reference** inspired by Strada: Passo Sera by Leonxlnx and Strada contributors, MIT License: https://github.com/Leonxlnx/Strada
+Passo Sera trees, rocks, undergrowth shapes and leaf atlas (`dist/models/strada/plants.js`, `dist/js/strada-forest.js`) are Strada files, MIT, packed for this game with the atlas resized to 1024 px.

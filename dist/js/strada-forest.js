@@ -1,0 +1,243 @@
+'use strict';
+// ---------- Passo Sera forest: Strada's own trees, rocks and undergrowth in place of the stand-in shapes ----------
+// Models, leaf atlas and the undergrowth card shapes are from Strada: Passo Sera (Leonxlnx, MIT), see
+// dist/licenses/strada.txt. passo-sera.js still decides where everything stands; this swaps what stands there.
+// The 2.5 MB of art is fetched only on this map, and the old shapes stay until it has arrived.
+const STRADA = { key: new Map(), NEAR: 80 };
+
+if (typeof window.buildPassoSera === 'function') window.buildPassoSera = (base => function (scene, b) {
+  const def = b.def;
+  b.def = (k, geo, mat, opts) => { STRADA.key.set(geo.uuid, k); return def(k, geo, mat, opts); };
+  base(scene, b);
+  b.def = def;
+  const script = document.createElement('script');
+  script.src = 'models/strada/plants.js';
+  script.onload = () => { const d = window.STRADA_PLANTS; delete window.STRADA_PLANTS; if (d) stradaPlant(scene, d); };
+  document.head.append(script);
+})(window.buildPassoSera);
+
+// pass.bin: eleven meshes of [vertex count, index count, 12 floats a vertex (position, normal, uv, info), indices]
+function stradaMeshes(b64) {
+  const buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  let p = 0;
+  return Array.from({ length: 11 }, () => {
+    const [n, ni] = new Uint32Array(buf, p, 2); p += 8;
+    const v = new Float32Array(buf, p, n * 12); p += n * 48;
+    const idx = new Uint32Array(buf, p, ni); p += ni * 4;
+    return { v, idx };
+  });
+}
+
+function stradaGeo(pos, nor, uv, col) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+// one tree as bark and leaves; the far version keeps every fourth spray, made larger, and only the thick wood
+function stradaTree({ v, idx }, far) {
+  const parts = { bark: [[], [], [], []], leaf: [[], [], [], []] };
+  const push = (part, tri, grow, c) => {
+    for (const i of tri) {
+      const o = i * 12, ao = v[o + 9], tone = v[o + 10];
+      for (let k = 0; k < 3; k++) part[0].push(c ? c[k] + (v[o + k] - c[k]) * grow : v[o + k]);
+      part[1].push(v[o + 3], v[o + 4], v[o + 5]); part[2].push(v[o + 6], v[o + 7]);
+      const l = part === parts.leaf ? (0.5 + 0.5 * ao) * tone : ao * tone;
+      part[3].push(l, l, l);
+    }
+  };
+  const leaves = [];
+  let birch = false;
+  for (let t = 0; t < idx.length; t += 3) {
+    const tri = [idx[t], idx[t + 1], idx[t + 2]], mode = v[tri[0] * 12 + 8];
+    if (mode > 1.5) { leaves.push(tri); continue; }
+    if (mode > 0.5) birch = true;
+    if (far) { // twigs cannot be seen from a hundred metres
+      const a = tri[0] * 12, b = tri[1] * 12, c = tri[2] * 12;
+      const span = Math.max(Math.abs(v[a] - v[b]) + Math.abs(v[a + 2] - v[b + 2]), Math.abs(v[a] - v[c]) + Math.abs(v[a + 2] - v[c + 2]));
+      if (span < 0.34) continue;
+    }
+    push(parts.bark, tri, 1, null);
+  }
+  for (let i = 0; i < leaves.length; i += 2) {
+    if (far && (i / 2) % 7) continue;
+    const pair = leaves.slice(i, i + 2);
+    let c = null;
+    if (far) { c = [0, 0, 0]; for (const tri of pair) for (const j of tri) for (let k = 0; k < 3; k++) c[k] += v[j * 12 + k] / (pair.length * 3); }
+    for (const tri of pair) push(parts.leaf, tri, far ? 2.5 : 1, c);
+  }
+  return { birch, bark: stradaGeo(...parts.bark), leaf: stradaGeo(...parts.leaf) };
+}
+
+function stradaRock({ v, idx }) { // no texture coordinates in the file: lay the stone on from the side each face looks
+  const pos = [], uv = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const p = [0, 1, 2].map(k => { const o = idx[t + k] * 12; return [v[o] * 1.25, v[o + 1] * 0.85, v[o + 2] * 1.05]; });
+    const ax = p[1].map((x, i) => x - p[0][i]), bx = p[2].map((x, i) => x - p[0][i]);
+    const n = [ax[1] * bx[2] - ax[2] * bx[1], ax[2] * bx[0] - ax[0] * bx[2], ax[0] * bx[1] - ax[1] * bx[0]].map(Math.abs);
+    const [i, j] = n[1] > n[0] && n[1] > n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
+    for (const q of p) { pos.push(...q); uv.push(q[i] * 0.55, q[j] * 0.55); }
+  }
+  return stradaGeo(pos, null, uv);
+}
+
+// fern (cell 6), grass (7), wildflower (8), shrub (9), spurge (10): crossed, curving cards from Strada's growth()
+function stradaCard(cell, size) {
+  const pos = [], uv = [], nor = [], col = [], idx = [];
+  const fern = cell === 6, planes = fern ? 7 : cell === 7 ? 2 : 3, spans = fern ? 5 : 2;
+  const u0 = cell % 4 * 0.25 + 0.0007, v0 = 0.75 - Math.floor(cell / 4) * 0.25 + 0.0007;
+  const half = fern ? 0.37 : 0.5, top = cell === 9 || cell === 10 ? 0.837 : fern ? 1 : 0.89;
+  for (let i = 0; i < planes; i++) {
+    const a = fern ? i * 2.399 : i / planes * Math.PI, u = Math.cos(a), w = Math.sin(a);
+    for (let k = 0; k <= spans; k++) {
+      const t = k === spans ? top : k / spans, j = pos.length / 3;
+      for (const x of [-half, half]) {
+        let side = x, h = t, reach;
+        if (fern) { const c = i / planes; h = t * (0.723 + 0.623 * c) - t * t * (0.606 - 0.161 * c); reach = t * (0.831 - 0.568 * c) + t * t * 0.104; side = x * 0.371; }
+        else { reach = (i === 0 ? -0.18 : i === 1 ? 0.214 : 0.024) * t * t; side *= 1 - 0.137 * t * t; h *= 1 - i * 0.078; }
+        pos.push((u * side + w * reach) * size, h * size, (w * side - u * reach) * size);
+        nor.push(u * side, 0.35 + h * 0.6, w * side);
+        uv.push(u0 + (0.5 + x) * 0.2486, v0 + t * 0.2486);
+        const ao = fern ? 0.55 + 0.45 * t : 0.45 + t * 0.6;
+        col.push(ao, ao, ao);
+      }
+      if (k) idx.push(j - 2, j - 1, j, j, j - 1, j + 1);
+    }
+  }
+  const g = stradaGeo(pos, nor, uv, col);
+  g.setIndex(idx);
+  g.normalizeNormals();
+  return g;
+}
+
+function stradaMaterials(atlas, rockMap) {
+  const tex = new THREE.TextureLoader().load(atlas);
+  tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const leaf = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, emissive: 0x2a2c14, emissiveMap: tex });
+  // both faces of a spray share its rounded normal, so the back of a leaf is never a black card
+  leaf.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.split('gl_FrontFacing').join('true'); };
+  leaf.customProgramCacheKey = () => 'strada-leaf';
+  const bark = (base, mark, marks, flat) => {
+    const map = canvasTex(128, 256, (x, w, h) => {
+      const r = localRand(w + marks);
+      x.fillStyle = base; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < marks; i++) { x.fillStyle = mark; x.globalAlpha = 0.3 + r() * 0.55; x.fillRect(r() * w, r() * h, flat ? 8 + r() * 34 : 2 + r() * 4, flat ? 1 + r() * 4 : 14 + r() * 50); }
+      x.globalAlpha = 1;
+    });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    return new THREE.MeshLambertMaterial({ map, vertexColors: true, emissive: 0x17130e, emissiveMap: map });
+  };
+  return {
+    leaf, bark: bark('#5a4a3a', '#1e1712', 260, false), birch: bark('#d6d2c6', '#2b2823', 90, true),
+    rock: new THREE.MeshLambertMaterial({ map: rockMap || null, color: 0xe4e6d6, emissive: 0x3a3e30, emissiveMap: rockMap || null }),
+    depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.4, side: THREE.DoubleSide }),
+  };
+}
+
+// one instanced mesh of the chosen instances of an existing batch
+function stradaBatch(group, source, geo, mat, picks, tint) {
+  if (!picks.length) return null;
+  const mesh = new THREE.InstancedMesh(geo, mat, picks.length), m = new THREE.Matrix4(), c = new THREE.Color();
+  picks.forEach((i, n) => {
+    source.getMatrixAt(i, m); mesh.setMatrixAt(n, m);
+    if (tint) { const k = ((i * 0.6180339) % 1); c.setRGB(0.86 + k * 0.28, 0.9 + ((k * 7) % 1) * 0.2, 0.8 + ((k * 13) % 1) * 0.22); mesh.setColorAt(n, c); }
+  });
+  mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+  group.add(mesh);
+  return mesh;
+}
+
+function stradaPlant(scene, data) {
+  const meshes = stradaMeshes(data.bin), models = [0, 1, 2, 3, 4].map(k => [stradaTree(meshes[k], false), stradaTree(meshes[k], true)]);
+  const rocks = [5, 6, 7, 8].map(k => stradaRock(meshes[k]));
+  const cards = { fern: stradaCard(6, 1.7), grass: stradaCard(7, 1.25), flower: stradaCard(8, 1.1), shrub: stradaCard(9, 1.8), spurge: stradaCard(10, 1.45) };
+  let rockMap = null;
+  for (const ch of CY.chunks) for (const mesh of ch.g.children) if (STRADA.key.get(mesh.geometry.uuid) === 'ps_rock') rockMap = mesh.material.map;
+  const M = stradaMaterials(data.atlas, rockMap);
+  const crowns = { ps_pineCrown: [3, 3, 3, 4], ps_birchCrown: [2], ps_oakCrown: [0, 1] };
+  for (const ch of CY.chunks) {
+    for (const mesh of [...ch.g.children]) {
+      const key = STRADA.key.get(mesh.geometry.uuid);
+      if (!key || !mesh.isInstancedMesh) continue;
+      const all = Array.from({ length: mesh.count }, (_, i) => i);
+      if (/^ps_(pine|birch|oak)Trunk$/.test(key)) { ch.g.remove(mesh); continue; }
+      if (crowns[key]) {
+        const kinds = crowns[key];
+        kinds.filter((k, i) => kinds.indexOf(k) === i).forEach(k => {
+          const picks = all.filter(i => kinds[(i * 7 + 3) % kinds.length] === k);
+          // only the row at the roadside is ever drawn in full; the rows behind it are always the light tree
+          const m = new THREE.Matrix4(), q = {};
+          const front = picks.filter(i => { mesh.getMatrixAt(i, m); roadQuery(m.elements[12], m.elements[14], -1, q); return Math.abs(q.lat) < ROAD_HALF + 7; });
+          const back = picks.filter(i => !front.includes(i));
+          [[front, 0], [front, 1], [back, -1]].forEach(([set, lod]) => { const tree = models[k][lod ? 1 : 0];
+            for (const [geo, mat, leafy] of [[tree.bark, tree.birch ? M.birch : M.bark, false], [tree.leaf, M.leaf, true]]) {
+              const out = stradaBatch(ch.g, mesh, geo, mat, set, leafy);
+              if (!out) continue;
+              if (lod >= 0) out.userData.stradaLod = lod;
+              if (!lod) { out.castShadow = true; if (leafy) out.customDepthMaterial = M.depth; }
+            }
+          });
+        });
+        ch.g.remove(mesh);
+      } else if (key === 'ps_rock') {
+        rocks.forEach((geo, k) => { const out = stradaBatch(ch.g, mesh, geo, M.rock, all.filter(i => i % rocks.length === k), false); if (out) out.castShadow = true; });
+        ch.g.remove(mesh);
+      } else if (key === 'ps_fern') {
+        stradaBatch(ch.g, mesh, cards.fern, M.leaf, all, true);
+        ch.g.remove(mesh);
+      } else if (key === 'ps_shrub') {
+        [cards.shrub, cards.spurge, cards.flower].forEach((geo, k) => stradaBatch(ch.g, mesh, geo, M.leaf, all.filter(i => (i * 5 + 1) % 3 === k), true));
+        ch.g.remove(mesh);
+      }
+    }
+  }
+  stradaVerge(cards, M.leaf);
+  W.scene.traverse(o => { // the floor under the trees: mossy grass, not a flat wash
+    if (!o.isMesh || !o.geometry.parameters || o.geometry.parameters.innerRadius !== 150 || typeof PHOTO_GRASS === 'undefined') return;
+    const map = new THREE.TextureLoader().load(PHOTO_GRASS.map);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(900, 900); map.encoding = THREE.sRGBEncoding;
+    o.material = new THREE.MeshLambertMaterial({ map, color: 0x4d5a2c });
+  });
+}
+
+// tufts of grass and fern thick along the verge, both sides, the whole lap
+function stradaVerge(cards, mat) {
+  const r = localRand(86420), o = new THREE.Object3D(), R = (a, b) => a + (b - a) * r();
+  const chunks = new Map(CY.chunks.map(c => [c.g, []]));
+  for (let s = 1; s < W.L; s += 1.5) for (const side of [-1, 1]) {
+    const q = posAt(s + R(-0.7, 0.7), side * (ROAD_HALF + R(0.75, 4.6)));
+    let best = null, d = Infinity;
+    for (const c of CY.chunks) { const e = (c.x - q.x) ** 2 + (c.z - q.z) ** 2; if (e < d) { d = e; best = c; } }
+    o.position.set(q.x, -0.04, q.z); o.rotation.set(0, R(0, TAU), 0); o.scale.setScalar(R(0.55, 1.25)); o.updateMatrix();
+    chunks.get(best.g).push({ m: o.matrix.clone(), fern: r() < 0.16 });
+  }
+  for (const [g, list] of chunks) for (const [geo, want] of [[cards.grass, false], [cards.fern, true]]) {
+    const part = list.filter(e => e.fern === want);
+    if (!part.length) continue;
+    const mesh = new THREE.InstancedMesh(geo, mat, part.length);
+    // every batch on the leaf material needs colours: one without, after one with, breaks the draw
+    const c = new THREE.Color();
+    part.forEach((e, i) => { const k = (i * 0.6180339) % 1; mesh.setMatrixAt(i, e.m); mesh.setColorAt(i, c.setRGB(0.88 + k * 0.24, 0.92 + ((k * 7) % 1) * 0.16, 0.84)); });
+    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.stradaSmall = true;
+    g.add(mesh);
+  }
+}
+
+// full trees near the car, light ones beyond; verge tufts only where they can be seen
+cullChunks = (base => function (view, far, detail) {
+  base(view, far, detail);
+  if (!W.map.passo) return;
+  const p = view.position;
+  for (const c of CY.chunks) {
+    if (!c.g.visible) continue;
+    const d = Math.hypot(c.x - p.x, c.z - p.z), lod = d < STRADA.NEAR && detail >= 100 ? 0 : 1;
+    for (const m of c.g.children) {
+      if (m.userData.stradaLod !== undefined) m.visible = m.userData.stradaLod === lod;
+      else if (m.userData.stradaSmall) m.visible = d < 150 && detail >= 100;
+    }
+  }
+})(cullChunks);
