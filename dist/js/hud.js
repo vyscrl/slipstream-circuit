@@ -43,7 +43,9 @@ body.fp #drift{bottom:auto;top:26%}
 body.fp #pass{top:96px}
 @media (max-height:600px){#toast{top:96px;font-size:11px}} /* on a short screen the message sat across the road */
 #fps{left:20px;bottom:88px}
-@media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}
+#best{color:rgba(248,247,244,.86);text-shadow:0 1px 3px rgba(0,0,0,.95)} /* the grey default vanished against a lit street */
+@media (pointer:coarse){#hud #dial{width:128px;height:128px;top:max(6px,env(safe-area-inset-top));bottom:auto;right:max(6px,env(safe-area-inset-right))}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}
+@media (pointer:coarse){#pause .keys{display:none}}
 @media (max-width:760px),(max-height:600px){#dial{width:190px;height:190px}#mapName{display:none}#trip{top:56px;gap:6px 14px;padding:8px 12px}#trip b{font-size:14px}#hudState{display:none}}
 `;
   document.head.append(css);
@@ -220,10 +222,10 @@ body.fp #pass{top:96px}
     x.fillStyle = '#fff'; x.beginPath(); x.arc(220 + Math.cos(aEnd) * r, cy + Math.sin(aEnd) * r, 4.5, 0, TAU); x.fill();
     x.textAlign = 'center';
     x.font = '800 42px "Avenir Next", "Helvetica Neue", sans-serif';
-    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(Math.abs(deg) + '\u00b0', 221.5, 108.5);
-    x.fillStyle = '#fff'; x.fillText(Math.abs(deg) + '\u00b0', 220, 107);
-    x.font = '700 12px "Avenir Next", sans-serif';
-    x.fillStyle = hot ? 'rgba(255,95,130,.9)' : 'rgba(255,220,170,.78)'; x.fillText('DRIFT', 220, 124);
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(Math.abs(deg) + '\u00b0', 221.5, 99.5);
+    x.fillStyle = '#fff'; x.fillText(Math.abs(deg) + '\u00b0', 220, 98);
+    x.font = '800 22px "Avenir Next", sans-serif';
+    x.fillStyle = hot ? 'rgba(255,95,130,.9)' : 'rgba(255,220,170,.78)'; x.fillText('DRIFT', 220, 125);
   }
 
   function draw(dt) {
