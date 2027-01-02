@@ -9,7 +9,7 @@ const CITY_STREET = {
     back: ['t_condo', 't_slab', 't_lasalle', 't_csd'], paint: ['#a8705a', '#8a5846', '#c8b496', '#b98a70', '#d8cdb8', '#96503e', '#7a5a4c'] },
   miami: { fronts: { k_deco3: 2.4, k_deco2: 2, k_deco5: 1.8, k_deco4: 2, bands: 1.2, terraces: 0.8, longblock: 0.4, townhall: 1 },
     back: ['t_miami', 't_vizcaya', 't_pivotal', 't_tan'], paint: ['#f8c4c0', '#b4e6dc', '#fbe2ae', '#c8d4f4', '#ffffff', '#f6b49c', '#a4dcdc', '#e8c8f0'] },
-  paris: { fronts: { bordeaux1: 1.6, bordeaux2: 2, angers: 1.4, maison: 0.6, oculus: 0.8, brno1: 1.6, brno2: 0.7, prefect: 0.8, creamhouse: 1.6 }, paint: ['#eadfc6'] },
+  paris: { fronts: { bordeaux1: 1.6, bordeaux2: 2, angers: 1.4, maison: 0.6, oculus: 0.8, brno2: 0.7, prefect: 0.8, creamhouse: 1.6 }, paint: ['#eadfc6'] },
   london: { fronts: { nivelles8: 1.2, nivelles2: 1, nivelles9: 1.3, nivelles10: 1.2, guingamp: 1, washington: 0.8, richmond: 1, georgian: 1, wentworth: 0.5, maison: 1, k_brown3: 1.3, k_brown4: 1, feedmill: 0.5, k_mill: 0.5 },
     back: ['t_lasalle', 't_csd'], paint: ['#f4eee0', '#ebe2cc', '#ffffff', '#d8d8d4', '#c9b8a0'] },
   sf: { fronts: { k_brown3: 2.4, k_brown4: 2, k_walkup: 1.4, north115: 1.2, produce: 1, oldshop: 1, townhall: 1, medical: 0.8, washington: 0.6, flourex: 0.3, k_ware: 0.6, georgian: 0.5 },
