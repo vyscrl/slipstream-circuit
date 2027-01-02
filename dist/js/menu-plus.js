@@ -454,6 +454,7 @@
     openNow = !!on;
     clearTimeout(pickTimer);
     box.classList.toggle('hide', !on);
+    for (const e of box.parentElement.children) if (e !== box) e.inert = openNow; // Tab must not reach RACE behind the garage
     if (!on) { document.activeElement?.blur(); return; }
     if (!cards) buildBrowser();
     const curIdx = garageCarIndex();
