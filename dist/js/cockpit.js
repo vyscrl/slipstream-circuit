@@ -209,6 +209,30 @@ function updateWindscreen(G, dt, rain, speed) {
   G.tex.needsUpdate = true;
 }
 
+// The donor's door mirror faces share its matte chrome material, so the mirrors read as flat cream ovals. Glass is cut
+// from those faces and shows the outer part of the rear-view picture: one draw each, no extra render.
+function doorMirrors(car, group, chrome, mat) {
+  car.body.updateMatrixWorld(true); chrome.updateWorldMatrix(true, false);
+  const to = car.body.matrixWorld.clone().invert().multiply(chrome.matrixWorld), pos = chrome.geometry.attributes.position, idx = chrome.geometry.index;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tri = new THREE.Triangle(a, b, c), n = new THREE.Vector3(), mid = new THREE.Vector3();
+  const sides = [[], []];
+  for (let i = 0, end = idx ? idx.count : pos.count; i < end; i += 3) {
+    [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(to));
+    tri.getMidpoint(mid);
+    const out = Math.abs(mid.x);
+    if (out < 0.9 || out > 1.1 || mid.y < 0.76 || mid.y > 0.96 || mid.z < 0.36 || mid.z > 0.54 || tri.getNormal(n).z > -0.8) continue;
+    for (const v of [a, b, c]) sides[mid.x > 0 ? 0 : 1].push(v.x + n.x * 0.002, v.y + n.y * 0.002, v.z + n.z * 0.002);
+  }
+  sides.forEach((face, side) => {
+    if (!face.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(face, 3)); g.computeVertexNormals(); g.computeBoundingBox();
+    const { min, max } = g.boundingBox, uv = [];
+    for (let i = 0; i < face.length; i += 3) uv.push((side ? 0 : 0.7) + 0.3 * (face[i] - min.x) / (max.x - min.x), 0.1 + 0.8 * (face[i + 1] - min.y) / (max.y - min.y));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    group.add(new THREE.Mesh(g, mat));
+  });
+}
+
 function attachCockpit(car, S) {
   loadModel('cockpit', true).then(scene => {
     const src = scene.clone(true), holder = new THREE.Group(), group = new THREE.Group(); holder.add(src); group.add(holder);
@@ -314,6 +338,7 @@ function attachCockpit(car, S) {
     facing(dt, 0.21, 0.122, at(c.x - 0.36, 0.045, 0.085), group, -0.22);
     I.dashCanvas = dc; I.dashTex = dt; car.accent = '#' + accent.toString(16).padStart(6, '0');
     I.mirrorMat.side = THREE.DoubleSide; I.mirrorMat.toneMapped = false; I.mirror = rearMirror(group, eye, I.mirrorMat);
+    if (find('chrome')) doorMirrors(car, group, find('chrome'), I.mirrorMat);
     I.glass = windscreen(group, eye); I.wheelRim = rim; I.wheelPivot = pivot;
     S.eye.splice(0, 3, eye.x, eye.y, eye.z); S.hood.splice(0, 3, 0, c.y + 0.3, c.z + 0.35);
     // how strongly each surface mirrors the street; contact shading reads the solid parts
