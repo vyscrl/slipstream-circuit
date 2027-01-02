@@ -283,6 +283,43 @@
   const pauseOptions = el('button', 'b g', 'OPTIONS'); pauseOptions.type = 'button'; pauseOptions.onclick = () => dialog.showModal();
   $('pause').querySelector('.row').append(pauseOptions);
 
+  // ----- pause by keyboard, and a controller everywhere -----
+  const pause = $('pause'), pauseRow = pause.querySelector('.row');
+  const unstick = el('button', 'b g', 'RESET CAR'); unstick.type = 'button'; unstick.onclick = () => { setPause(false); respawn(); };
+  $('btnRestart').before(unstick); // touch and controller players have no R key
+  const step = d => { const all = [...pauseRow.querySelectorAll('button')], at = all.indexOf(document.activeElement); all[(at + d + all.length) % all.length].focus({ focusVisible: true }); };
+  new MutationObserver(() => { if (pause.classList.contains('hide')) document.activeElement?.blur(); else $('btnResume').focus({ focusVisible: true }); }).observe(pause, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('keydown', e => {
+    if (state !== 'drive' || !paused || dialog.open || e.code === 'Escape' || e.code === 'KeyP') return;
+    e.stopPropagation(); // driving keys must not act behind the card: Tab used to swap the car and stop it
+    const d = { ArrowLeft: -1, ArrowUp: -1, KeyA: -1, ArrowRight: 1, ArrowDown: 1, KeyD: 1, Tab: e.shiftKey ? -1 : 1 }[e.code];
+    if (d) { e.preventDefault(); step(d); }
+  }, true);
+
+  // standard mapping: Start pauses, Back resets the car, Y changes view; in menus the d-pad or stick moves, A takes, B goes back
+  let held = [], polling = false;
+  const tap = code => { const t = document.activeElement || document.body; for (const type of ['keydown', 'keyup']) t.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true })); };
+  function pollPad() {
+    const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
+    if (!pad) { polling = false; return; }
+    const x = pad.axes[0] || 0, y = pad.axes[1] || 0;
+    const now = pad.buttons.map(b => b.pressed); now[20] = x < -0.6; now[21] = x > 0.6; now[22] = y < -0.6; now[23] = y > 0.6;
+    const hit = (...ids) => ids.some(i => now[i] && !held[i]);
+    if (state === 'drive' && !paused) { if (hit(9)) setPause(true); else if (hit(8)) respawn(); else if (hit(3)) tap('KeyV'); }
+    else {
+      const open = document.querySelector('dialog[open]'), at = document.activeElement;
+      if (hit(9) && paused) setPause(false);
+      else if (hit(1)) { if (open) open.close(); else if (paused) setPause(false); else tap('Escape'); }
+      else if (hit(0)) { if (at && at.tagName === 'BUTTON') at.click(); else tap('Enter'); }
+      else if (hit(14, 20)) tap('ArrowLeft'); else if (hit(15, 21)) tap('ArrowRight');
+      else if (hit(12, 22)) tap('ArrowUp'); else if (hit(13, 23)) tap('ArrowDown');
+    }
+    held = now;
+    requestAnimationFrame(pollPad);
+  }
+  const startPad = () => { if (!polling) { polling = true; requestAnimationFrame(pollPad); } };
+  addEventListener('gamepadconnected', startPad);
+
   // ----- World Tour panel: where you are, what is next -----
   const panel = el('div', 'glass'); panel.id = 'tourPanel';
   $('menu').append(panel);
