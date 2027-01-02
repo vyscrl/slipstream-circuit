@@ -240,6 +240,14 @@ function stradaPlant(scene, data) {
   const cards = { fern: stradaCard(6, 1.7), grass: stradaCard(7, 1.25), flower: stradaCard(8, 1.1), shrub: stradaCard(9, 1.8), spurge: stradaCard(10, 1.45) };
   const outcrops = [5, 6, 7, 8].map(k => stradaRock(meshes[k], true));
   const M = stradaMaterials(data.atlas);
+  // passo-lake.js's shore boulders, in the same stone as the banks instead of flat grey polygons
+  const shore = new THREE.IcosahedronGeometry(1, 1); // hundreds of these, so 80 faces each
+  { const P = shore.attributes.position;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.25 * Math.sin(x * 3.1 + y * 5.3) * Math.sin(z * 4.7 - y * 2.9); P.setXYZ(i, x * k, y * k, z * k); }
+    shore.computeVertexNormals(); }
+  scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry' && o.material.color && o.material.color.getHex() === C(0x7d7a70).getHex()) { o.geometry = shore; o.material = M.rock; } });
+  // and its water mirrors the dark far shore at a low angle, not a warm haze that turns it to mud
+  scene.traverse(o => { const u = o.isMesh && o.material.uniforms; if (u && u.uDeep && u.uGlow) { u.uGlow.value.setRGB(0.09, 0.17, 0.2); u.uSky.value.setRGB(0.2, 0.4, 0.66); } });
   const crowns = { ps_pineCrown: [3, 3, 3, 4], ps_birchCrown: [2], ps_oakCrown: [0, 1] };
   // measure the banks before planting: a trunk inside one would poke its branches out through the stone
   const banks = [], banked = new Map();
@@ -355,7 +363,7 @@ function stradaCrest(group, rocks, cards, mat) {
   const list = [[], []], road = {};
   for (let i = 0; i < rocks.count; i++) {
     rocks.getMatrixAt(i, m); m.decompose(at, q, size);
-    if (size.y < 1.8) continue; // the small boulders at the verge stay bare
+    if (size.y < 1.8 || inVillage(at.x, at.z)) continue; // small boulders stay bare, and a rock that is not drawn grows nothing
     for (let k = 0; k < 4; k++) {
       const h = (i * 7.31 + k * 3.17) % 1, a = (i * 2.4 + k * 1.9) % TAU, out = 0.25 + h * 0.5;
       o.position.set(at.x + Math.cos(a) * size.x * out, at.y + size.y * 0.74 * Math.sqrt(1 - out * out), at.z + Math.sin(a) * size.z * out);
