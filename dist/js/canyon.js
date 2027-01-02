@@ -264,7 +264,7 @@ function partList() {
     add,
     box: (w, h, d, x, y, z, hex, gain) => add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex, gain),
     cyl: (r0, r1, h, x, y, z, hex, n = 10, gain) => add(new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z), hex, gain),
-    ball: (r, x, y, z, hex, sy = 1, gain) => add(new THREE.IcosahedronGeometry(r, 1).scale(1, sy, 1).translate(x, y, z), hex, gain),
+    ball: (r, x, y, z, hex, sy = 1, gain) => add(new THREE.IcosahedronGeometry(r, r < 0.07 ? 0 : 1).scale(1, sy, 1).translate(x, y, z), hex, gain), // a finial needs no 80 faces
     geo: () => mergeGeos(geos, cols),
   };
 }
