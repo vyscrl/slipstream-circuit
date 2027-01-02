@@ -46,14 +46,18 @@ THREE.ShaderChunk.lights_fragment_end += `
 // ----- draw only what a camera can see -----
 // Instanced batches are built with culling off, because three.js only knows the size of one instance. This tests the
 // instances themselves, for every camera: the main view, both shadow boxes, the wet road, the mirror and the paint.
+const _sceneIdentity = new THREE.Matrix4();
 const _cullM = new THREE.Matrix4(), _cullS = new THREE.Sphere(), _cullAll = new THREE.Box3(), _cullV = new THREE.Vector3();
 function instanceBounds(o) {
   const c = o.userData.cull, g = o.geometry, n = o.count, a = o.instanceMatrix.array;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!c.pts || c.pts.length < n * 4) c.pts = new Float32Array(Math.max(n, o.instanceMatrix.count) * 4);
+  const worldSpace = o.matrixWorld.equals(_sceneIdentity);
   _cullAll.makeEmpty();
   for (let i = 0; i < n; i++) {
-    _cullM.fromArray(a, i * 16).premultiply(o.matrixWorld); _cullS.copy(g.boundingSphere).applyMatrix4(_cullM);
+    _cullM.fromArray(a, i * 16);
+    if (!worldSpace) _cullM.premultiply(o.matrixWorld);
+    _cullS.copy(g.boundingSphere).applyMatrix4(_cullM);
     const x = _cullS.center.x, y = _cullS.center.y, z = _cullS.center.z, r = _cullS.radius + c.margin;
     c.pts[i * 4] = x; c.pts[i * 4 + 1] = y; c.pts[i * 4 + 2] = z; c.pts[i * 4 + 3] = r;
     _cullAll.expandByPoint(_cullV.set(x - r, y - r, z - r)).expandByPoint(_cullV.set(x + r, y + r, z + r));
@@ -370,14 +374,16 @@ const bakeable = m => m.isMesh && !m.isInstancedMesh && !m.children.length && m.
   (!m.material.transparent || m.material.userData.bake) && !m.geometry.isInstancedBufferGeometry && !Object.keys(m.geometry.morphAttributes).length;
 const bakeKey = m => [m.material.uuid, +m.castShadow, +m.receiveShadow, m.renderOrder, Object.entries(m.geometry.attributes).map(([n, a]) => n + a.itemSize + a.array.constructor.name + +a.normalized).sort().join()].join('|');
 function weld(meshes) {
-  const parts = meshes.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld)), out = new THREE.BufferGeometry();
+  const parts = meshes.map(m => m.matrixWorld.equals(_sceneIdentity)
+    ? m.geometry : m.geometry.clone().applyMatrix4(m.matrixWorld));
+  const out = new THREE.BufferGeometry();
   let nv = 0, ni = 0; for (const g of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
   for (const [name, a] of Object.entries(parts[0].attributes)) {
     const all = new a.array.constructor(nv * a.itemSize); let o = 0;
     for (const g of parts) { const b = g.attributes[name]; all.set(b.array.subarray(0, b.count * b.itemSize), o); o += b.count * b.itemSize; }
     out.setAttribute(name, new THREE.BufferAttribute(all, a.itemSize, a.normalized));
   }
-  const idx = new Uint32Array(ni); let v = 0, i = 0;
+  const idx = nv <= 65536 ? new Uint16Array(ni) : new Uint32Array(ni); let v = 0, i = 0;
   for (const g of parts) {
     const n = g.attributes.position.count;
     if (g.index) for (let k = 0; k < g.index.count; k++) idx[i++] = g.index.array[k] + v; else for (let k = 0; k < n; k++) idx[i++] = k + v;
@@ -400,7 +406,7 @@ function bakeStatic(scene) {
   // loose meshes already in world space
   const loose = new Map(), fixed = new Set([W.ground, W.hills, W.buildings, ...(W.reflective || [])]);
   for (const m of scene.children) {
-    if (fixed.has(m) || !bakeable(m) || !m.matrixWorld.equals(_bakeId)) continue;
+    if (fixed.has(m) || !bakeable(m) || !m.matrixWorld.equals(_sceneIdentity)) continue;
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     const c = m.geometry.boundingSphere.center, cell = m.material.userData.bake || BAKE.wide;
     if (!m.material.userData.bake && m.geometry.boundingSphere.radius > BAKE.maxRadius * 2) continue;
@@ -431,7 +437,6 @@ function bakeStatic(scene) {
   const empty = o => !o.isMesh && !o.isPoints && !o.isLine && !o.isLight && !o.isSprite && o.children.every(empty);
   PLACES.groups = PLACES.groups.filter(p => { if (!p.g.parent) return false; if (p.g.parent !== scene || !placed.has(p.g) || !empty(p.g)) return true; scene.remove(p.g); return false; });
 }
-const _bakeId = new THREE.Matrix4();
 
 // the street trees come in blocks with culling off: cull them tree by tree, for every camera and shadow box
 function cullTrees() {
