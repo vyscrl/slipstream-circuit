@@ -263,8 +263,16 @@ function brooklynBridge(scene, M, centre) {
     archWall(t, 'granite', 30, 56, 6.5, gate);
     for (const z of [-3.25, 3.25]) { archRing(t, 'granite', 1.2, 0.7, gate, 0, 0, z); archRing(t, 'granite', 0.55, 1.2, gate, 0, 0, z); }
     // stepped buttresses up the piers, then the corbelled cornice and cap
-    for (const x of [-12.8, 12.8]) { t.box('granite', 3.2, 20, 8.6, x, 10); t.box('granite', 2.6, 24, 7.8, x, 32); t.box('granite', 2, 10, 7.2, x, 49); course(t, 'granite', 3.2, 8.6, x, 20, 0, 0.3); course(t, 'granite', 2.6, 7.8, x, 44, 0, 0.3); }
+    for (const x of [-12.8, 12.8]) {
+      t.box('granite', 3.2, 20, 8.6, x, 10); t.box('granite', 2.6, 24, 7.8, x, 32); t.box('granite', 2, 10, 7.2, x, 49);
+      course(t, 'granite', 3.2, 8.6, x, 20, 0, 0.3); course(t, 'granite', 2.6, 7.8, x, 44, 0, 0.3);
+      // Cast-iron cable saddles crowning each tower pier
+      t.box('steel', 1.4, 1.2, 3.6, x, 56.2, 0);
+      t.cyl('steel', 0.55, 0.55, 3.8, x, 56.6, 0, 8);
+    }
     course(t, 'granite', 30, 6.5, 0, 45, 0, 0.5); course(t, 'granite', 30, 6.5, 0, 55.6, 0, 1.1); t.box('granite', 30.5, 3, 7, 0, 57.8); course(t, 'granite', 30.5, 7, 0, 59.4, 0, 0.5);
+    // Warm architectural uplight band tucked beneath the Gothic cornice
+    t.box('lit', 28.4, 0.28, 7.3, 0, 54.35, 0);
     for (let x = -14; x <= 14.1; x += 1.4) for (const z of [-3.7, 3.7]) t.box('granite', 0.6, 0.8, 0.9, x, 54.9, z);
     for (const x of [-12.6, 12.6]) t.box('red', 0.6, 0.6, 0.6, x, 60);
     t.done();
@@ -277,6 +285,8 @@ function brooklynBridge(scene, M, centre) {
     for (const lat of [-12.6, 12.6]) for (let u = from; u < from + 70; u += 7) {
       t.strut('steel', at(u, lat, height(u)), at(u + 7, lat, height(u + 7)), 0.3);
       t.strut('steel', at(u, lat, 1.1), at(u, lat, height(u)), 0.05);
+      // Iconic Brooklyn Bridge necklace lights along the parabolic main suspension cables
+      if (height(u) > 6) t.add('lit', new THREE.SphereGeometry(0.24, 5, 4).translate(...at(u, lat, height(u) + 0.42).toArray()));
       const tower = u < 0 ? -105 : 105;
       if (Math.abs(u - tower) < 70 && (u / 7 | 0) % 2 === 0) t.strut('steel', at(tower, lat, 56), at(u, lat, 1.2), 0.045); // diagonal stay
       t.strut('dark', at(u, lat * 0.85, 1.2), at(u + 7, lat * 0.85, 1.2), 0.1);
@@ -294,7 +304,19 @@ function overpass(scene, M, s) { // a second deck crossing the street, lit under
   t.box('paving', 34, 1.3, 11, 0, y);
   for (const z of [-5.4, 5.4]) { t.box('dark', 34, 1.5, 0.25, 0, y + 1.4, z); t.box('coolLit', 34, 0.12, 0.3, 0, y - 0.66, z); }
   for (const x of [-14, 14]) { t.box('paving', 1.6, y, 2.4, x, y / 2); t.box('paving', 4, 0.9, 3, x, y - 1.1); colliderAdd({ kind: 'circle', x: t.q.x + t.q.tz * x, z: t.q.z - t.q.tx * x, r: 1 }); }
-  t.panel(textPanel(768, 160, '#14498f', '#f2f7f2', [['首都高速  SHUTO EXPWY', 56, 0.34], ['渋谷 SHIBUYA ↑    銀座 GINZA →', 46, 0.74]]), 9.5, 2, 3, y - 1.9, -5.6, Math.PI, 1.1);
+  const shutoSign = canvasTex(1024, 224, c => {
+    const g = c.createLinearGradient(0, 0, 0, 224);
+    g.addColorStop(0, '#1054a8'); g.addColorStop(1, '#0b3872');
+    c.fillStyle = g; c.fillRect(0, 0, 1024, 224);
+    c.strokeStyle = '#f4f8f4'; c.lineWidth = 10; roundRect(c, 10, 10, 1004, 204, 18); c.stroke();
+    c.fillStyle = '#e8c426'; roundRect(c, 34, 34, 128, 72, 10); c.fill();
+    c.fillStyle = '#111824'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 44px sans-serif'; c.fillText('C1', 98, 72);
+    c.fillStyle = '#f4f8f4'; c.textAlign = 'left'; c.font = '900 58px sans-serif'; c.fillText('首都高速  SHUTO EXPWY', 190, 74);
+    c.fillStyle = 'rgba(244,248,244,0.65)'; c.fillRect(36, 122, 952, 4);
+    c.textAlign = 'center'; c.font = '700 50px sans-serif'; c.fillText('渋谷 SHIBUYA ↑     銀座 GINZA →', 512, 172);
+  }, { repeat: false, aniso: 16 });
+  t.box('steel', 9.75, 2.25, 0.16, 3, y - 1.9, -5.52);
+  t.panel(shutoSign, 9.5, 2.08, 3, y - 1.9, -5.62, Math.PI, 1.05);
   t.done();
 }
 function expressway(scene, M, from, to) { // a deck running above the right-hand lanes, with lamps and pillars
