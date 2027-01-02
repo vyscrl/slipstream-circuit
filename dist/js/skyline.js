@@ -187,11 +187,11 @@ void main(){
   lights+=lobbyCol*lobby*storeOn*uNight*0.18;
 
   // ---- crown light, architectural edge fins, and media walls ----
-  float crownH=mix(2.6,10.5,s3);
-  float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.8,y)*(1.0-roof);
-  vec3 nyCrown=fract(seed*63.0)<0.5?vec3(0.95,0.93,0.86):fract(seed*63.0)<0.78?vec3(1.0,0.66,0.26):fract(seed*63.0)<0.9?vec3(0.25,0.55,1.0):vec3(1.0,0.16,0.14);
+  float crownH=mix(2.2,6.5,s3);
+  float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.2,y)*(1.0-roof);
+  vec3 nyCrown=fract(seed*63.0)<0.5?vec3(0.95,0.93,0.86):fract(seed*63.0)<0.78?vec3(1.0,0.68,0.32):fract(seed*63.0)<0.9?vec3(0.38,0.64,0.98):vec3(0.96,0.46,0.28);
   vec3 crownC=mix(mix(vec3(1.0,0.78,0.48),uCrown,0.58),nyCrown,uNyc);
-  lights+=crownC*top*step(mix(0.28,0.72,uNyc),fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*mix(0.72,0.9,nyNight)*step(mix(0.0,75.0,uNyc),towerH);
+  lights+=crownC*top*step(mix(0.28,0.72,uNyc),fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*mix(0.68,0.58,nyNight)*step(mix(0.0,75.0,uNyc),towerH);
   // Crisp vertical LED corner accent fins on modern glass towers
   float fin=step(0.78,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
   float finEdge=step(abs(vFace.x),1.5);
@@ -556,20 +556,21 @@ function buildSkyline(scene) {
       }
     }
 
-    // Low masonry lofts and a few glass slabs, from the quay inward: dark shoulders that leave sky between the towers.
+    // Masonry lofts, mid-rise shoulders and glass towers from the quay inward, dense enough to read as Manhattan without hiding the landmarks.
     const sr = localRand(sh.seed);
     for (let row = 0; sh.f !== 'park' && row < 3; row++) {
-      for (let i = 0; i < 9; i++) {
-        const u = (i - 4) * 34 + (sr() - 0.5) * 8;
-        const v = 25 - row * 40 + (sr() - 0.5) * 9;
-        const width = 17 + sr() * 11, depth = 17 + sr() * 8;
-        const tall = Math.pow(sr(), 2.6), style = row === 0 || sr() < 0.48 ? 1 : sr() < 0.65 ? 0 : 3;
-        const penthouse = sr(), seed = sr(), near = marks.some(([, lu]) => Math.abs(lu - u) < 30);
-        if (near && row === 2) continue;
-        const height = near ? 13 + tall * 12 : 13 + row * 7 + tall * (18 + row * 24);
+      for (let i = 0; i < 11; i++) {
+        const u = (i - 5) * 31 + (sr() - 0.5) * 8;
+        const v = 25 - row * 38 + (sr() - 0.5) * 9;
+        const width = 19 + sr() * 13, depth = 17 + sr() * 9;
+        const tall = Math.pow(sr(), 1.9), style = row === 0 || sr() < 0.44 ? 1 : sr() < 0.65 ? 0 : 3;
+        const penthouse = sr(), seed = sr(), near = marks.some(([, lu]) => Math.abs(lu - u) < 28);
+        const height = near
+          ? (row === 2 ? 18 + tall * 22 : 14 + row * 6 + tall * 14)
+          : 16 + row * 12 + tall * (28 + row * 38);
         nycWaterfront(sh, u, v, style, height, seed);
         tier('box', 4, width, height - 4, depth);
-        if (penthouse < 0.4) tier('box', height, width * 0.6, 3 + penthouse * 20, depth * 0.72);
+        if (penthouse < 0.42) tier('box', height, width * 0.6, 3 + penthouse * 22, depth * 0.72);
         else if (row < 2) {
           put('round', width * 0.25, height, 0, 4.3, 4.6, 4.3, 2);
           put('cone', width * 0.25, height + 4.6, 0, 4.3, 1.7, 4.3, 2);
@@ -687,9 +688,9 @@ function buildSkyline(scene) {
     }
     if (isNyc && nearNycWaterfront(x, z)) continue;
     made++;
-    const tall = Math.pow(r(), isNyc ? (hot ? 2.6 : 3.2) : hot ? 1.15 : 2.1), h = (isNyc ? 30 : 44) + tall * (cfg.top - 30) * (hot ? (isNyc ? 0.86 : 1.12) : (isNyc ? 0.4 : 0.72));
+    const tall = Math.pow(r(), isNyc ? (hot ? 1.55 : 2.3) : hot ? 1.15 : 2.1), h = (isNyc ? 36 : 44) + tall * (cfg.top - 30) * (hot ? (isNyc ? 1.02 : 1.12) : (isNyc ? 0.58 : 0.72));
     const needle = h > 110 && r() < (cfg.needle || 0.22);
-    const w = needle ? 20 + r() * 11 : (isNyc ? 18 + r() * 24 : 24 + r() * 32), d = needle ? w : (isNyc ? 17 + r() * 22 : 22 + r() * 28), a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
+    const w = needle ? 20 + r() * 11 : (isNyc ? 21 + r() * 26 : 24 + r() * 32), d = needle ? w : (isNyc ? 19 + r() * 24 : 22 + r() * 28), a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
     let pick = r(), style = 0; while (style < 3 && pick > mixW[style]) pick -= mixW[style++];
     T = { x, z, a, h, seed: r(), style };
     const form = r(), round = Math.min(w, d);
