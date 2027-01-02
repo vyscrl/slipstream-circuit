@@ -427,11 +427,12 @@ function buildWorld(scene, renderer, quality) {
   // ---------- street lamps ----------
   const pole = C(0x3c4146), housing = C(0x262b32), collar = C(0x64686b);
   const lg = mergeGeos([
-    new THREE.CylinderGeometry(0.07, 0.1, 9, 8).translate(0, 4.5, 0),
+    new THREE.CylinderGeometry(0.07, 0.1, 7.2, 8).translate(0, 3.6, 0),
     new THREE.CylinderGeometry(0.13, 0.19, 0.34, 8).translate(0, 0.32, 0),
     new THREE.BoxGeometry(0.38, 0.08, 0.38).translate(0, 0.19, 0),
     new THREE.BoxGeometry(0.075, 0.28, 0.012).translate(0, 1.0, 0.102),
-    new THREE.BoxGeometry(2.4, 0.1, 0.1).translate(-1.2, 9, 0),
+    // one swept swan neck from the pole out over the lane
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0, 7.2, 0), V3(-0.08, 8.15, 0), V3(-0.55, 8.82, 0), V3(-1.35, 9.1, 0), V3(-2.05, 9.06, 0)]), 16, 0.065, 7),
     new THREE.BoxGeometry(1.04, 0.14, 0.72).translate(-2.3, 8.94, 0),
     new THREE.BoxGeometry(0.79, 0.11, 0.58).translate(-2.3, 9.05, 0),
   ], [pole, housing, housing, collar, pole, housing, pole]);
