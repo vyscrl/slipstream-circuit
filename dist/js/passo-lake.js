@@ -92,6 +92,41 @@ if (typeof window.buildPassoSera === 'function') {
     return new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
   }
 
+  // one big summit standing where the road points as each lake opens, so the mountains are ahead and not only beside
+  function summit(at, seed) {
+    const road = {}, p = posAt(at, 0);
+    let x = 0, z = 0;
+    for (let d = 750; d <= 1700; d += 50) { // as near as it can stand without its foot crossing the road
+      x = p.x + p.tx * d; z = p.z + p.tz * d;
+      roadQuery(x, z, -1, road);
+      if (Math.abs(road.lat) > 330) break;
+    }
+    const r = localRand(seed), around = 40, up = 14, H = 330, pos = [], col = [], idx = [];
+    const rock = C(0x46525f), wood = C(0x1f2c1e), snow = C(0xeef2f8), haze = C(0x8ea6c4), c = new THREE.Color();
+    const ridge = Array.from({ length: around }, () => r());
+    for (let i = 0; i <= around; i++) {
+      const a = TAU * i / around, k = ridge[i % around];
+      for (let j = 0; j <= up; j++) {
+        const v = j / up; // foot to peak
+        const radius = 290 * Math.pow(1 - v, 0.85) * (0.75 + 0.55 * k + 0.16 * Math.sin(i * 2.3 + j * 1.9));
+        const y = H * Math.pow(v, 1.12) * (1 + 0.05 * Math.sin(i * 3.1 + j * 2.7) * (1 - v)) - 4;
+        pos.push(x + Math.cos(a) * radius, y, z + Math.sin(a) * radius);
+        c.copy(wood).lerp(rock, clamp((y - 45) / 50, 0, 1)).lerp(snow, clamp((y - 165 - 70 * k) / 35, 0, 1)).lerp(haze, 0.3 - 0.12 * v);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let i = 0; i < around; i++) for (let j = 0; j < up; j++) {
+      const a = i * (up + 1) + j, b = a + up + 1;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    const flat = g.toNonIndexed(); flat.computeVertexNormals();
+    return new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+  }
+
   window.buildPassoSera = (base => function (scene, b) {
     base(scene, b);
     const water = waterMaterial(), stones = [];
@@ -102,7 +137,7 @@ if (typeof window.buildPassoSera === 'function') {
         water.uniforms.uTime.value = performance.now() / 1000;
         if (W.sunDir) water.uniforms.uSun.value.copy(W.sunDir);
       };
-      scene.add(lake, massif(from, to, 7100 + k * 31));
+      scene.add(lake, massif(from, to, 7100 + k * 31), summit(from + 30, 7400 + k * 13));
       // the low dry-stone wall between the verge and the water
       for (let s = from + 14; s < to - 14; s += 2.4) stones.push(s);
     });
