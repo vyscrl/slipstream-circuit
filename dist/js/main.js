@@ -406,7 +406,10 @@ function updateCar(dt) {
   c.body.rotation.x = v.pitch; c.body.rotation.z = v.roll * (hover ? 2.2 : 1); c.body.position.y = (hover ? 0.4 + Math.sin(performance.now() / 420) * 0.035 : 0) + Math.abs(v.roll) * 0.1;
   c.root.updateMatrixWorld(true); c.body.localToWorld(headL.position.set(0, 0.7, 2)); c.body.localToWorld(headT.position.set(0, 0.4, 30));
   for (const w of c.wheels) {
-    w.steer.rotation.y = w.front ? v.steer : 0; w.spin.rotation.x = w.side > 0 ? v.wheelRot : -v.wheelRot;
+    w.steer.rotation.y = w.front ? v.steer : 0;
+    const travel = w.front ? v.frontWheelTravel : v.rearWheelTravel;
+    const radius = w.R > 0 ? w.R : v.p.wheelR;
+    w.spin.rotation.x = w.side * (travel / radius % TAU);
   }
   const ws = c.interior.wheelRim; ws.rotation.z = v.steer * 5.2 * 0 + steerSmooth * 1.6;
   { const e = c.spec.eye; tmpV.set(e[0] * 0.55, e[1] + 0.07, e[2] + 0.2); c.body.localToWorld(tmpV); cabinL.position.copy(tmpV); cabinL.intensity = camMode === 0 && state === 'drive' ? 0.75 + W.night * 0.25 : 0; }

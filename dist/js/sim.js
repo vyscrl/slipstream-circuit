@@ -21,7 +21,7 @@ class Vehicle {
     p.len = spec.zMax - spec.zMin; p.halfW = 0.95; this.perf = carPerf(spec);
   }
   reset(x, z, yaw) {
-    Object.assign(this, { x, z, yaw, hint: -1, vf: 0, vl: 0, r: 0, steer: 0, steerIn: 0, thr: 0, brk: 0, hb: 0, gear: 1, rpm: 900, cut: 0, ax: 0, ay: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, slipF: 0, slipR: 0, spin: 0, wheelRot: 0, reverse: false, onSurf: 0, inWater: 0, kick: 0, shift: 0, auto: true, assist: 2, boost: 0, lastGear: 1, hit: 0, lockup: 0, nitro: 0.35, boosting: 0, flick: 0, steerHold: 0, dh: 0, driftAng: 0, drifting: false, latG: 0, lonG: 0, beta: 0, drift: 0, dmix: 0, exitT: 0, hbPrev: false, ry: yaw });
+    Object.assign(this, { x, z, yaw, hint: -1, vf: 0, vl: 0, r: 0, steer: 0, steerIn: 0, thr: 0, brk: 0, hb: 0, gear: 1, rpm: 900, cut: 0, ax: 0, ay: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, slipF: 0, slipR: 0, spin: 0, frontWheelTravel: 0, rearWheelTravel: 0, reverse: false, onSurf: 0, inWater: 0, kick: 0, shift: 0, auto: true, assist: 2, boost: 0, lastGear: 1, hit: 0, lockup: 0, nitro: 0.35, boosting: 0, flick: 0, steerHold: 0, dh: 0, driftAng: 0, drifting: false, latG: 0, lonG: 0, beta: 0, drift: 0, dmix: 0, exitT: 0, hbPrev: false, ry: yaw });
     this.wx = 0; this.wz = 0; this.speed = 0;
   }
   step(dt, inp) {
@@ -85,7 +85,13 @@ class Vehicle {
     this.driftAng = this.beta;
     if (this.drifting) this.nitro = Math.min(1, this.nitro + dt * 0.08 * slide); // drifting refills the tank, as the tip says
     this.speed = Math.hypot(this.vx, this.vz);
-    this.wheelRot += this.vf / p.wheelR * dt;
+    // Accumulate rolling distance along each axle's heading. A held handbrake
+    // locks the rear tyres while the steered fronts keep rolling through a slide.
+    const frontHeading = this.yaw + this.steer;
+    const frontSpeed = this.vx * Math.sin(frontHeading) + this.vz * Math.cos(frontHeading);
+    const rearSpeed = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
+    this.frontWheelTravel += frontSpeed * dt;
+    this.rearWheelTravel += rearSpeed * dt * Math.max(0, 1 - this.hb * 1.25);
     const tp = clamp(-this.ax * 0.003, -0.05, 0.05), tr2 = clamp(this.ay * 0.0045 + (this.kick || 0), -0.09, 0.09);
     this.pitchV += ((tp - this.pitch) * 120 - this.pitchV * 14) * dt; this.pitch += this.pitchV * dt;
     this.rollV += ((tr2 - this.roll) * 120 - this.rollV * 13) * dt; this.roll += this.rollV * dt;
