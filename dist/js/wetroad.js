@@ -11,6 +11,14 @@ const REFL_TAP = `vec3 reflTap(vec2 uv, float bias){
   c = texture2D(tRefl, uv, -8.0).rgb; // the full-size pixel is usually sound
   return all(greaterThanEqual(c, vec3(0.0))) && all(lessThan(c, vec3(1000.0))) ? c : vec3(0.0);
 }
+// the streak's read, at a level of its own choosing; anything invalid goes the same way as above
+vec3 reflSoft(vec2 uv){
+#if __VERSION__ >= 300
+  vec3 c = texture2DLodEXT(tRefl, uv, 2.0).rgb;
+  if (all(greaterThanEqual(c, vec3(0.0))) && all(lessThan(c, vec3(1000.0)))) return c;
+#endif
+  return reflTap(uv, 2.3);
+}
 `;
 
 PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
@@ -30,27 +38,34 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     sh.uniforms.uDamp = DAMP;
     sh.fragmentShader = 'uniform float uDamp;\n' + sh.fragmentShader
       // water darkens asphalt a little, so the lights on it stand out; lane paint is lifted instead, or it drowns in the black
-      .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\ndiffuseColor.rgb *= 1.0 + mix(-0.14, 0.35, lane) * uDamp;\n#include <lights_physical_fragment>')
+      .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\nfloat soak = vnz(vRW.xz * vec2(0.55, 0.12) + 3.1);\ndiffuseColor.rgb *= 1.0 + mix(-0.18 - 0.3 * soak, 0.35, lane) * uDamp;\n#include <lights_physical_fragment>')
+      // the sky and street caught by the rough surface read as a grey veil: a water film throws that light down the road instead
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.6 * uDamp * (1.0 - water);')
+      // the same for the soft mirror: dim walls and sky nearly drop out of it, lamps and signs stay
+      .replace('gl_FragColor.rgb += min(rf, vec3(5.0))', 'rf = mix(rf, rf * smoothstep(0.02, 0.28, max(rf.r, max(rf.g, rf.b))), 0.7 * uDamp);\n    gl_FragColor.rgb += min(rf, vec3(5.0))')
       .replace('#include <tonemapping_fragment>', `if (uDamp > 0.01 && vRefl.w > 0.0) {
     // broad damp patches, broken along the road by the stones in the surface
     float patchy = smoothstep(0.24, 0.72, vnz(vRW.xz * 0.11 + 7.3) * 0.7 + vnz(vRW.xz * 0.47) * 0.3);
     float film = mix(0.22, 1.0, max(patchy, water));
     float stone = vnz(vRW.xz * 7.0);
+    float ripple = vnz(vRW.xz * vec2(5.0, 1.6)); // short broken dashes along the road
     vec2 duv = vRefl.xy / vRefl.w;
     float grainy = smoothstep(6.0, 26.0, distance(cameraPosition, vRW)); // close to the camera the stones are big enough to read as smears
     duv.x += (stone - 0.5) * 0.005 * (1.0 - water) * grainy + sin(vRW.z * 3.1 + vRW.x * 2.3 + uReflT * 2.0) * 0.0004;
-    float reach = 0.15 * (1.0 - 0.7 * water); // pools stay sharp, damp stone smears the light toward the eye
+    float reach = 0.13 * (1.0 - 0.7 * water); // pools stay sharp, damp stone smears the light toward the eye
     vec3 streak = vec3(0.0); float total = 0.0;
     for (int i = 0; i < 5; i++) { // few taps from a small mip: this runs over most of the screen at Retina
       float k = (float(i) - 2.0 + (stone - 0.5) * 0.3) / 2.2;
-      float wk = 1.0 - 0.7 * abs(k);
-      vec3 s = reflTap(clamp(duv + vec2(0.0, k * reach), vec2(0.002), vec2(0.998)), 2.3);
-      streak += max(min(s, vec3(6.0)) - 0.16, 0.0) * wk; total += wk; // only lights leave a trail; the road stays black
+      float wk = 1.0 - 0.7 * min(abs(k), 1.0);
+      // a fixed mip, soft enough that the five taps overlap into one streak, and no ringing from the stones' jitter on the level
+      vec3 s = reflSoft(clamp(duv + vec2(0.0, k * reach), vec2(0.002), vec2(0.998)));
+      s = min(s, vec3(6.0)); float l = max(s.r, max(s.g, s.b));
+      streak += s * smoothstep(0.07, 0.55, l) * wk; total += wk; // a soft knee, not a subtraction: lamps and signs lead, lit windows follow, the dark stays black
     }
     float dcos = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
     float sheen = 0.16 + 0.84 * pow(1.0 - dcos, 3.0);
     float side = smoothstep(0.0, 0.06, min(duv.x, 1.0 - duv.x));
-    gl_FragColor.rgb += streak / total * sheen * film * side * uDamp * (0.93 + 0.15 * stone * grainy) * (1.0 - 0.65 * lane);
+    gl_FragColor.rgb += streak / total * 1.3 * (0.7 + 0.6 * ripple) * sheen * film * side * uDamp * (0.93 + 0.15 * stone * grainy) * (1.0 - 0.65 * lane);
   }
   gl_FragColor.rgb += diffuseColor.rgb * lane * 0.09 * uDamp; // road paint is retroreflective: it must read on a black wet road
 #include <tonemapping_fragment>`);
