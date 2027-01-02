@@ -119,14 +119,19 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0, cmParty = 0.0; vec3 
   weather *= mix(0.84, 1.07, smoothstep(0.18, 0.83, stucco)) * (1.0 - 0.13 * smoothstep(0.54, 0.85, runoff));
   ` : ''}
   diffuseColor.rgb *= tx.rgb * mix(weather, 1.0, cmGlass);
-  if (vTag.y > 999.0 && vWp.y > vFh.y + 0.3) { // a blank party wall gets a few columns of windows, some lit
+  if (vTag.y > 999.0 && cmGlass < 0.01 && vWp.y > vFh.y + 0.3) { // a blank party wall gets a few columns of windows, some lit
     float storey = max(vFh.x, 2.6), u = dot(vWp.xz, normalize(vec2(-vWn.z, vWn.x))) / 3.1, up = (vWp.y - vFh.y) / storey;
     vec2 f = vec2(fract(u), fract(up));
     float has = step(0.45, ch(vec2(floor(u) * 7.3 + vTag.w * 31.0, 3.1)));
-    float frame = has * step(0.28, f.x) * step(f.x, 0.72) * step(0.22, f.y) * step(f.y, 0.82), pane = has * step(0.31, f.x) * step(f.x, 0.69) * step(0.26, f.y) * step(f.y, 0.78);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5, frame);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.026, 0.036), pane);
-    cmParty = pane * step(0.74, ch(vec2(floor(u) * 3.1 + vTag.w * 11.0, floor(up) * 5.7))) * (1.0 - 0.5 * step(0.46, f.y) * step(f.y, 0.5));
+    vec2 feather = clamp(fwidth(vec2(u, up)), vec2(0.003), vec2(0.18));
+    vec2 edge = abs(f - vec2(0.5, 0.52));
+    vec2 rimMask = 1.0 - smoothstep(vec2(0.22, 0.30) - feather, vec2(0.22, 0.30) + feather, edge);
+    vec2 glassMask = 1.0 - smoothstep(vec2(0.19, 0.26) - feather, vec2(0.19, 0.26) + feather, edge);
+    float frame = has * rimMask.x * rimMask.y, pane = has * glassMask.x * glassMask.y;
+    float sash = 1.0 - smoothstep(0.018, 0.018 + feather.y, abs(f.y - 0.48));
+    diffuseColor.rgb *= 1.0 - 0.42 * frame;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.024, 0.031, 0.043), vec3(0.060, 0.069, 0.078), sash), pane);
+    cmParty = pane * step(0.74, ch(vec2(floor(u) * 3.1 + vTag.w * 11.0, floor(up) * 5.7))) * (1.0 - 0.8 * sash);
   }
   ${W.map.city === 'nyc' ? `float entranceShade = mix(0.81, 1.0, smoothstep(0.35, 3.9, vWp.y));
   diffuseColor.rgb *= mix(entranceShade, 1.0, cmGlass);` : ''}
