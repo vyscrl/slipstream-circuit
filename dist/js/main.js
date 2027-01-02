@@ -16,13 +16,15 @@ const QUALITY = { shadow: QS.get('q') === 'low' ? 1024 : 2048 };
 const PR_MIN = 0.65;
 const ultra = () => QS.get('q') === 'ultra' || OPT.quality === 'ultra';
 const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (innerWidth * innerHeight))); // 7x the pixels of AUTO, drawn above screen size and scaled down
-  const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
+  const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.8e6, 1.75]; const density = window.devicePixelRatio || 1;
+  const ceiling = OPT.quality === 'auto' ? Math.max(1.15, density) : density;
+  return Math.max(PR_MIN, Math.min(ceiling, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
 // Auto starts where it last held 60, or at 1.1 the first time: dropping from the top stutters the first seconds
 let prKept = 1.1; try { prKept = clamp(+localStorage.getItem('visceralPr') || 1.1, 1, 2); } catch (e) {}
-let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, prKept) : prMax;
+let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, prKept, window.devicePixelRatio || 1) : prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', () => { tried = null; held = 0; prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
+addEventListener('resize', () => { probeRatio = 0; tried = null; held = 0; prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 // ask for the chosen car and its cabin before the street asks for its own files, so the menu is not kept waiting behind them
 { const m = (CAR_SPECS[QS.has('car') ? +QS.get('car') : CAR_SPECS.findIndex(s => s.id === 'enzo')] || {}).model;
@@ -556,6 +558,7 @@ const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vect
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
 let calm = 0, backoff = 16, probing = false, warming = true;
+let probeRatio = 0;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
 let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
@@ -597,17 +600,22 @@ function frame(now) {
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
     // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
+    const previousRatio = triedFor === OPT.quality && pr > probeRatio ? probeRatio : 0;
+    probeRatio = 0;
     if (triedFor !== OPT.quality) { tried = null; held = 0; triedFor = OPT.quality; }
     if (held > 0) held--;
     if (tried && ms <= 17.9) tried = null;
     else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = Math.min(prMax, tried.pr); resize(); held = 60; } tried = null; }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
-    else if (ms > 17.9 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // about two dropped frames a window; the slow climb below is what stops resize() thrashing
+    else if (previousRatio && ms > 17.1) {
+      pr = Math.min(prMax, previousRatio); resize();
+      backoff = Math.min(128, backoff * 2); probing = false; calm = 0;
+    } else if (ms > 17.9 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // about two dropped frames a window; the slow climb below is what stops resize() thrashing
       if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 26 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && !held && ++calm >= backoff))) {
-      if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
+      if (pr < prMax) { probeRatio = pr; pr = Math.min(prMax, pr + 0.05); resize(); } else if (lean) lean = false; else post.setSamples(2);
       probing = true; calm = 0;
     } else {
       probing = false;
