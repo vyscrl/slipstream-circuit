@@ -326,6 +326,7 @@ function buildPedestrians(scene) {
 }
 
 function updatePedestrians(dt, view, ps) {
+  if (W.map.passo) return; // an empty mountain pass
   if (!crowd.requested) loadPedestrians();
   const { umbrellas, backpacks, bags, shadows, casts, pose, avatars, bone, local } = crowd;
   const rain = CY.rain > 0.05;

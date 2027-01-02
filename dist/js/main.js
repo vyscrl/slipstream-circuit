@@ -169,41 +169,22 @@ function raceSelectedCar() {
 function updateMenu() {
   const index = garageCarIndex(), s = CAR_SPECS[index], P = carPerf(s);
   const paintIndex = garageCar ? 0 : cur.paintIdx;
-  $('carMaker').textContent = makerOf(s); $('carName').textContent = modelOf(s); $('carCount').textContent = `${index + 1} / ${CAR_SPECS.length}`; $('carTag').textContent = s.credit ? `${s.tag}  ·  ${s.credit}` : s.tag;
+  const at = ROSTER.indexOf(index);
+  $('carMaker').textContent = makerOf(s); $('carName').textContent = modelOf(s); $('carCount').textContent = at < 0 ? '' : `${at + 1} / ${ROSTER.length}`; $('carTag').textContent = s.tag;
   const stat = (id, v, value, f) => { $(id).style.width = Math.round(clamp(v, 0.04, 1) * 100) + '%'; SHOW.goal[id] = { v: value, f }; };
   stat('stTop', (P.topMph - 135) / 150, P.topMph, v => Math.round(v) + ' mph'); stat('stAcc', (7.2 - P.zeroSixty) / 5, P.zeroSixty, v => v.toFixed(1) + ' s'); stat('stPow', P.hp / 1000, P.hp, v => Math.round(v) + ' hp'); stat('stGrip', (P.lb - 1500) / 3500, P.lb, v => Math.round(v / 10) * 10 + ' lb');
   $('paintRow').innerHTML = ''; s.paints.forEach((pt, i) => { const b = document.createElement('button'); b.className = 'sw' + (i === paintIndex ? ' on' : ''); b.style.background = '#' + pt.c.toString(16).padStart(6, '0'); b.title = pt.n; b.onclick = () => { flushGarageCar(); setPaint(cur, i); updateMenu(); }; $('paintRow').appendChild(b); });
   $('paintName').textContent = s.paints[paintIndex].n;
 }
-// the garage is browsed by maker; arrows step through whatever group is showing
-const BRANDS = [['All', () => true], ['BMW', /BMW/], ['Mercedes', /Mercedes/], ['Porsche', /Porsche/], ['Ferrari', /Ferrari/], ['Lamborghini', /Lamborghini/], ['McLaren', /McLaren/], ['Japan', /Toyota|Nissan|Mazda|Honda|Acura/], ['USA', /Chevrolet|Corvette|Ford|Dodge/], ['More', null]].map(([name, test]) => ({ name, test }));
-const inBrand = (b, s) => { if (typeof b.test === 'function') return true; if (b.test) return b.test.test(s.name); return !BRANDS.slice(1, -1).some(o => o.test.test(s.name)); };
-let brand = BRANDS[0];
-const groupOf = () => CAR_SPECS.map((s, i) => i).filter(i => inBrand(brand, CAR_SPECS[i]));
-function stepCar(d) { const g = groupOf(), at = g.indexOf(garageCarIndex()); queueGarageCar(g[at < 0 ? 0 : (at + d + g.length) % g.length], d); }
-function showBrand(b) {
-  brand = b; [...$('brands').children].forEach((el, k) => el.classList.toggle('on', BRANDS[k] === b));
-  [...$('strip').children].forEach((el, i) => el.classList.toggle('hide', !inBrand(b, CAR_SPECS[i])));
-  const g = groupOf(); if (!g.includes(garageCarIndex())) queueGarageCar(g[0], 1); else showSelection();
-}
-// Update the controls immediately and center the final card once per frame.
+// the garage offers only the cars whose models hold up in close-up; car=N in the URL still reaches the rest
+const ROSTER = ['enzo', 'sf90', 'f488', 'sian', 'countach', 'aventador', 'p1', 'm570', 'gt3', 'db11', 'r8', 'c8', 'amgbs', 'm8', 'supra', 'r34', 'kenmeri', 'mustang']
+  .map(id => CAR_SPECS.findIndex(s => s.id === id)).filter(i => i >= 0);
+const nextCar = (from, d) => { const at = ROSTER.indexOf(from); return ROSTER[at < 0 ? 0 : (at + d + ROSTER.length) % ROSTER.length]; };
+function stepCar(d) { queueGarageCar(nextCar(garageCarIndex(), d), d); }
+// Update the controls immediately.
 function showSelection() {
   updateMenu();
   document.querySelector('.car').classList.add('in');
-  const strip = $('strip'), cards = strip.children;
-  for (let i = 0; i < cards.length; i++) {
-    const active = i === garageCarIndex();
-    cards[i].classList.toggle('on', active);
-    cards[i].setAttribute('aria-pressed', String(active));
-  }
-  if (selectionFrame) return;
-  selectionFrame = requestAnimationFrame(() => {
-    selectionFrame = 0;
-    const card = cards[garageCarIndex()];
-    if (!card?.offsetWidth) return;
-    strip.scrollTo({ left: card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2, behavior: centeredCar ? 'smooth' : 'auto' });
-    centeredCar = true;
-  });
 }
 
 // maps are built once per page: load the picked one and drive straight off
@@ -262,7 +243,7 @@ addEventListener('keydown', e => {
     case 'KeyF': fpsOn = !fpsOn; break;
     case 'KeyP': if (post) { post.ok = !post.ok; renderer.toneMapping = post.ok ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(mm => mm.needsUpdate = true); }); toast('Effects ' + (post.ok ? 'ON' : 'OFF')); } break;
     case 'KeyC': look.back = true; break;
-    case 'Tab': e.preventDefault(); selectCar(carIdx + 1, null); toast(cur.spec.name); break;
+    case 'Tab': e.preventDefault(); selectCar(nextCar(carIdx, 1), null); toast(cur.spec.name); break;
     case 'KeyB': setPaint(cur, (cur.paintIdx + 1) % cur.spec.paints.length); toast(cur.spec.paints[cur.paintIdx].n); break;
   }
 });
@@ -315,29 +296,9 @@ function setPause(p) {
   paused = p; $('pause').classList.toggle('hide', !p); if (p) { snd.ok && snd.ac.suspend(); } else { snd.resume(); } }
 function changeMap(d) { try { localStorage.setItem('visceralMap', MAPS[(MAP_IDX + d + MAPS.length) % MAPS.length].id); } catch (e) {} const q = new URLSearchParams(location.search); q.delete('map'); q.delete('tod'); q.set('car', carIdx); location.search = q.toString(); }
 $('loading') && (document.querySelector('.sub').textContent = W.map.name.toUpperCase());
-MAPS.forEach((mp, i) => { const b = document.createElement('button'); b.className = 'map' + (i === MAP_IDX ? ' on' : ''); b.style.setProperty('--art', mp.art); b.innerHTML = `<b>${mp.name}</b><small>${mp.blurb}</small>`; b.onclick = () => { if (i !== MAP_IDX) changeMap(i - MAP_IDX); }; $('maps').appendChild(b); });
-function showAll(on) {
-  $('allCars').classList.toggle('hide', !on); if (!on) return;
-  $('allList').innerHTML = '';
-  CAR_SPECS.forEach((s, i) => { const b = document.createElement('button'), P = carPerf(s); if (i === garageCarIndex()) b.className = 'on'; b.innerHTML = `${s.name}<small>${P.hp} hp  ·  ${P.topMph} mph</small>`; b.onclick = () => { queueGarageCar(i); showAll(false); }; $('allList').appendChild(b); });
-}
-CAR_SPECS.forEach((s, i) => {
-  const b = document.createElement('button'), at = (window.THUMBS || { ids: [] }).ids.indexOf(s.id); b.className = 'card';
-  b.innerHTML = `<i></i><small>${makerOf(s)}</small><b>${modelOf(s)}</b>`;
-  if (at >= 0) { const T = window.THUMBS, rows = Math.ceil(T.ids.length / T.cols); Object.assign(b.firstChild.style, { backgroundImage: `url(${T.src})`, backgroundSize: `${T.cols * 100}% ${rows * 100}%`, backgroundPosition: `${(at % T.cols) / (T.cols - 1) * 100}% ${Math.floor(at / T.cols) / (rows - 1) * 100}%` }); }
-  b.onclick = () => { if (i !== garageCarIndex() && !stripDragged) queueGarageCar(i); }; $('strip').appendChild(b);
-});
-BRANDS.forEach(b => { const el = document.createElement('button'); el.textContent = b.name; if (b === brand) el.className = 'on'; el.onclick = () => showBrand(b); $('brands').appendChild(el); });
-// drag the strip to flick through it
-let stripDragged = false;
-{ const st = $('strip'); let x0 = null, left = 0;
-  st.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { x0 = e.clientX; left = st.scrollLeft; stripDragged = false; } });
-  addEventListener('pointermove', e => { if (x0 == null) return; if (Math.abs(e.clientX - x0) > 6) { stripDragged = true; st.scrollLeft = left - (e.clientX - x0) * 1.3; } });
-  addEventListener('pointerup', () => { x0 = null; setTimeout(() => { stripDragged = false; }, 0); });
-}
+let showAll = () => {}; // the garage lives in menu-plus.js
 DENSITY.forEach(([name, n], i) => { const b = document.createElement('button'); b.textContent = name; if (i === density) b.className = 'on'; b.onclick = () => { density = i; traffic.setDensity(n); [...$('traffic').children].forEach((c, k) => c.classList.toggle('on', k === i)); try { localStorage.setItem('visceralTraffic', i); } catch (e) {} }; $('traffic').appendChild(b); });
-$('strip').addEventListener('wheel', e => { e.preventDefault(); $('strip').scrollLeft += e.deltaX + e.deltaY; }, { passive: false });
-$('btnAll').onclick = () => showAll(true); $('btnAllClose').onclick = () => showAll(false);
+$('btnAll').onclick = () => showAll(true);
 $('btnDrive').onclick = raceSelectedCar; $('btnPrev').onclick = () => stepCar(-1); $('btnNext').onclick = () => stepCar(1);
 $('btnTouchPause').onclick = () => setPause(true);
 $('btnResume').onclick = () => setPause(false);
@@ -768,7 +729,7 @@ function buildStreet() {
   });
 }
 function warmUp() {
-  if (W.map.canyon && !crowd.requested) loadPedestrians();
+  if (W.map.canyon && !W.map.passo && !crowd.requested) loadPedestrians();
   if (!shotAuto) snd.init(); // building the audio graph costs 0.2 s: pay it here, not on RACE (it stays silent until then)
   whenArrived(false, () => {
     if (streetBuilding) return;

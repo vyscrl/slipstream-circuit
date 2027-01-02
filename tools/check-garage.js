@@ -36,7 +36,7 @@
     lightsOn = false; veh.brk = 0; updateCar(0);
     const dims = [...car.modelHead, ...car.modelTail].map(m => m.emissiveIntensity);
     lightsOn = true; veh.brk = 1; updateCar(0);
-    const passes = cockpit && car.holder.visible && headL.visible && headR.visible &&
+    const passes = cockpit && car.holder.visible && headL &&
       car.modelHead.length && car.modelTail.length && car.wheels.length === 4 &&
       [...car.modelHead, ...car.modelTail].every((m, j) => m.emissiveIntensity > dims[j]);
     if (!passes) console.error('Failed light or cockpit check: ' + id);

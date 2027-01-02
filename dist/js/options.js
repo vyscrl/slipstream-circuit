@@ -19,6 +19,8 @@ function loadingFor(id) {
   const map = MAPS.find(m => m.id === id), tips = ['Shift boosts. Drifting and drafting refill the tank.', 'A crash never ends a run. It only breaks the clean streak.', 'V changes the view, M the radio.', 'Space pulls the handbrake.', 'Each map has its own sky, light and weather.'];
   const name = document.getElementById('loadMap'), tip = document.getElementById('loadTip');
   if (map && name) name.textContent = map.name;
+  const box = document.getElementById('loading');
+  if (map && box) box.style.setProperty('--shot', `url("${new URL(`routes/${map.id}.jpg`, document.baseURI).href}")`);
   if (tip) tip.textContent = tips[Math.floor(Math.random() * tips.length)];
 }
 loadingFor(MAPS[MAP_IDX].id);

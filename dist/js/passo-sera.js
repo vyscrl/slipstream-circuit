@@ -220,7 +220,7 @@
       c.translate(0, 5.2 + k * 2.45, 0);
       layers.push(c);
     }
-    return mergeGeos(layers);
+    return mergeTextured(layers);
   }
 
   function makeLeafCardCluster(count, spread, yBase, ySpread, seed) {
@@ -236,7 +236,17 @@
       g.translate(Math.cos(a) * rad, yBase + (r() - 0.35) * ySpread, Math.sin(a) * rad);
       cards.push(g);
     }
-    return mergeGeos(cards);
+    return mergeTextured(cards);
+  }
+
+  // mergeGeos drops texture coordinates, and every leaf card and canopy here is textured
+  function mergeTextured(list) {
+    const flat = list.map(g => g.index ? g.toNonIndexed() : g), out = mergeGeos(flat);
+    const uv = new Float32Array(flat.reduce((n, g) => n + g.attributes.uv.count, 0) * 2);
+    let o = 0;
+    for (const g of flat) { uv.set(g.attributes.uv.array, o); o += g.attributes.uv.count * 2; }
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return out;
   }
 
   function roadCurvature(s) {
@@ -283,7 +293,7 @@
     b.def('ps_chevPole', new THREE.CylinderGeometry(0.045, 0.055, 2.0, 8), postMat);
     b.def('ps_chev', new THREE.PlaneGeometry(0.76, 0.76), chevMat);
     b.def('ps_rock', new THREE.IcosahedronGeometry(1, 1).scale(1.25, 0.85, 1.05), rockMat, { recv: true });
-    b.def('ps_cliff', new THREE.BoxGeometry(1, 1, 1), rockMat, { recv: true });
+    b.def('ps_cliff', new THREE.BoxGeometry(1, 1, 1), rockMat.clone(), { recv: true });
     b.def('ps_pineTrunk', new THREE.CylinderGeometry(0.14, 0.34, 14, 8), pineBarkMat, { recv: true });
     b.def('ps_pineCrown', makeSpruceCanopy(), spruceLeafMat, { recv: true });
     b.def('ps_birchTrunk', new THREE.CylinderGeometry(0.11, 0.22, 13, 8), birchBarkMat, { recv: true });
