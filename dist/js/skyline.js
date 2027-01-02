@@ -140,35 +140,38 @@ void main(){
   float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
   vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
-  float win=step(0.08,uNight)*(0.42+uNight*2.65)*mix(1.0,0.94,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines crisp & sparkling
-  vec3 lights=lampC*pane*on*win*(0.72+0.82*h21(id*1.7+seed))*(1.0-roof);
-  float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.76,clamp(wx*2.0-0.4,0.0,1.0));
-  lights*=bay*1.38*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
+  float win=step(0.08,uNight)*(0.28+uNight*1.18)*mix(1.0,0.68,smoothstep(0.35,1.6,max(wx,wy))); // realistic lit windows that keep mullions & spandrels legible
+  vec3 lights=lampC*pane*on*win*(0.62+0.78*h21(id*1.7+seed))*(1.0-roof);
+  float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.72,clamp(wx*2.0-0.4,0.0,1.0));
+  lights*=bay*1.08*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
   vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
-  float keep=glassTower>0.5?min(0.22+1.25*share,0.62):share*1.32;
+  float keep=glassTower>0.5?min(0.18+1.05*share,0.48):share*1.15;
   float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.38*office));
   gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
   vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.72,0.44),vec3(0.84,0.93,1.0),step(1.0-0.16-0.32*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
-  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.18:1.42)*(1.0-roof)*(1.0-mech),uPhoto);
+  lights=mix(lights,glow*gate*win*(glassTower>0.5?0.88:1.05)*(1.0-roof)*(1.0-mech),uPhoto);
   // whole floor blocks go dark and no two towers burn alike
-  lights*=mix(0.32,1.18,step(0.32,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.62+0.68*s3);
+  lights*=mix(0.22,1.08,step(0.36,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.56+0.68*s3);
+  // Strong dark structural spandrel bands + subtle floor-by-floor tonal relief so facades read as textured architecture
+  float spandrel=1.0-0.42*pulse(y/3.8,0.0,0.22,fwidth(y/3.8));
+  c*=spandrel;
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
-  c*=0.52+0.48*smoothstep(3.0,16.0,y);
+  c*=0.48+0.52*smoothstep(3.0,18.0,y);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
   float lobby=(1.0-smoothstep(4.5,8.2,y))*smoothstep(3.4,4.2,y)*(1.0-roof);
-  float storeOn=step(0.62,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
+  float storeOn=step(0.66,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
   vec3 lobbyCol=mix(vec3(0.95,0.66,0.36),uCrown,step(0.76,fract(seed*17.0))*0.45);
-  lights+=lobbyCol*lobby*storeOn*uNight*0.24;
+  lights+=lobbyCol*lobby*storeOn*uNight*0.18;
 
   // ---- crown light, architectural edge fins, and media walls ----
   float crownH=mix(2.6,10.5,s3);
   float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.8,y)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*1.45;
+  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*0.72;
   // Crisp vertical LED corner accent fins on modern glass towers
-  float fin=step(0.76,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
+  float fin=step(0.78,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
   float finEdge=step(abs(vFace.x),1.5);
-  lights+=uCrown*fin*finEdge*uNight*0.72;
+  lights+=uCrown*fin*finEdge*uNight*0.36;
   if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
@@ -197,11 +200,11 @@ void main(){
   vec3 T=max(exp(-d*dens*vec3(0.84,1.0,1.16)),vec3(0.18));
   float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
   vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72)+uSun*mie*0.26*day;
-  c=c*T*0.88+air*(1.0-T);
+  c=c*T*0.94+air*(1.0-T);
   // Subtle warm/city-tinted horizon mist rising off the streets around the base of distant towers
   float baseMist=exp(-max(y,0.0)*0.028)*smoothstep(220.0,780.0,d)*uNight;
-  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.65;
-  c+=lights*mix(vec3(1.0),T,0.18);
+  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52;
+  c+=lights*mix(vec3(1.0),T,0.52);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>

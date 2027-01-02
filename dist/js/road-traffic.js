@@ -150,8 +150,9 @@ class RoadFleet {
       return mesh;
     };
     // road cars carry their own textured wheel near the camera and share a plain one beyond it
+    // wheels sit inside fenders above the contact shadow, so skipping wheel shadow-casting saves 4-12x shadow draws per vehicle
     const rim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.35 });
-    this.wheels = [true, false].map(near => batch(trafficWheel(near), rim, capacity * 8, near));
+    this.wheels = [true, false].map(near => batch(trafficWheel(near), rim, capacity * 8, false));
     this.road = {};
     for (const [name, data] of Object.entries(TRAFFIC_BODIES)) {
       const cleanUrus = name === 'urus';
@@ -211,7 +212,7 @@ class RoadFleet {
     });
     const maxWheels = Math.max(4, data.axles.length * 2);
     set.wheels = [data.wheel, data.wheelFar].map((level, i) =>
-      i === 1 && sharedFarWheel ? sharedFarWheel : map && level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, i === 0) : null);
+      i === 1 && sharedFarWheel ? sharedFarWheel : map && level[0] > 0 ? batch(heavyGeometry(level, 0, 10000), rim, capacity * maxWheels, false) : null);
     return set;
   }
   addHeavy(batch, capacity) {
