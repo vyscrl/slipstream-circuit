@@ -261,6 +261,10 @@ function holoBoard(scene, s, lat, w, y, k, batch) {
   addBox(batch.trim, w + 0.62, 0.12, 0.58, 0, y + h + 0.22, -0.14); // top drip cap
   addBox(batch.trim, w + 0.62, 0.12, 0.88, 0, y - 0.26, 0.14);     // lower service catwalk ledge
   addBox(batch.steel, w * 0.9, h * 0.72, 0.22, 0, y + h / 2, -0.5); // rear power cabinet
+  // its back is braced steel with service hatches, not a blank black slab
+  for (const v of [0.04, 0.5, 0.96]) addBox(batch.trim, w + 0.4, 0.1, 0.08, 0, y + h * v, -0.64);
+  for (let i = 0; i <= 5; i++) addBox(batch.trim, 0.09, h + 0.4, 0.08, -w * 0.48 + w * 0.96 * i / 5, y + h / 2, -0.66);
+  for (const u of [-w * 0.24, w * 0.24]) for (let i = 0; i < 4; i++) addBox(batch.trim, w * 0.22, 0.045, 0.05, u, y + h * 0.22 + i * 0.16, -0.63); // vents
   // Subtle linear luminaire arms above wide boards
   if (w >= 9.5) for (const u of [-w * 0.34, 0, w * 0.34]) {
     addBox(batch.trim, 0.08, 0.08, 1.05, u, y + h + 0.34, 0.36);
