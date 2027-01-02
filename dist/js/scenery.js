@@ -75,6 +75,7 @@ const leafClusterTexture = () => canvasTex(512, 512, (x, w, h) => {
 }, { repeat: false, aniso: 4 });
 
 function buildScenery(scene) {
+  if (W.map.passo) return;
   const b = kitBuilder(scene), r = localRand(91177), R = (a, c) => a + (c - a) * r(), pick = a => a[(r() * a.length) | 0];
   const std = o => new THREE.MeshStandardMaterial(o), basic = o => new THREE.MeshBasicMaterial(o), lit = (x, y, z) => basic({ color: new THREE.Color(x, y, z) });
   const box = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1);

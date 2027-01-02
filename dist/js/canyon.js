@@ -511,6 +511,30 @@ function buildCanyon(scene) {
   const look = lookFor(), has = defStreetscape(b, plane);
   const tints = (look.tints || ['#ffffff', '#d8d2c6', '#aebbc0', '#d6b8a4', '#b4c4b8', '#e6d4b2']).map(c => new THREE.Color(c));
   const BW = 3.2, FH = 3.4, BASE = 3.8;
+  CY.parked = [];
+  if (W.map.passo) {
+    if (typeof buildPassoSera === 'function') buildPassoSera(scene, b);
+    const beam = col => new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Color(col[0], col[1], col[2]) }, uInt: { value: 0.08 } } });
+    b.def('beam', new THREE.CylinderGeometry(0.06, 1, 1, 16, 1, true), beam([1.0, 0.78, 0.44]), { order: 7, fx: true });
+    b.def('spill', new THREE.CylinderGeometry(0.1, 1, 1, 12, 1, true), beam([0.65, 0.72, 0.85]), { order: 7, fx: true });
+    b.finish(CM.fallback);
+    for (const c of CY.chunks) c.g.traverse(o => { if (o.isInstancedMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); } });
+    CY.neon = { a: [b.mat('tubeR'), b.mat('tubeA')], b: [b.mat('tubeC')], s: [], beamA: b.mat('beam'), beamB: b.mat('spill') };
+    CY.neon.s.forEach(m => { m.userData.base = m.color.clone(); });
+    CY.key = new THREE.PointLight(0xffcf88, 1.35, 14, 1.4); scene.add(CY.key);
+    CY.lights = [0, 1, 2, 3].map(() => { const p = new THREE.PointLight(0xffc070, 0.8, 28, 1.6); scene.add(p); return p; });
+    buildHeadBeams(scene);
+    const capacity = MAX_SEEN + CY.parked.length;
+    CY.moving = new Fleet(scene, capacity, TRAFFIC_TYPES.length, true);
+    CY.road = new RoadFleet(scene, capacity);
+    buildGlows(scene);
+    new THREE.TextureLoader().load(PHOTO.night_env.map, t => {
+      t.encoding = THREE.sRGBEncoding; const pm = new THREE.PMREMGenerator(W.renderer); CY.envRT = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); regenEnv();
+    });
+    CY.refl = new PlanarMirror();
+    W.envExtras = [];
+    return;
+  }
   buildParked(); // first, so street furniture can keep clear of the parked cars
   for (const side of [-1, 1]) {
     let s = 0;
@@ -666,6 +690,7 @@ const THEMES = {
   hongkong: { tod: 10, a: [4.8, 0.3, 1.4], b: [0.2, 3.8, 3.0], s: [1.2, 0.9, 1.3], grade: 0.4 },
   sydney: { tod: 5, a: [4.6, 1.8, 0.7], b: [0.3, 2.8, 4.0], s: [1.05, 1.0, 1.1], grade: 0.15 },
   miami: { tod: 16, a: [5.0, 0.35, 1.9], b: [0.2, 3.8, 3.8], s: [1.2, 0.95, 1.2], grade: 0.15 },
+  passosera: { tod: 18, a: [3.2, 2.2, 1.1], b: [1.1, 1.4, 1.9], s: [1.05, 0.98, 0.88], grade: 0.12 },
 };
 const _ca = new THREE.Color(), _cb = new THREE.Color();
 // street planting: trees.js supplies this; signs.js, citylife.js and skyline.js wrap it

@@ -414,6 +414,7 @@ function roadClearance(x, z) {
 }
 
 function buildSkyline(scene) {
+  if (W.map.passo) return;
   const cfg = FAR_CITY[W.map.theme] || FAR_CITY.rain, mixW = FAR_MIX[W.map.theme] || FAR_MIX.rain, r = localRand(2718);
   let cx = 0, cz = 0; for (const p of W.P) { cx += p[0]; cz += p[1]; } cx /= W.P.length; cz /= W.P.length;
   let reach = 0; for (const p of W.P) reach = Math.max(reach, Math.hypot(p[0] - cx, p[1] - cz));

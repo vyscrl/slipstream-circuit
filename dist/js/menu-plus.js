@@ -472,14 +472,9 @@
   const row = (label, hint, control) => { const r = el('div', 'opt-row'), l = el('div', '', label); if (hint) l.append(el('small', '', hint)); r.append(l, control); return r; };
   const choice = (name, items, after) => seg(items, OPT[name], v => { OPT[name] = v; OPT.save(); after && after(v); });
   const onOff = (name, after) => choice(name, [[true, 'ON'], [false, 'OFF']], after);
-  const time = el('select'); time.setAttribute('aria-label', 'Time of day');
-  time.append(new Option('Route default', 'route'), ...TODS.map((t, i) => new Option(t.name, i)));
-  time.value = OPT.time;
-  time.onchange = () => { OPT.time = time.value; OPT.save(); todIdx(OPT.tod() ?? W.map.tod); };
   const done = el('button', 'b done', 'DONE'); done.type = 'button'; done.onclick = () => dialog.close();
   dialog.append(el('h2', '', 'OPTIONS'),
     row('GRAPHICS', 'Auto holds 60 fps; 7x is sharpest and much slower', choice('quality', [['smooth', 'PERFORMANCE'], ['auto', 'AUTO'], ['sharp', 'SHARP'], ['ultra', 'ULTRA 7X']], () => { prMax = pixelCap(); pr = prMax; lean = OPT.quality === 'smooth'; bare = lean; calm = adaptT = adaptSum = 0; backoff = 8; probing = false; if (post) post.setSamples(OPT.quality === 'smooth' ? 0 : 2); resize(); })),
-    row('TIME & WEATHER', 'Any route, any sky', time),
     row('CAMERA', 'V swaps while driving', choice('camera', [['auto', 'AUTO'], ['0', 'COCKPIT'], ['1', 'HOOD'], ['2', 'CHASE'], ['3', 'FAR']])),
     row('UNITS', '', choice('units', [['mph', 'MPH'], ['kmh', 'KM/H']], v => { units = v === 'mph' ? 1 : 0; })),
     row('VOLUME', '', choice('volume', [[0, 'MUTE'], [0.4, 'LOW'], [1, 'NORMAL'], [1.5, 'LOUD']], v => { if (snd.master) snd.master.gain.value = 0.5 * v; })),

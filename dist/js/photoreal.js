@@ -31,8 +31,9 @@ const LOOKS = {
   'Tokyo Rain': { sky: 'rain', level: 0.022, tint: '#94a4dc', tintK: 0.55, glow: '#ff7cb4', glowI: 0.14 },
   'Harbour Rain': { sky: 'rain', level: 0.02, tint: '#64c8d8', tintK: 0.58, glow: '#40e8d0', glowI: 0.14 },
   'London Drizzle': { sky: 'evening', level: 0.024, tint: '#8c9ec4', tintK: 0.62, glow: '#ffb478', glowI: 0.1, stars: 0.1 },
-  'New York Night': { sky: 'dusk', level: 0.026, tint: '#7d9df2', tintK: 0.5, glow: '#ff9b5e', glowI: 0.135, fill: 0.78, stars: 0.55 },
-  'Miami Twilight': { sky: 'miami', level: 0.068, tint: '#9c52ee', tintK: 0.68, glow: '#ff4ca8', glowI: 0.22, stars: 0.28 },
+  'New York Night': { sky: 'dusk', level: 0.028, tint: '#7a9cf4', tintK: 0.48, glow: '#ff9e5c', glowI: 0.155, fill: 0.82, stars: 0.55 },
+  'Miami Twilight': { sky: 'miami', level: 0.072, tint: '#9a54ec', tintK: 0.62, glow: '#ff6ca0', glowI: 0.24, fill: 0.88, stars: 0.24 },
+  'Passo Sera': { sky: 'golden', level: 0.52, tint: '#ffd69a', tintK: 0.18, glow: '#ffb864', glowI: 0.12, fill: 1.16, env: 1.18, bloom: 0.92, lamps: 0.5 },
   'Miami Evening': { sky: 'miami', level: 0.052, tint: '#8e85cc', tintK: 0.42, glow: '#ed769f', glowI: 0.135, stars: 0.25, sunLimit: 0.48, hemi: '#939ed8', fill: 0.88 },
   'Miami Night': { sky: 'miami', level: 0.048, tint: '#904ce8', tintK: 0.72, glow: '#ff4c9c', glowI: 0.2, stars: 0.4 },
 };

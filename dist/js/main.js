@@ -33,7 +33,7 @@ initMats();
 buildWorld(scene, renderer, QUALITY);
 buildDistricts(scene);
 finishGround(scene, renderer, QUALITY);
-const todStart = QS.has('tod') ? +QS.get('tod') : OPT.tod() ?? W.map.tod;
+const todStart = QS.has('tod') ? +QS.get('tod') : W.map.tod; // time of day comes from the selected map
 initTod(todStart); regenEnv();
 const DENSITY = [['Light', 40], ['Medium', 70], ['Heavy', 95], ['Rush Hour', 108]]; // cars within ~1 km of you
 let density = (() => { try { const v = localStorage.getItem('visceralTraffic'); return v === null ? 1 : clamp(+v | 0, 0, 3); } catch (e) { return 1; } })();
@@ -254,7 +254,6 @@ addEventListener('keydown', e => {
   switch (e.code) {
     case 'Escape': case 'KeyP': setPause(!paused); break;
     case 'KeyV': camMode = (camMode + 1) % 4; camState.yaw = veh.yaw; setCockpitMode(cur, camMode === 0); toast(['Cockpit', 'Hood', 'Chase', 'Far chase'][camMode]); break;
-    case 'KeyT': { todIdx((W.todIdx + 1) % TODS.length); break; }
     case 'KeyR': respawn(); break;
     case 'KeyL': lightsOn = !lightsOn; toast('Headlights ' + (lightsOn ? 'on' : 'off')); break;
     case 'KeyH': snd.horn(true); hornHeld = true; break;
