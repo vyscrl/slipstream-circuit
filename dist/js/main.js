@@ -413,7 +413,8 @@ function updateFx(dt) {
 function updateCamera(dt) {
   const v = veh, c = cur, spd = v.speed;
   c.root.updateMatrixWorld(true);
-  let fovT = (camMode === 0 ? 68 : camMode === 1 ? 76 : 66) + clamp(spd / 110, 0, 1) * (camMode === 0 ? 9 : camMode === 1 ? 22 : 18) ;
+  const alpineChase = camMode === 2 && W.map.passo;
+  let fovT = (camMode === 0 ? 68 : camMode === 1 ? 76 : alpineChase ? 61 : 66) + clamp(spd / 110, 0, 1) * (camMode === 0 ? 9 : camMode === 1 ? 22 : 18) ;
   fovT += v.boosting * (camMode === 0 ? 5 : camMode === 1 ? 12 : 4); camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.near = camMode === 0 ? 0.06 : 0.15; camera.updateProjectionMatrix();
   camState.shake = Math.max(0, camState.shake - dt * 2.5);
   const sh = camState.shake * 0.04 + v.boosting * 0.012 + clamp(spd / 100, 0, 1) * 0.0035 * (camMode === 0 ? 1 : 0.5) * (surf.dust ? 3 : 1);
@@ -436,8 +437,8 @@ function updateCamera(dt) {
   }
   const far = camMode === 3;
   const speedBlend = clamp(spd / 55, 0, 1);
-  const distance = (far ? 10.5 : W.map.canyon ? 5.6 : 6.2) + speedBlend * 1.1;
-  const height = (far ? 3.4 : W.map.canyon ? 2.5 : 2.05) + speedBlend * 0.35;
+  const distance = (far ? 10.5 : alpineChase ? 4.65 : W.map.canyon ? 5.6 : 6.2) + speedBlend * (alpineChase ? 0.7 : 1.1);
+  const height = (far ? 3.4 : alpineChase ? 1.95 : W.map.canyon ? 2.5 : 2.05) + speedBlend * 0.35;
   const travelYaw = v.vf > 4 ? Math.atan2(v.vx, v.vz) : v.yaw;
   const slip = clamp(angDiff(v.yaw, travelYaw), -0.7, 0.7);
   const targetYaw = v.yaw + slip * (v.drifting ? 0.65 : 0.35)
@@ -452,7 +453,7 @@ function updateCamera(dt) {
     v.z - Math.cos(camState.yaw) * radius
   );
   const leadTime = look.back ? 0 : 0.035 * speedBlend;
-  camera.lookAt(v.x + v.vx * leadTime, far ? 1.15 : 0.95, v.z + v.vz * leadTime);
+  camera.lookAt(v.x + v.vx * leadTime, far ? 1.15 : alpineChase ? 1.06 : 0.95, v.z + v.vz * leadTime);
 }
 function renderMirror() {
   const car = cur;

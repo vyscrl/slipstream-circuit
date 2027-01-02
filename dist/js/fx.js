@@ -261,8 +261,8 @@ class Post {
           gl_FragColor=vec4(c,1.0);
         }`
       });
-      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { street: { value: null }, streetAmt: { value: 0 }, airSun: { value: new THREE.Vector3() }, airCol: { value: new THREE.Color(0, 0, 0) }, proj: { value: new THREE.Vector2(1, 1) }, t: { value: null }, rays: { value: null }, raysAmt: { value: 0 }, halo: { value: null }, haze: { value: null }, streak: { value: null }, atmo: { value: null }, streakAmt: { value: 0 }, atmoAmt: { value: 0 }, sharp: { value: 0.75 }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, zb: { value: null }, nf: { value: new THREE.Vector2(0.15, 3600) }, keep: { value: new THREE.Vector2() }, up: { value: new THREE.Vector4(0, 1, 0, 0) }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
-        fragmentShader: `varying vec2 vUv; uniform sampler2D t,rays,halo,haze,streak,atmo; uniform float raysAmt, streakAmt, atmoAmt, sharp; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,fxaa; uniform vec2 px; uniform vec3 tint,lift; uniform sampler2D ao, street, zb; uniform vec2 nf, keep; uniform vec4 up; uniform float aoAmt, streetAmt; uniform vec2 proj; uniform vec3 airSun, airCol;
+      this.mComp = new THREE.ShaderMaterial({ vertexShader: vs, depthTest: false, depthWrite: false, uniforms: { street: { value: null }, streetAmt: { value: 0 }, airSun: { value: new THREE.Vector3() }, airCol: { value: new THREE.Color(0, 0, 0) }, valley: { value: new THREE.Vector2() }, proj: { value: new THREE.Vector2(1, 1) }, t: { value: null }, rays: { value: null }, raysAmt: { value: 0 }, halo: { value: null }, haze: { value: null }, streak: { value: null }, atmo: { value: null }, streakAmt: { value: 0 }, atmoAmt: { value: 0 }, sharp: { value: 0.75 }, exposure: { value: 1 }, bloom: { value: 0.3 }, blur: { value: 0 }, ca: { value: 0 }, time: { value: 0 }, vig: { value: 0.35 }, grain: { value: 0.035 }, night: { value: 0 }, wet: { value: 0 }, horizon: { value: 0.5 }, tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, contrast: { value: 1 }, grade: { value: 0 }, zb: { value: null }, nf: { value: new THREE.Vector2(0.15, 3600) }, keep: { value: new THREE.Vector2() }, up: { value: new THREE.Vector4(0, 1, 0, 0) }, fxaa: { value: 0 }, px: { value: new THREE.Vector2() }, ao: { value: null }, aoAmt: { value: 0 } },
+        fragmentShader: `varying vec2 vUv; uniform sampler2D t,rays,halo,haze,streak,atmo; uniform float raysAmt, streakAmt, atmoAmt, sharp; uniform float exposure,bloom,blur,ca,time,vig,grain,night,wet,horizon,contrast,grade,fxaa; uniform vec2 px; uniform vec3 tint,lift; uniform sampler2D ao, street, zb; uniform vec2 nf, keep; uniform vec4 up; uniform float aoAmt, streetAmt; uniform vec2 proj, valley; uniform vec3 airSun, airCol;
         // Uchimura's filmic curve: a short toe that keeps true black, a straight middle, and a long shoulder so highlights roll off
         vec3 film(vec3 x){ const float P=1.0,a=1.08,m=0.2,l=0.34,c=1.36; const float l0=((P-m)*l)/a, S0=m+l0, S1=m+a*l0, C2=(a*P)/(P-S1);
           vec3 w0=1.0-smoothstep(vec3(0.0),vec3(m),x), w2=step(vec3(m+l0),x), w1=1.0-w0-w2;
@@ -322,8 +322,18 @@ class Post {
             vec2 sa=texture2D(street,vUv).rg; reach=sa.g; float lit=max(c.r,max(c.g,c.b))*exposure;
             c*=mix(1.0, sa.r, streetAmt*(1.0-smoothstep(0.9,2.0,lit))*smoothstep(1.3,2.6,sa.g)); // lamps and signs are never shaded; the cabin has its own pass
             // sunlight scattered by the air between: distance turns gold towards the sun
-            vec3 ray=normalize(vec3((vUv*2.0-1.0)/proj,-1.0)); float mu=max(dot(ray,airSun),0.0);
+            vec3 viewRay=vec3((vUv*2.0-1.0)/proj,-1.0);
+            float mu=max(dot(normalize(viewRay),airSun),0.0);
             if(reach<3000.0) c+=airCol*(pow(mu,6.0)*0.5+pow(mu,48.0)*0.7)*(1.0-exp(-reach*0.0016));
+            if(valley.x>0.0 && reach<1600.0) {
+              // Warm light in the lower valley and cooler air above the trees.
+              float height=valley.y + dot(up.xyz,viewRay)*reach;
+              float bank=1.0-smoothstep(7.0,65.0,max(height,0.0));
+              float glow=pow(mu,5.0);
+              float haze=valley.x*smoothstep(24.0,300.0,reach)*(0.27+0.73*bank);
+              vec3 mist=mix(vec3(0.24,0.31,0.34),vec3(0.84,0.63,0.36),0.16+0.84*glow);
+              c=mix(c,mist,haze);
+            }
           }
           if(wet>0.0 && vUv.y<horizon){
             float dy=horizon-vUv.y; vec3 rf=vec3(0.0); float rw=0.0;
@@ -465,10 +475,18 @@ class Post {
     }
     const u = this.mComp.uniforms; u.t.value = this.rt.texture; u.rays.value = this.rays.texture; u.raysAmt.value = raysOn ? 1 : 0; u.halo.value = this.bB[0].texture; u.haze.value = this.bB[3].texture; u.streak.value = this.stA.texture; u.atmo.value = this.atm.texture;
     u.streakAmt.value = night * 0.7; u.atmoAmt.value = night * 0.7;
-    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.zb.value = this.rt.depthTexture || null; u.nf.value.set(camera.near, camera.far); u.keep.value.set(this.rt.depthTexture && p.keepZ ? p.keepZ : 0, p.keepW || 0); { const v = camera.matrixWorldInverse.elements; u.up.value.set(v[4], v[5], v[6], p.camY || 0); u.proj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]); } u.ca.value = p.ca; u.time.value = time; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = wet; u.horizon.value = horizon; if (p.tint) u.tint.value.copy(p.tint); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.fxaa.value = this.samples ? 0 : 1; u.px.value.set(1 / this.w, 1 / this.h);
+    u.exposure.value = r.toneMappingExposure; u.bloom.value = p.bloom; u.blur.value = p.blur; u.zb.value = this.rt.depthTexture || null; u.nf.value.set(camera.near, camera.far); u.keep.value.set(this.rt.depthTexture && p.keepZ ? p.keepZ : 0, p.keepW || 0); { const v = camera.matrixWorldInverse.elements; u.up.value.set(v[4], v[5], v[6], p.camY || 0); u.proj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]); } u.ca.value = p.ca; u.time.value = time; u.night.value = p.night; u.vig.value = p.vig; u.wet.value = wet; u.horizon.value = horizon; if (p.tint) u.tint.value.copy(p.tint); else u.tint.value.set(1, 1, 1); if (p.lift) u.lift.value.copy(p.lift); u.contrast.value = p.contrast || 1; u.grade.value = p.grade || 0; u.fxaa.value = this.samples ? 0 : 1; u.px.value.set(1 / this.w, 1 / this.h);
     const street = this.streetAO && scene === W.scene && this.rt.depthTexture ? this.contact(camera) : null, k = W.tod || {}, look = street ? LIGHT.bloom * (k.bloom === undefined ? 1 : k.bloom) : 1;
     u.street.value = street; u.streetAmt.value = street ? 0.95 : 0; u.bloom.value = p.bloom * look; u.grade.value *= u.grade.value; // below full strength the amber and teal drop away fast
     if (street) { const e = camera.projectionMatrix.elements; u.proj.value.set(e[0], e[5]); u.airSun.value.copy(W.sunDir).transformDirection(camera.matrixWorldInverse); u.airCol.value.copy(k.sun).multiplyScalar(k.sunI * 0.07 * (1 - W.night)); }
+    const alpine = scene === W.scene && W.map.passo;
+    u.valley.value.set(alpine ? 0.46 * (1 - p.night) : 0, camera.position.y);
+    u.grain.value = alpine ? 0.013 : 0.035;
+    u.sharp.value = alpine ? 0.46 : 0.75;
+    if (alpine) {
+      u.tint.value.x *= 0.98; u.tint.value.z *= 1.10;
+      u.exposure.value *= 0.84; u.blur.value *= 0.73; u.ca.value *= 0.55;
+    }
     u.aoAmt.value = p.aoLayer ? 0.92 : 0; u.ao.value = p.aoLayer ? this.aoA.texture : null;
     this.pass(this.mComp, null);
   }
