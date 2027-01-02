@@ -512,7 +512,8 @@ function drawCluster(car, s) {
       x.strokeStyle = redFrom && i * step >= redFrom ? '#ff334d' : '#e4ecf7'; x.lineWidth = 2.2;
       x.beginPath(); x.moveTo(cx + Math.cos(a) * (r - 15), cy + Math.sin(a) * (r - 15)); x.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)); x.stroke();
       x.fillStyle = redFrom && i * step >= redFrom ? '#ff6c7d' : '#dbe6f4'; x.font = '800 15px "Avenir Next", sans-serif';
-      x.fillText(String(i * step), cx + Math.cos(a) * (r - 26), cy + Math.sin(a) * (r - 26));
+      // a speedometer has more ticks than room for numbers: label every other one
+      if (max / step <= 9 || i % 2 === 0) x.fillText(String(i * step), cx + Math.cos(a) * (r - 26), cy + Math.sin(a) * (r - 26));
     }
     x.strokeStyle = 'rgba(130,145,165,.55)'; x.lineWidth = 1; x.beginPath();
     for (let i = 0.5; i < max / step; i++) {
