@@ -411,26 +411,34 @@ cityMaterial = (base => function () {
   m.onBeforeCompile = sh => {
     compile(sh);
     sh.uniforms.uVary = { value: { nyc: 1, london: 0.8, sf: 0.55, sydney: 0.6, hongkong: 0.6, tokyo: 0.4, paris: 0.35, dubai: 0.35 }[W.map.city] || 0.3 };
-    sh.uniforms.uPastel = { value: W.map.city === 'miami' ? 1 : 0 }; // South Beach is painted, not bare stone
+    const southBeach = W.map.city === 'miami';
     const swap = (from, to) => { if (sh.fragmentShader.includes(from)) sh.fragmentShader = sh.fragmentShader.replace(from, to); else console.warn('facade variation: citymodels shader changed at', from); };
-    swap('float cmGlass, cmLevel,', 'uniform float uPastel, uVary; float cmBlind = 0.0; vec3 cmCloth = vec3(0.0); float cmGlass, cmLevel,');
+    swap('float cmGlass, cmLevel,', 'uniform float uVary; float cmBlind = 0.0; vec3 cmCloth = vec3(0.0); float cmGlass, cmLevel,');
     swap('diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));', `diffuseColor.rgb *= mix(1.0, 0.45, cmGlass * step(0.3, uNight));
   {
     float b = vTag.w, h1 = ch(vec2(b * 91.7, 3.1)), h2 = ch(vec2(b * 57.3, 11.9)), h3 = ch(vec2(b * 23.1, 7.7)), solid = (1.0 - cmGlass) * uVary;
     // tone: sooty, buff, red, cold grey or washed
     vec3 hue = h1 < 0.2 ? vec3(0.68, 0.67, 0.68) : h1 < 0.4 ? vec3(1.14, 0.98, 0.8) : h1 < 0.6 ? vec3(0.98, 0.76, 0.68) : h1 < 0.8 ? vec3(0.82, 0.92, 1.04) : vec3(1.12, 1.1, 1.04);
     diffuseColor.rgb *= mix(vec3(1.0), hue, solid);
+    ${southBeach ? `
+    // South Beach walls are painted stucco. The projecting ledges use a lighter coat.
     float h4 = ch(vec2(b * 41.9, 5.3));
-    vec3 paint = h4 < 0.22 ? vec3(1.0, 0.5, 0.55) : h4 < 0.42 ? vec3(0.45, 0.88, 0.84) : h4 < 0.6 ? vec3(1.0, 0.82, 0.46) : h4 < 0.76 ? vec3(0.68, 0.56, 0.96) : h4 < 0.9 ? vec3(1.0, 0.64, 0.44) : vec3(0.92, 0.9, 0.86);
-    diffuseColor.rgb *= mix(vec3(1.0), paint, uPastel * (1.0 - cmGlass));
-    // coursing: this building's own block height, with a joint and a little difference from block to block
+    vec3 paint = h4 < 0.22 ? vec3(1.0, 0.69, 0.71) : h4 < 0.42 ? vec3(0.60, 0.91, 0.86) : h4 < 0.6 ? vec3(1.0, 0.88, 0.67) : h4 < 0.76 ? vec3(0.76, 0.69, 0.96) : h4 < 0.9 ? vec3(1.0, 0.74, 0.59) : vec3(0.95, 0.93, 0.89);
+    float ledge = smoothstep(0.55, 0.88, abs(vWn.y)) * smoothstep(2.5, 4.0, vWp.y);
+    diffuseColor.rgb *= mix(vec3(1.0), mix(paint, vec3(1.08, 1.06, 1.02), ledge * 0.75), 1.0 - cmGlass);
+    ` : `
+    // Brick joints disappear once they are too small to resolve on screen.
     float course = mix(0.26, 0.66, h2), row = floor(vWp.y / course), blockAt = vS / (course * 2.4) + 0.5 * mod(row, 2.0);
     float fine = 1.0 - smoothstep(0.15, 0.45, fwidth(vWp.y) / course);
-    float joint = max(step(0.9, fract(vWp.y / course)), step(0.95, fract(blockAt)));
-    diffuseColor.rgb *= 1.0 - solid * fine * (0.2 * joint + 0.22 * (ch(vec2(floor(blockAt), row)) - 0.5));
-    // weather: rain runs and patched damp, heavier on some buildings than others
-    float runs = smoothstep(0.5, 0.85, cn(vec2(vS * (1.2 + 1.6 * h3), vWp.y * 0.1 + b * 40.0))), patches = smoothstep(0.55, 0.8, cn(vec2(vS, vWp.y) * 0.23 + b * 17.0));
-    diffuseColor.rgb *= 1.0 - solid * (0.1 + 0.28 * h3) * max(runs, patches * 0.7);
+    if (fine > 0.0 && solid > 0.0) {
+      float joint = max(step(0.9, fract(vWp.y / course)), step(0.95, fract(blockAt)));
+      diffuseColor.rgb *= 1.0 - solid * fine * (0.2 * joint + 0.22 * (ch(vec2(floor(blockAt), row)) - 0.5));
+    }
+    if (solid > 0.0) {
+      float runs = smoothstep(0.5, 0.85, cn(vec2(vS * (1.2 + 1.6 * h3), vWp.y * 0.1 + b * 40.0))), patches = smoothstep(0.55, 0.8, cn(vec2(vS, vWp.y) * 0.23 + b * 17.0));
+      diffuseColor.rgb *= 1.0 - solid * (0.1 + 0.28 * h3) * max(runs, patches * 0.7);
+    }
+    `}
     // pale granite steps and plinths sit right under the lamps: hold them to a mid stone
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), cap = mix(0.14, 0.3, smoothstep(1.4, 2.8, vWp.y));
     if (vWp.y < 2.8) diffuseColor.rgb *= min(1.0, mix(1.0, cap / max(lum, 0.001), 1.0 - cmGlass));
