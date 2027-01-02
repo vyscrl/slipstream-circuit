@@ -296,7 +296,9 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
   } else if (id === 'london') {
     const ph = out.phone = make(), pg = out.phoneGlow = make(); // red kiosk
     ph.box(1.0, 0.2, 1.0, 0, 0.1, 0, '#8c1012'); for (const x of [-0.44, 0.44]) for (const z of [-0.44, 0.44]) ph.box(0.14, 2.3, 0.14, x, 1.35, z, '#c4141c');
-    for (const y of [0.55, 1.1, 1.6, 2.1]) { ph.box(1.0, 0.05, 0.96, 0, y, 0, '#c4141c'); } ph.box(1.04, 0.34, 1.04, 0, 2.6, 0, '#c4141c'); ph.ball(0.55, 0, 2.74, 0, '#b01018', 0.38); pg.box(0.7, 0.14, 1.06, 0, 2.6, 0, '#fff4d0', 1.6); pg.box(0.7, 1.7, 0.7, 0, 1.4, 0, '#c89850', 0.55);
+    for (const y of [0.55, 1.1, 1.6, 2.1]) { ph.box(1.0, 0.05, 0.96, 0, y, 0, '#c4141c'); } ph.box(1.04, 0.34, 1.04, 0, 2.6, 0, '#c4141c'); ph.ball(0.55, 0, 2.74, 0, '#b01018', 0.38); pg.box(0.7, 0.14, 1.06, 0, 2.6, 0, '#fff4d0', 1.6); pg.box(0.7, 1.7, 0.7, 0, 1.4, 0, '#c89850', 0.38);
+    for (const o of [-0.12, 0.12]) for (const f of [-0.365, 0.365]) { ph.box(0.035, 1.75, 0.035, o, 1.4, f, '#c4141c'); ph.box(0.035, 1.75, 0.035, f, 1.4, o, '#c4141c'); } // glazing bars
+    for (const y of [0.82, 1.35, 1.85]) ph.box(0.76, 0.028, 0.76, 0, y, 0, '#c4141c');
     const po = out.pillar = make(); po.cyl(0.27, 0.3, 1.35, 0, 0.68, 0, '#c4141c', 14); po.cyl(0.34, 0.34, 0.14, 0, 1.4, 0, '#a81018', 14); po.ball(0.3, 0, 1.45, 0, '#c4141c', 0.45); po.box(0.3, 0.05, 0.05, 0, 1.14, 0.28, '#0a0a0a'); po.cyl(0.31, 0.31, 0.2, 0, 0.1, 0, '#141414', 14);
     const ir = out.rail = make(); for (let x = -1.55; x <= 1.56; x += 0.2) { ir.box(0.035, 1.05, 0.035, x, 0.55, 0, '#0c0e10'); ir.ball(0.045, x, 1.11, 0, '#c8a850'); } for (const y of [0.2, 0.95]) ir.box(3.2, 0.05, 0.05, 0, y, 0, '#0c0e10');
   } else if (id === 'paris') {
