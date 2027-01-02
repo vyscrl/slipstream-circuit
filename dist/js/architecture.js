@@ -115,13 +115,14 @@ function weathered(m, set, o = {}) {
   #endif
   vGp = (gm * vec4(transformed, 1.0)).xyz; vGn = normalize(mat3(gm) * objectNormal);
 }`);
-    sh.fragmentShader = vary + 'uniform sampler2D tGrain, tGrainN, tGrainR; uniform float uNight;' + STREET_GLSL + '\nvec2 gUv; vec3 gT, gB, gGrain;\n' + sh.fragmentShader
+    sh.fragmentShader = vary + 'uniform sampler2D tGrain, tGrainN, tGrainR; uniform float uNight;' + STREET_GLSL + '\nvec2 gUv; vec3 gT, gB, gGrain; float gDetail;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 n = normalize(vGn);
     if (abs(n.y) > 0.6) { gT = vec3(1.0, 0.0, 0.0); gB = vec3(0.0, 0.0, -1.0); gUv = vec2(vGp.x, -vGp.z); }
     else { gT = normalize(vec3(n.z, 0.0, -n.x)); gB = vec3(0.0, 1.0, 0.0); gUv = vec2(dot(vGp, gT), vGp.y); }
     gUv /= ${flo(size)};
+    gDetail = 1.0 - smoothstep(58.0, 155.0, length(vViewPosition));
     gGrain = mix(vec3(1.0), pow(texture2D(tGrain, gUv).rgb, vec3(2.2)) / vec3(${mean.map(flo).join(', ')}), ${flo(k)});
     float broad = dot(texture2D(tGrain, gUv * 0.173 + 0.37).rgb, vec3(0.333));
     gGrain *= 0.82 + 0.36 * smoothstep(0.1, 0.8, broad);
@@ -130,11 +131,16 @@ function weathered(m, set, o = {}) {
     gGrain *= 1.0 - (0.12 * smoothstep(0.49, 0.79, runoff) + 0.10 * (1.0 - smoothstep(0.4, 1.8, vGp.y))) * (1.0 - abs(n.y));` : ''}
     diffuseColor.rgb *= gGrain * nightFall(vGp);
   }`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(0.55 + 0.6 * texture2D(tGrainR, gUv).g, 0.6, 1.15);`)
+      .replace('#include <roughnessmap_fragment>', `
+  float roughnessFactor = roughness * 0.85;
+  if (gDetail > 0.0) {
+    float grainRoughness = clamp(0.55 + 0.6 * texture2D(tGrainR, gUv).g, 0.6, 1.15);
+    roughnessFactor = roughness * mix(0.85, grainRoughness, gDetail);
+  }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
+  if (gDetail > 0.0) {
     vec3 nm = texture2D(tGrainN, gUv).xyz * 2.0 - 1.0;
-    normal = normalize(normal + (mat3(viewMatrix) * gT * nm.x + mat3(viewMatrix) * gB * nm.y) * ${flo(bump)});
+    normal = normalize(normal + (mat3(viewMatrix) * gT * nm.x + mat3(viewMatrix) * gB * nm.y) * (${flo(bump)} * gDetail));
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   totalEmissiveRadiance = totalEmissiveRadiance * gGrain * mix(0.12, 1.0, uNight) + diffuseColor.rgb * streetGlow(vGp, vGn.y);`);
@@ -156,17 +162,19 @@ vec3 gCrown;\n` + sh.fragmentShader
   {
     vec3 warp = vec3(h3(floor(vGp / 1.7)) - 0.5) * 0.24;
     vec3 p = vGp / 4.6 + 0.35 * sin(vGp.zxy * 0.31) + warp, cell = floor(p - 0.5);
-    float best = 9.0; vec3 id = vec3(0.0); gCrown = vec3(0.0);
-    for (int i = 0; i < 8; i++) {
-      vec3 c = cell + vec3(mod(float(i), 2.0), mod(floor(float(i) / 2.0), 2.0), floor(float(i) / 4.0)), d = p - c - 0.2 - 0.6 * h3(c);
-      float q = dot(d, d);
-      if (q < best) { best = q; id = c; gCrown = d; }
+    float near = clamp(1.4 - length(fwidth(p)) * 1.6, 0.0, 1.0);
+    gCrown = vec3(0.0);
+    if (near > 0.0) { // once crowns are subpixel, the average canopy already supplies all the color
+      float best = 9.0; vec3 id = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        vec3 c = cell + vec3(mod(float(i), 2.0), mod(floor(float(i) / 2.0), 2.0), floor(float(i) / 4.0)), d = p - c - 0.2 - 0.6 * h3(c);
+        float q = dot(d, d); if (q < best) { best = q; id = c; gCrown = d; }
+      }
+      vec3 tone = h3(id + 7.0);
+      vec3 leaf = diffuseColor.rgb * mix(vec3(0.6, 0.75, 0.7), vec3(1.55, 1.45, 0.8), tone.x) * (1.15 - 0.55 * best) * (0.7 + 0.6 * h3(floor(vGp / 0.9)).y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, leaf, near);
+      gCrown = normalize(gCrown + 1e-4) * near;
     }
-    float near = clamp(1.4 - length(fwidth(p)) * 1.6, 0.0, 1.0); // far off the crowns settle into their average
-    vec3 tone = h3(id + 7.0);
-    vec3 leaf = diffuseColor.rgb * mix(vec3(0.6, 0.75, 0.7), vec3(1.55, 1.45, 0.8), tone.x) * (1.15 - 0.55 * best) * (0.7 + 0.6 * h3(floor(vGp / 0.9)).y);
-    diffuseColor.rgb = mix(diffuseColor.rgb, leaf, near);
-    gCrown = normalize(gCrown + 1e-4) * near;
   }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   normal = normalize(normal + mat3(viewMatrix) * gCrown * 0.5);`);
