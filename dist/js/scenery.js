@@ -103,7 +103,7 @@ function buildScenery(scene) {
   // two faces back to back, so the lettering reads from either side
   b.def('poster', mergeSurfUV([plane.clone(), plane.clone().rotateY(Math.PI)]), basic({ map: ad, color: new THREE.Color(1.25, 1.25, 1.25) }), { fx: true });
   b.def('pot', mergeSurf([new THREE.CylinderGeometry(0.5, 0.38, 0.9, 12), new THREE.CylinderGeometry(0.55, 0.52, 0.12, 12).translate(0, 0.44, 0)]), photoMat('concrete', { color: C(0x7c7870), roughness: 0.88 }), { fx: true });
-  b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x0b1208 }), { fx: true });
+  b.def('leaves', leafClusterGeometry(), std({ map: leafClusterTexture(), vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82, emissive: 0x050804 }), { fx: true });
   b.def('hydrant', mergeSurf([
     cylY(0.18, 0.21, 0.08, 0, 0.04, 0, 12),
     cylY(0.125, 0.145, 0.52, 0, 0.34, 0, 12),
