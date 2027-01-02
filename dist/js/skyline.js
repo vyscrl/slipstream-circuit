@@ -138,7 +138,10 @@ void main(){
   vec3 refl=env*tintG*(fres+0.22*glassTower+0.08*corp)*1.5;
   float spec=pow(max(dot(r,uSunDir),0.0),90.0)*4.0+pow(max(dot(r,uSunDir),0.0),9.0)*0.28;
   refl+=sunL*spec*mix(vec3(1.0),tintG,0.4)*step(0.001,diff);
-  vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.10,0.09,0.075)*step(0.8,h21(id*1.3+seed))*near; // blinds
+  // canyon-of-glass style top-down blinds & vertical room gradient inside visible panes
+  float by=clamp(fract(cy),0.0,1.0);
+  float blind=step(0.48,h21(id*1.3+vec2(2.2,seed*5.1)))*step(1.0-h21(id*1.9+vec2(7.7,seed*3.3))*0.62,by)*near;
+  vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.11,0.10,0.085)*blind*(0.65+0.45*by);
   interior=mix(interior,ph*0.6,uPhoto);
   c=mix(c,(interior*(sunL*diff+amb*2.0)+refl)*mix(0.75,1.0,ao)*(1.0-0.5*lintel),pane*(1.0-roof));
   // curtain walls still mirror faintly across their frames
@@ -155,7 +158,9 @@ void main(){
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
   vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
   float win=step(0.08,uNight)*(0.28+uNight*1.18)*mix(1.0,0.68,smoothstep(0.35,1.6,max(wx,wy))); // realistic lit windows that keep mullions & spandrels legible
-  vec3 lights=lampC*pane*on*win*(0.62+0.78*h21(id*1.7+seed))*(1.0-roof);
+  vec3 lights=lampC*pane*on*win*(0.62+0.78*h21(id*1.7+seed))*(0.58+0.54*by)*(1.0-blind*0.42)*(1.0-roof);
+  // canyon-of-glass Fresnel glass attenuation: grazing curtain walls reflect the sky instead of glowing flatly
+  lights*=mix(1.0,1.0-fres*0.64,glassTower*0.85+corp*0.35);
   float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.72,clamp(wx*2.0-0.4,0.0,1.0));
   lights*=bay*1.08*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
@@ -180,6 +185,8 @@ void main(){
   c*=mix(1.0,0.74,nyNight);
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
   c*=0.48+0.52*smoothstep(3.0,18.0,y);
+  // canyon-of-glass warm sodium street-level uplight wash grounding masonry/concrete bases to lit streets
+  c+=alb*(1.0-pane)*vec3(1.0,0.62,0.30)*uNight*exp(-max(y,0.0)/14.0)*0.22*(1.0-roof);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
   float lobby=(1.0-smoothstep(4.5,8.2,y))*smoothstep(3.4,4.2,y)*(1.0-roof);
   float storeOn=step(0.66,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
@@ -373,15 +380,18 @@ void main(){
     c*=0.6+0.4*smoothstep(3.0,16.0,y);
   }
 
-  // ---- atmospheric scattering: rich urban skyglow base, crisp silhouette contrast, height-thinned haze ----
+  // ---- Strada-inspired directional fogTint aerial haze: crisp midground silhouettes fading softly into sky-tinted horizon ----
   float d=length(cameraPosition-vW);
   float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y))*mix(1.0,0.72,nyNight)*mix(1.0,0.72,miNight);
   vec3 T=max(exp(-d*dens*vec3(0.84,1.0,1.16)),vec3(0.18));
-  float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
-  vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72)+uSun*mie*0.26*day;
+  float mie=pow(max(dot(-v,uSunDir),0.0),4.0);
+  vec3 fogT=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72);
+  vec3 air=fogT*(0.84+0.16*mie)+uSun*mie*0.28*day;
   air=mix(air,vec3(0.030,0.046,0.092),0.75*nyNight);
   air=mix(air,mix(vec3(0.13,0.045,0.16),vec3(0.035,0.022,0.10),smoothstep(10.0,190.0,y)),0.7*miNight); // violet night air, rose at the water
-  c=c*T*mix(mix(0.94,0.88,nyNight),0.88,miNight)+air*(1.0-T);
+  float horizonFalloff=smoothstep(950.0,2100.0,d)*0.38;
+  vec3 hazeMix=clamp((1.0-T)+horizonFalloff*T,0.0,1.0);
+  c=c*(1.0-hazeMix)*mix(mix(0.94,0.88,nyNight),0.88,miNight)+air*hazeMix;
   // New York in three depths: black-crisp near, blue behind it, and a dim flat silhouette at the back
   float far=smoothstep(380.0,1100.0,d)*nyNight*(landmark>0.0?0.35:1.0);
   c=mix(c,vec3(0.016,0.027,0.058)*(1.25-0.5*smoothstep(0.0,220.0,y)),far*0.72);
