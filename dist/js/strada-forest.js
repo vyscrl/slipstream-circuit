@@ -59,16 +59,16 @@ function stradaTree({ v, idx }, far) {
     if (far) { // twigs cannot be seen from a hundred metres
       const a = tri[0] * 12, b = tri[1] * 12, c = tri[2] * 12;
       const span = Math.max(Math.abs(v[a] - v[b]) + Math.abs(v[a + 2] - v[b + 2]), Math.abs(v[a] - v[c]) + Math.abs(v[a + 2] - v[c + 2]));
-      if (span < 0.34) continue;
+      if (span < (far > 1 ? 0.7 : 0.34)) continue;
     }
     push(parts.bark, tri, 1, null);
   }
   for (let i = 0; i < leaves.length; i += 2) {
-    if (far && (i / 2) % 7) continue;
+    if (far && (i / 2) % (far > 1 ? 16 : 7)) continue;
     const pair = leaves.slice(i, i + 2);
     let c = null;
     if (far) { c = [0, 0, 0]; for (const tri of pair) for (const j of tri) for (let k = 0; k < 3; k++) c[k] += v[j * 12 + k] / (pair.length * 3); }
-    for (const tri of pair) push(parts.leaf, tri, far ? 2.5 : 1, c);
+    for (const tri of pair) push(parts.leaf, tri, far > 1 ? 3.8 : far ? 2.5 : 1, c);
   }
   return { birch, bark: stradaGeo(...parts.bark), leaf: stradaGeo(...parts.leaf) };
 }
@@ -131,9 +131,24 @@ function stradaMaterials(atlas, rockMap) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     return new THREE.MeshLambertMaterial({ map, vertexColors: true, emissive: 0x17130e, emissiveMap: map });
   };
+  const rock = new THREE.MeshLambertMaterial({ map: rockMap || null, color: 0xe4e6d6, emissive: 0x33372a, emissiveMap: rockMap || null });
+  // the banks are rocks stretched to ten metres: lay the stone by world position so it keeps its grain, and moss the tops
+  rock.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vMoss;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  { mat4 place = modelMatrix * instanceMatrix;
+    vec3 at = (place * vec4(transformed, 1.0)).xyz, face = normalize(mat3(place) * objectNormal), lay = abs(face);
+    vMoss = smoothstep(0.25, 0.75, face.y + 0.25 * sin(at.x * 0.9) * sin(at.z * 1.1 + at.y));
+    #ifdef USE_UV
+    vUv = (lay.y > lay.x && lay.y > lay.z ? at.xz : lay.x > lay.z ? at.zy : at.xy) * 0.19;
+    #endif
+  }`);
+    sh.fragmentShader = 'varying float vMoss;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.86, 0.26), vMoss);`);
+  };
+  rock.customProgramCacheKey = () => 'strada-rock';
   return {
     leaf, bark: bark('#5a4a3a', '#1e1712', 260, false), birch: bark('#d6d2c6', '#2b2823', 90, true),
-    rock: new THREE.MeshLambertMaterial({ map: rockMap || null, color: 0xe4e6d6, emissive: 0x3a3e30, emissiveMap: rockMap || null }),
+    rock,
     depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.4, side: THREE.DoubleSide }),
   };
 }
@@ -152,7 +167,7 @@ function stradaBatch(group, source, geo, mat, picks, tint) {
 }
 
 function stradaPlant(scene, data) {
-  const meshes = stradaMeshes(data.bin), models = [0, 1, 2, 3, 4].map(k => [stradaTree(meshes[k], false), stradaTree(meshes[k], true)]);
+  const meshes = stradaMeshes(data.bin), models = [0, 1, 2, 3, 4].map(k => [stradaTree(meshes[k], 0), stradaTree(meshes[k], 1), stradaTree(meshes[k], 2)]);
   const rocks = [5, 6, 7, 8].map(k => stradaRock(meshes[k]));
   const cards = { fern: stradaCard(6, 1.7), grass: stradaCard(7, 1.25), flower: stradaCard(8, 1.1), shrub: stradaCard(9, 1.8), spurge: stradaCard(10, 1.45) };
   let rockMap = null;
@@ -185,6 +200,7 @@ function stradaPlant(scene, data) {
         ch.g.remove(mesh);
       } else if (key === 'ps_rock') {
         rocks.forEach((geo, k) => { const out = stradaBatch(ch.g, mesh, geo, M.rock, all.filter(i => i % rocks.length === k), false); if (out) out.castShadow = true; });
+        stradaCrest(ch.g, mesh, cards, M.leaf);
         ch.g.remove(mesh);
       } else if (key === 'ps_fern') {
         stradaBatch(ch.g, mesh, cards.fern, M.leaf, all, true);
@@ -196,11 +212,68 @@ function stradaPlant(scene, data) {
     }
   }
   stradaVerge(cards, M.leaf);
+  stradaWoods(models, M);
   W.scene.traverse(o => { // the floor under the trees: mossy grass, not a flat wash
     if (!o.isMesh || !o.geometry.parameters || o.geometry.parameters.innerRadius !== 150 || typeof PHOTO_GRASS === 'undefined') return;
     const map = new THREE.TextureLoader().load(PHOTO_GRASS.map);
     map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(900, 900); map.encoding = THREE.sRGBEncoding;
     o.material = new THREE.MeshLambertMaterial({ map, color: 0x4d5a2c });
+  });
+}
+
+// the forest going on behind the road: light trees well back, so no stretch ends in bare flat ground
+function stradaWoods(models, M) {
+  const r = localRand(13579), o = new THREE.Object3D(), R = (a, b) => a + (b - a) * r(), road = {};
+  const chunks = new Map(CY.chunks.map(c => [c, [[], [], [], [], []]]));
+  for (let s = 0; s < W.L; s += 11) for (const side of [-1, 1]) for (const [lo, hi] of [[27, 52], [58, 105]]) {
+    const q = posAt(s + R(-4, 4), side * R(lo, hi));
+    roadQuery(q.x, q.z, -1, road);
+    if (Math.abs(road.lat) < 22) continue; // the lap folds back on itself here
+    let best = null, d = Infinity;
+    for (const c of CY.chunks) { const e = (c.x - q.x) ** 2 + (c.z - q.z) ** 2; if (e < d) { d = e; best = c; } }
+    const roll = r(), kind = roll < 0.45 ? 3 : roll < 0.65 ? 0 : roll < 0.82 ? 1 : roll < 0.94 ? 2 : 4;
+    o.position.set(q.x, -0.6, q.z); o.rotation.set(0, R(0, TAU), 0); o.scale.setScalar(R(0.6, 1.15)); o.updateMatrix();
+    chunks.get(best)[kind].push(o.matrix.clone());
+  }
+  const c = new THREE.Color();
+  for (const [chunk, kinds] of chunks) kinds.forEach((list, k) => {
+    if (!list.length) return;
+    const tree = models[k][2];
+    for (const [geo, mat, leafy] of [[tree.bark, tree.birch ? M.birch : M.bark, false], [tree.leaf, M.leaf, true]]) {
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((m, i) => {
+        mesh.setMatrixAt(i, m);
+        const t = (i * 0.6180339 + k * 0.21) % 1;
+        if (leafy) mesh.setColorAt(i, c.setRGB(0.78 + t * 0.26, 0.86 + ((t * 7) % 1) * 0.18, 0.76 + ((t * 13) % 1) * 0.2));
+      });
+      mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.stradaWoods = true;
+      chunk.g.add(mesh);
+    }
+  });
+}
+
+// ferns and shrubs rooted along the top of each rock, so the banks read as overgrown cuttings
+function stradaCrest(group, rocks, cards, mat) {
+  const m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), size = new THREE.Vector3(), o = new THREE.Object3D();
+  const list = [[], []], road = {};
+  for (let i = 0; i < rocks.count; i++) {
+    rocks.getMatrixAt(i, m); m.decompose(at, q, size);
+    if (size.y < 1.8) continue; // the small boulders at the verge stay bare
+    for (let k = 0; k < 4; k++) {
+      const h = (i * 7.31 + k * 3.17) % 1, a = (i * 2.4 + k * 1.9) % TAU, out = 0.25 + h * 0.5;
+      o.position.set(at.x + Math.cos(a) * size.x * out, at.y + size.y * 0.74 * Math.sqrt(1 - out * out), at.z + Math.sin(a) * size.z * out);
+      roadQuery(o.position.x, o.position.z, -1, road);
+      if (Math.abs(road.lat) < ROAD_HALF + 2.5) continue;
+      o.rotation.set(0, a, 0); o.scale.setScalar(0.9 + h * 1.3); o.updateMatrix();
+      list[k % 2].push(o.matrix.clone());
+    }
+  }
+  list.forEach((part, j) => {
+    if (!part.length) return;
+    const mesh = new THREE.InstancedMesh(j ? cards.shrub : cards.fern, mat, part.length), c = new THREE.Color();
+    part.forEach((e, i) => { const k = (i * 0.6180339) % 1; mesh.setMatrixAt(i, e); mesh.setColorAt(i, c.setRGB(0.8 + k * 0.25, 0.9 + ((k * 7) % 1) * 0.15, 0.78)); });
+    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    group.add(mesh);
   });
 }
 
@@ -237,7 +310,8 @@ cullChunks = (base => function (view, far, detail) {
     const d = Math.hypot(c.x - p.x, c.z - p.z), lod = d < STRADA.NEAR && detail >= 100 ? 0 : 1;
     for (const m of c.g.children) {
       if (m.userData.stradaLod !== undefined) m.visible = m.userData.stradaLod === lod;
-      else if (m.userData.stradaSmall) m.visible = d < 150 && detail >= 100;
+      else if (m.userData.stradaSmall) m.visible = d < 110 && detail >= 100;
+      else if (m.userData.stradaWoods) m.visible = d < 260 && detail >= 100; // not worth a place in the mirror or the road
     }
   }
 })(cullChunks);
