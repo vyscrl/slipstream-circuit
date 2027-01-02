@@ -8,11 +8,40 @@ const HOUSE_TINT = [[1, 1, 1], [0.92, 0.98, 1], [1, 0.91, 0.83], [0.85, 0.86, 0.
 
 if (typeof window.buildPassoSera === 'function') window.buildPassoSera = (base => function (scene, b) {
   base(scene, b);
+  villagePaving(scene);
   const script = document.createElement('script');
   script.src = 'models/strada/village.js';
   script.onload = () => { const d = window.STRADA_VILLAGE; delete window.STRADA_VILLAGE; if (d) stradaVillages(scene, d); };
   document.head.append(script);
 })(window.buildPassoSera);
+
+// a village street has setts up to its doorsteps, not the open road's gravel and grass
+function villagePaving(scene) {
+  const map = canvasTex(512, 512, (x, w, h) => {
+    const r = localRand(9090), rows = 14, high = h / rows;
+    x.fillStyle = '#3a352e'; x.fillRect(0, 0, w, h);
+    for (let row = 0; row < rows; row++) {
+      for (let at = (row % 2) * -18; at < w;) {
+        const wide = 30 + r() * 22, tone = 96 + r() * 62, warm = r() * 14;
+        x.fillStyle = `rgb(${tone + warm | 0},${tone + warm * 0.5 | 0},${tone - 6 | 0})`;
+        for (const o of [0, w]) { // wrapped, so the tile has no seam
+          x.beginPath(); x.moveTo(at + o + 5, row * high + 2); x.arcTo(at + o + wide - 2, row * high + 2, at + o + wide - 2, (row + 1) * high - 2, 7); x.arcTo(at + o + wide - 2, (row + 1) * high - 2, at + o + 2, (row + 1) * high - 2, 7); x.arcTo(at + o + 2, (row + 1) * high - 2, at + o + 2, row * high + 2, 7); x.arcTo(at + o + 2, row * high + 2, at + o + wide - 2, row * high + 2, 7); x.fill();
+        }
+        at += wide;
+      }
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  const mat = new THREE.MeshLambertMaterial({ map, color: 0xc4bcae, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const v of STRADA_VILLAGES) for (const side of v.sides) {
+    const lo = ROAD_HALF + 1.7, hi = ROAD_HALF + 7, from = Math.ceil((v.from - 4) / W.ds), to = Math.floor((v.to + 4) / W.ds);
+    const g = side > 0 ? ribbon(lo, hi, 0.19, 0.19, 0, 2, 2.6, false, from, to) : ribbon(-hi, -lo, 0.19, 0.19, 0, 2, 2.6, false, from, to);
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+}
 
 // SER1: named meshes; each vertex is 18 bytes (position and uv as 1/512 fixed point, normal, tile, tint)
 function villageKit(b64) {

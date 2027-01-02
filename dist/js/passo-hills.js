@@ -51,16 +51,34 @@ if (typeof window.buildPassoSera === 'function') {
     const ground = passoMeadow(grass, true);
     // the plain between the verge and the hills is the same ground
     if (W.ground && grass) { const flat = passoMeadow(grass, false); flat.depthWrite = false; W.ground.material = flat; }
-    // a distant crown: a lumpy twenty-sided ball, darker underneath
-    const crown = new THREE.IcosahedronGeometry(1, 0);
-    const cp = crown.attributes.position, shade = [];
-    for (let i = 0; i < cp.count; i++) {
-      const y = cp.getY(i), k = 0.55 + 0.45 * ease(y * 0.5 + 0.5);
-      cp.setXYZ(i, cp.getX(i) * (1 + 0.2 * Math.sin(y * 9 + cp.getZ(i) * 7)), y * 1.25, cp.getZ(i));
-      shade.push(k, k, k);
+    // a distant tree: three crossed cards with a ragged crown painted on them
+    const crown = new THREE.BufferGeometry();
+    {
+      const P = [], U = [], N = [];
+      for (let k = 0; k < 3; k++) {
+        const cs = Math.cos(k * Math.PI / 3), sn = Math.sin(k * Math.PI / 3);
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { P.push(cs * (u - 0.5) * 2.4, v * 3 - 1.5, sn * (u - 0.5) * 2.4); U.push(u, v); N.push(0, 1, 0); }
+      }
+      crown.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      crown.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+      crown.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     }
-    crown.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-    const leaves = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x0a1006 });
+    const foliage = canvasTex(256, 256, (x, w, h) => {
+      const q = localRand(2024);
+      x.clearRect(0, 0, w, h);
+      x.fillStyle = '#6a6a6a'; x.fillRect(w / 2 - 5, h * 0.72, 10, h * 0.28);
+      // leaf dabs from the foot of the crown upward, lighter toward the top left where the sun lands
+      for (let i = 0; i < 900; i++) {
+        const up = q(), spread = Math.sin(Math.PI * (0.12 + up * 0.86)) * w * (0.36 + 0.07 * Math.sin(up * 23)), px = w / 2 + (q() - 0.5) * 2 * spread, py = h * 0.84 - up * h * 0.8;
+        const l = clamp(110 + up * 110 - (px - w * 0.3) * 0.35 + (q() - 0.5) * 70, 60, 255) | 0;
+        x.fillStyle = `rgb(${l},${l},${l})`;
+        x.beginPath(); x.ellipse(px, py, 5 + q() * 5, 3 + q() * 3, q() * TAU, 0, TAU); x.fill();
+      }
+    }, { repeat: false, aniso: 4 });
+    const leaves = new THREE.MeshLambertMaterial({ map: foliage, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x0a1006 });
+    // both faces of a card share the upward normal, so neither side goes black
+    leaves.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.split('gl_FrontFacing').join('true'); };
+    leaves.customProgramCacheKey = () => 'passo-crown';
     const meadow = C(0x6f7d3c), wood = C(0x2b3a1c), tint = new THREE.Color(), r = localRand(31415), o = new THREE.Object3D();
 
     for (let ti = 0; ti < nx; ti += TILE) for (let tj = 0; tj < nz; tj += TILE) {
@@ -99,9 +117,9 @@ if (typeof window.buildPassoSera === 'function') {
       if (!trees.length) continue;
       const geo = crown.clone(), woods = new THREE.InstancedMesh(geo, leaves, trees.length);
       trees.forEach(([x, y, z, k, t], i) => {
-        o.position.set(x, y + k * 0.9, z); o.rotation.set(0, t * TAU, 0); o.scale.set(k, k * (1 + t * 0.6), k); o.updateMatrix();
+        o.position.set(x, y + k * 1.3, z); o.rotation.set(0, t * TAU, 0); o.scale.set(k * 1.1, k * (0.95 + t * 0.5), k * 1.1); o.updateMatrix();
         woods.setMatrixAt(i, o.matrix);
-        woods.setColorAt(i, tint.setHSL(0.22 + t * 0.08, 0.42, 0.1 + ((t * 7) % 1) * 0.08));
+        woods.setColorAt(i, tint.setHSL(0.23 + t * 0.07, 0.5, 0.11 + ((t * 7) % 1) * 0.08));
       });
       // r122 culls an instanced mesh by its one geometry's sphere: give each tile its own, round the whole tile
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + (ti + wide / 2) * CELL, high / 2, z0 + (tj + deep / 2) * CELL), Math.hypot(wide * CELL, deep * CELL) / 2 + high);
@@ -114,7 +132,7 @@ if (typeof window.buildPassoSera === 'function') {
 
 // grass laid by world position, broken up at two sizes: dry patches, bare earth, and darker damp growth
 function passoMeadow(map, tinted) {
-  const m = new THREE.MeshLambertMaterial({ map, vertexColors: tinted, color: tinted ? 0xffffff : 0x6c7c42 });
+  const m = new THREE.MeshLambertMaterial({ map, vertexColors: tinted, color: tinted ? 0xffffff : 0x5c6c3a });
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'varying vec2 vLie;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vLie = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = `varying vec2 vLie;
