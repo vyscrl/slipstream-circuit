@@ -258,9 +258,9 @@ class Post {
           vec3 c=vec3(0.0);
           vec2 off=d*blur*0.045; vec2 cav=d*ca*(0.4+r2*3.0);
           float smear=length(off/px); // how many pixels the speed blur covers here: the middle of the frame stays sharp
-          if(smear>0.75 && solid(vUv)>0.5) smear=0.0;
-          if(smear>0.75){ float w=0.0, jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
-            for(float i=0.0;i<10.0;i++){ vec2 u=vUv-off*((i+jit)/10.0-0.5); vec3 q=texture2D(t,u).rgb; if(all(greaterThanEqual(q,vec3(0.0)))){ float k=1.0-solid(u); c+=q*k; w+=k; } }
+          if(smear>1.25 && solid(vUv)>0.5) smear=0.0;
+          if(smear>1.25){ float w=0.0, jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+            for(float i=0.0;i<7.0;i++){ vec2 u=vUv-off*((i+jit)/7.0-0.5); vec3 q=texture2D(t,u).rgb; if(all(greaterThanEqual(q,vec3(0.0)))){ float k=1.0-solid(u); c+=q*k; w+=k; } }
             c=w>0.0?c/w:texture2D(t,vUv).rgb; }
           else c=vec3(texture2D(t,vUv+cav).r, texture2D(t,vUv).g, texture2D(t,vUv-cav).b);
           // an invalid HDR sample (some thin geometry shades to NaN) draws as a black speck: borrow from beside it
@@ -396,7 +396,8 @@ class Post {
   render(scene, camera, p) {
     const r = this.r;
     if (!this.ok || !this.rt) { r.render(scene, camera); return; }
-    if (p.aoLayer) this.occlusion(scene, camera, p.aoLayer);
+    // the cabin barely moves against the eye, so its contact shade can serve two frames
+    if (p.aoLayer && (this.aoFor !== this.w || (this.aoTick = !this.aoTick))) { this.occlusion(scene, camera, p.aoLayer); this.aoFor = this.w; }
     r.setRenderTarget(this.rt); r.render(scene, camera);
     let src = this.rt.texture;
     const n = BLOOM_LEVELS.length;
