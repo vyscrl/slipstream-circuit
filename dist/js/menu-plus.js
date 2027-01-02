@@ -20,7 +20,8 @@
 .gb-head .x:hover,.gb-rand:hover{border-color:var(--cyan);background:rgba(79,230,255,.18)}
 
 .gb-hero{display:flex;flex-direction:column;min-height:0;border:1px solid rgba(79,230,255,.28);background:linear-gradient(180deg,rgba(18,22,46,.95),rgba(9,10,24,.96));clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));overflow:hidden}
-.gb-shot{position:relative;flex:0 0 36%;min-height:140px;background:#121022 center/cover no-repeat}
+.gb-shot{position:relative;flex:0 0 36%;min-height:140px;overflow:hidden;background:#121022;container-type:size}
+.gb-art{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(max(100cqw,177cqh),130cqw);aspect-ratio:328/185;background-repeat:no-repeat}
 .gb-shot::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,24,.12),transparent 42%,rgba(14,17,36,.97))}
 .gb-tier{position:absolute;left:14px;top:12px;z-index:1;padding:3px 9px;border-radius:4px;font-size:9px;font-weight:900;letter-spacing:.22em;background:rgba(7,9,20,.82);border:1px solid rgba(255,255,255,.22)}
 .gb-tier[data-t=HYPER]{border-color:#ff2f6d;color:#ff8fb0}
@@ -188,8 +189,8 @@
     if (P.hp >= 540 || P.topMph >= 195 || /Huracan|488|570S|GT R|GT3|R8|DB11|Gallardo|Black Series/.test(s.name)) return 'SUPER';
     return 'SPORTS';
   };
-  const drivetrainOf = s => /AWD/i.test(s.tag) ? 'AWD' : /RWD/i.test(s.tag) ? 'RWD' : /mid-engine/i.test(s.tag) ? 'RWD' : 'AWD';
-  const layoutOf = s => /mid-engine|Huracan|Aventador|488|SF90|Enzo|P1|570S|Sian|Countach|Gallardo|C8|R8/i.test(s.name + ' ' + (s.tag || '')) ? 'MID' : /SUV|wagon|Avant|Touring/i.test(s.tag || '') ? 'UTIL' : 'FRONT';
+  const drivetrainOf = s => /AWD/i.test(s.tag) || /Huracan/.test(s.name) ? 'AWD' : 'RWD';
+  const layoutOf = s => /911/.test(s.name) ? 'REAR' : /mid-engine|Huracan|Aventador|458|488|SF90|Enzo|P1|570S|Sian|Countach|Gallardo|C8|R8/i.test(s.name + ' ' + (s.tag || '')) ? 'MID' : /SUV|wagon|Avant|Touring/i.test(s.tag || '') ? 'UTIL' : 'FRONT';
   const pwRatio = P => P.hp / Math.max(1, P.lb / 2000); // hp per short ton
   const useMph = () => typeof units === 'undefined' || units;
   const fmtSpd = mph => useMph() ? Math.round(mph) + ' mph' : Math.round(mph * 1.609344) + ' km/h';
@@ -240,7 +241,8 @@
     // Hero panel
     const heroBox = el('section', 'gb-hero'), hShot = el('div', 'gb-shot'), hTier = el('span', 'gb-tier'), hFav = el('button', 'gb-hero-fav', '★');
     hFav.type = 'button';
-    hShot.append(hTier, hFav);
+    const hArt = el('div', 'gb-art');
+    hShot.append(hArt, hTier, hFav);
     const hInfo = el('div', 'gb-info'), hMaker = el('div', 'gb-maker'), hTitle = el('h3'), hTag = el('p', 'gb-tag'),
       hPills = el('div', 'gb-pills'), hPaints = el('div', 'gb-paints'), hStats = el('div', 'gb-hstats'), hCredit = el('p', 'gb-credit'),
       hAct = el('div', 'gb-actions'), hSel = el('button', 'gb-select', 'SELECT CAR'), hDrv = el('button', 'gb-drive', 'DRIVE NOW');
@@ -251,7 +253,7 @@
     hAct.append(hSel, hDrv);
     hInfo.append(hMaker, hTitle, hTag, hPills, hPaints, hStats, hCredit, hAct);
     heroBox.append(hShot, hInfo);
-    hero = { hShot, hTier, hFav, hMaker, hTitle, hTag, hPills, hPaints, hStats, hCredit, hSel, T, rows };
+    hero = { hArt, hTier, hFav, hMaker, hTitle, hTag, hPills, hPaints, hStats, hCredit, hSel, T, rows };
 
     // Filters + brand bar + grid
     const side = el('div', 'gb-side'), brands = el('div', 'gb-brands');
@@ -277,13 +279,19 @@
       mini.append(el('span', '', P.hp + ' hp'), el('span', '', fmtSpd(P.topMph)), el('span', '', P.zeroSixty.toFixed(1) + 's'));
       pick.append(art, sub, el('b', '', modelOf(s)), mini);
       // pointermove, not mouseenter: rows scrolling under a resting mouse must not steal the preview from the keyboard
-      pick.onpointermove = e => { if (e.pointerType === 'mouse' && shownIdx !== i) showHero(i); };
+      // a short rest, so crossing other cards on the way to the preview panel does not swap the car
+      let rest = 0, touch = false, wasShown = false;
+      pick.onpointermove = e => { if (e.pointerType === 'mouse' && shownIdx !== i && !rest) rest = setTimeout(() => { rest = 0; showHero(i); }, 130); };
+      pick.onpointerleave = () => { clearTimeout(rest); rest = 0; };
+      pick.onpointerdown = e => { touch = e.pointerType === 'touch'; wasShown = shownIdx === i; };
       pick.onfocus = () => { if (shownIdx !== i) showHero(i); };
       // one click equips after a beat, so the garage is still there for the second click of a double-click (drive)
       pick.onclick = e => {
         clearTimeout(pickTimer);
+        // touch has no hover: the first tap previews, a second tap on that card takes it
+        if (touch && !wasShown) { showHero(i); return; }
         if (e.detail >= 2) selectCarAt(i, true);
-        else pickTimer = setTimeout(() => selectCarAt(i, false), 180);
+        else pickTimer = setTimeout(() => selectCarAt(i, false), 320);
       };
       fav.setAttribute('aria-label', 'Favourite ' + s.name); fav.classList.toggle('on', favs.has(s.id));
       fav.onclick = e => { e.stopPropagation(); toggleFav(s.id); };
@@ -329,22 +337,27 @@
     cards[i].node.scrollIntoView({ block: 'nearest' });
   }
 
+  let prepTimer = 0;
   function showHero(i) {
     if (!cards || !cards[i]) return;
+    // start loading a car that is being looked at, so picking it does not wait on the download
+    clearTimeout(prepTimer);
+    const model = cards[i].s.model;
+    if (openNow && model && typeof prepModel === 'function') prepTimer = setTimeout(() => prepModel(model).catch(() => {}), 250);
     if (cards[shownIdx]) cards[shownIdx].node.classList.remove('hl');
     shownIdx = i;
     pickPaintIdx = i === garageCarIndex() && typeof cur !== 'undefined' ? (cur.paintIdx || 0) : 0;
     const c = cards[i], s = c.s, P = c.P;
     c.node.classList.add('hl');
     const eq = cards[garageCarIndex()] || c, eqP = eq.P, isEq = i === eq.i;
-    thumbStyle(hero.hShot, s.id, hero.T, hero.rows);
+    thumbStyle(hero.hArt, s.id, hero.T, hero.rows);
     hero.hTier.textContent = c.cat;
     hero.hTier.dataset.t = c.cat;
     hero.hFav.classList.toggle('on', favs.has(s.id));
     hero.hMaker.textContent = makerOf(s);
     hero.hTitle.textContent = modelOf(s);
     hero.hTag.textContent = s.tag || '';
-    const pills = [c.drv, c.lay === 'MID' ? 'MID-ENGINE' : c.lay === 'UTIL' ? 'UTILITY' : 'FRONT-ENGINE'];
+    const pills = [c.drv, c.lay === 'MID' ? 'MID-ENGINE' : c.lay === 'UTIL' ? 'UTILITY' : c.lay === 'REAR' ? 'REAR-ENGINE' : 'FRONT-ENGINE'];
     if (/hybrid/i.test(s.tag)) pills.push('HYBRID');
     else if (/turbo|supercharged/i.test(s.tag)) pills.push('BOOSTED');
     else pills.push('N/A');
@@ -395,7 +408,7 @@
       if (tier === 'MID') return c.lay === 'MID';
       return c.cat === tier;
     };
-    const shown = cards.filter(c => passTier(c) && (group === 'All' || inBrand(brandOf, c.s)) && (!q || (c.s.name + ' ' + c.s.tag + ' ' + c.cat + ' ' + c.drv).toLowerCase().includes(q)));
+    const shown = cards.filter(c => passTier(c) && (group === 'All' || inBrand(brandOf, c.s)) && (!q || (makerOf(c.s) + ' ' + c.s.name + ' ' + c.s.tag + ' ' + c.cat + ' ' + c.drv).toLowerCase().includes(q)));
     if (key) shown.sort((a, b) => key(a) - key(b));
     visibleList = shown.map(c => c.i);
     if (countEl) countEl.textContent = `${shown.length} / ${cards.length}`;
@@ -415,7 +428,12 @@
     if (e.key === '/') { e.preventDefault(); search.focus(); return; }
     // a focused button (CLOSE, a filter, a star) keeps its own Enter and Space
     if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest('button:not(.gb-pick)')) return;
-    if (e.code === 'Enter') { e.preventDefault(); if (visibleList.length) selectCarAt(shownIdx, e.shiftKey); return; }
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      const on = cards.findIndex(c => c.pickBtn === e.target); // the focused card wins over a resting mouse
+      if (visibleList.length) selectCarAt(on < 0 ? shownIdx : on, e.shiftKey);
+      return;
+    }
     const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -2, KeyW: -2, ArrowDown: 2, KeyS: 2 }[e.code];
     if (!step || !visibleList.length) return;
     e.preventDefault();
