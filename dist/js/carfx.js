@@ -10,6 +10,8 @@ traffic.react = (base => function (c, player) {
   const close = clamp(1 - (Math.abs(player.lat - c.lat) - c.type.wid / 2 - 0.9) / 1.4, 0.25, 1);
   CARFX.kick = Math.max(CARFX.kick, close); CARFX.side = Math.sign(c.lat - player.lat) || 1;
   CARFX.heat = Math.min(1, CARFX.heat + close * 0.6);
+  const gap = Math.abs(player.lat - c.lat) - c.type.wid / 2 - 0.95; // metres between the two flanks
+  if (gap > -0.1 && gap < 1.1 && veh.speed > 22 && typeof HUD !== 'undefined') HUD.nearMiss(gap);
   camState.shake = Math.max(camState.shake, close * 0.45);
 })(traffic.react);
 

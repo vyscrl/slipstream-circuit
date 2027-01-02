@@ -27,9 +27,19 @@ const HUD = (() => {
 #impact small{font-size:10px;font-weight:800;letter-spacing:.18em;color:#ffdda0;padding-left:10px;border-left:1px solid rgba(255,255,255,.3);transform:skewX(14deg)}
 #impact.on{animation:impPop .95s cubic-bezier(.16,1,.3,1) forwards}
 @keyframes impPop{0%{opacity:0;transform:translateX(-50%) skewX(-14deg) scale(1.22)}12%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}72%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}100%{opacity:0;transform:translateX(-50%) skewX(-14deg) translateY(-14px) scale(.96)}}
+#pass{position:absolute;left:50%;top:108px;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:0 10px;opacity:0;pointer-events:none;white-space:nowrap}
+#pass b{font-size:30px;font-weight:900;font-style:italic;color:#ff8a3d}
+#pass span{font-size:18px;font-weight:900;font-style:italic;color:#fff}
+#pass small{grid-column:1/-1;text-align:center;font-size:9px;font-weight:800;letter-spacing:.32em;color:rgba(246,244,255,.75)}
+#pass.on{animation:passPop 1.5s ease-out forwards}
+@keyframes passPop{0%{opacity:0;transform:translateX(-50%) scale(1.35)}10%,75%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
+@media (max-height:600px){#pass{top:74px}#pass b{font-size:22px}}
 body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
+#drift{position:absolute;left:50%;bottom:15%;width:220px;height:64px;transform:translateX(-50%);opacity:0;transition:opacity .2s}
+#drift.on{opacity:1}
+body.fp #drift{bottom:auto;top:19%}
 @media (max-height:600px){#toast{top:96px;font-size:11px}} /* on a short screen the message sat across the road */
 #fps{left:20px;bottom:88px}
 @media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}
@@ -41,10 +51,12 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   const dial = add('canvas', 'dial'), mapName = add('div', 'mapName', '<span></span><b></b><div class="lapbar"><i></i></div>');
   const trip = add('div', 'trip', '<div>DISTANCE<b></b></div><div>TIME<b></b></div><div>TOP SPEED<b></b></div><div>AVERAGE<b></b></div>');
   const stateChip = add('div', 'hudState');
+    const gauge = add('canvas', 'drift'); gauge.width = 440; gauge.height = 128; let gaugeDeg = 99;
   const warnL = add('div', 'warnL'), warnR = add('div', 'warnR');
   warnL.className = warnR.className = 'side-warn';
   const impactEl = add('div', 'impact', '<b>IMPACT</b><small></small>');
   const impactSub = impactEl.querySelector('small');
+  const passEl = add('div', 'pass', '<b></b><span></span><small>CLOSE PASS</small>'), [passGap, passCount] = passEl.querySelectorAll('b,span');
   const fxvEl = $('fxv'), ptsEl = $('pts'), bestEl = $('best');
   const tripB = [...trip.querySelectorAll('b')];
   const lapFill = mapName.querySelector('.lapbar i');
@@ -154,6 +166,15 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     x.font = '800 32px "Avenir Next", "Helvetica Neue", sans-serif'; put(gear, c + 92, lim ? '#ff4058' : '#ff8650');
   }
 
+  // a close pass: the gap, and how many in a row. Score is distance only, so there are no points here
+  let passes = 0, passAt = 0;
+  function nearMiss(gap) {
+    const now = performance.now(); passes = now - passAt < 4000 ? passes + 1 : 1; passAt = now;
+    passGap.textContent = units ? Math.max(1, Math.round(gap * 39.4)) + ' in' : Math.max(1, Math.round(gap * 100)) + ' cm';
+    passCount.textContent = passes > 1 ? '\u00d7' + passes : '';
+    passEl.classList.remove('on'); void passEl.offsetWidth; passEl.classList.add('on');
+  }
+
   const clockText = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const far = m => units ? (m / 1609.34).toFixed(m < 16093 ? 2 : 1) + ' mi' : (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km';
 
@@ -173,6 +194,19 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     if (right !== wROn) { wROn = right; warnR.classList.toggle('on', right); }
   }
 
+  // drift angle: an arc with a needle that swings to the side the tail is on, redrawn only when the angle changes
+  function drawDrift(v) {
+    const deg = v.drifting ? Math.round(v.driftAng * 180 / Math.PI) : 0;
+    if (deg === gaugeDeg) return;
+    gaugeDeg = deg; gauge.classList.toggle('on', !!deg);
+    if (!deg) return;
+    const x = gauge.getContext('2d'); x.clearRect(0, 0, 440, 128); x.lineCap = 'round';
+    const at = d => -Math.PI / 2 + d / 50 * 0.75, cy = 300;
+    x.lineWidth = 8; x.strokeStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.arc(220, cy, 226, at(-50), at(50)); x.stroke();
+    x.strokeStyle = Math.abs(deg) > 35 ? '#ff2f6d' : '#ffb02e'; x.beginPath(); x.arc(220, cy, 226, at(Math.min(0, -deg)), at(Math.max(0, -deg))); x.stroke();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'italic 900 46px "Avenir Next", sans-serif'; x.fillText(Math.abs(deg) + '\u00b0', 220, 124);
+  }
+
   function draw(dt) {
     document.body.classList.toggle('fp', camMode === 0);
     const v = veh;
@@ -189,9 +223,10 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     const dash = camMode === 0 && !!(cur.donor || cur.interior.nativeCabin);
     document.body.classList.toggle('dashread', dash);
     if (!dash) drawDial(v);
+    drawDrift(v);
     warnings();
     // Active driving state pill (boost / drift)
-    const label = v.boosting > 0.5 ? 'BOOSTING' : v.drifting ? 'DRIFTING' : '';
+    const label = v.boosting > 0.5 ? 'BOOSTING' : ''; // the drift gauge says when a slide is on
     if (label) { text(stateChip, label); stateChip.classList.add('on'); stateChip.classList.toggle('boost', v.boosting > 0.5); }
     else stateChip.classList.remove('on', 'boost');
     trip.classList.toggle('hide', !OPT.trip);
@@ -213,7 +248,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   function drawMap() {}
 
   { const start = RUN.start; RUN.start = function () { reset(); dialKey = ''; return start.apply(this, arguments); }; }
-  return { draw, drawMap, reset, impact };
+  return { draw, drawMap, reset, impact, nearMiss };
 })();
 drawHud = HUD.draw;
 drawMiniFixed = HUD.drawMap;

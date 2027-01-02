@@ -1,7 +1,7 @@
 'use strict';
 // ---------- skid marks, smoke/dust/sparks, audio ----------
 class Skids {
-  constructor(scene, max = 900) {
+  constructor(scene, max = 4000) {
     this.max = max; this.i = 0; this.last = [null, null, null, null];
     this.pos = new Float32Array(max * 4 * 3); this.alpha = new Float32Array(max * 4);
     const idx = new Uint32Array(max * 6); for (let q = 0; q < max; q++) { const b = q * 4; idx.set([b, b + 1, b + 2, b + 1, b + 3, b + 2], q * 6); }
@@ -27,7 +27,7 @@ class Skids {
 }
 
 class Particles {
-  constructor(scene, n = 260) {
+  constructor(scene, n = 900) {
     this.n = n; this.i = 0; this.P = new Float32Array(n * 3); this.V = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n); this.sz = new Float32Array(n); this.kind = new Float32Array(n); this.sizeA = new Float32Array(n); this.alphaA = new Float32Array(n); this.col = new Float32Array(n * 3);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.sizeA, 1)); g.setAttribute('alpha', new THREE.BufferAttribute(this.alphaA, 1)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uScale: { value: 600 }, uTex: { value: W.tex.glowTex } },

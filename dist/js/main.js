@@ -421,10 +421,13 @@ function updateFx(dt) {
   for (let i = 0; i < 4; i++) {
     const w = c.wheels[i], lx = w.root.position.x, lz = w.root.position.z, wx = v.x + lx * cy + lz * sy, wz = v.z - lx * sy + lz * cy;
     const rearOrSlide = !w.front || Math.abs(v.slipF) > 0.2;
-    if (surf.grip > 0.8 && skidV > 0.2 && rearOrSlide && !(v.inWater > 0)) skids.add(i, wx, wz, cy, -sy, clamp(skidV, 0, 1)); else skids.last[i] = null;
+    if (surf.grip > 0.8 && skidV > 0.2 && rearOrSlide && !(v.inWater > 0)) skids.add(i, wx, wz, v.vz / (v.speed || 1), -v.vx / (v.speed || 1), clamp(skidV, 0, 1)); // width follows travel, not a sideways body else skids.last[i] = null;
     if (skidV > 0.25 && surf.grip > 0.8 && !w.front && rnd() < dt * 40 * skidV) fx.emit(0, wx, 0.15, wz, rng(-0.6, 0.6) + v.vx * 0.15, rng(0.4, 1.2), rng(-0.6, 0.6) + v.vz * 0.15, rng(1.1, 1.8), 0.9, 0.82, 0.82, 0.84);
+    if (v.drifting && !w.front && !c.spec.hover && rnd() < dt * 70 * skidV) fx.emit(0, wx, 0.2, wz, v.vx * 0.25 + rng(-1.5, 1.5), rng(0.8, 2), v.vz * 0.25 + rng(-1.5, 1.5), rng(1, 1.9), 2.6, 0.75, 0.78, 0.86);
     if (!c.spec.hover && surf.dust && v.speed > 4 && rnd() < dt * 30 * clamp(v.speed / 25, 0, 1)) fx.emit(1, wx, 0.1, wz, rng(-1, 1), rng(0.3, 1.2), rng(-1, 1), rng(0.9, 1.5), 0.8, 0.62, 0.55, 0.4);
   }
+  // pops of flame while holding a slide on the throttle
+  if (v.drifting && !c.spec.hover && v.thr > 0.7 && rnd() < dt * 14) { const bz = c.spec.zMin - 0.1; for (let j = 0; j < 4; j++) fx.emit(2, v.x + sy * bz, 0.45, v.z + cy * bz, -sy * 5 + v.vx + rng(-0.5, 0.5), rng(0, 0.6), -cy * 5 + v.vz + rng(-0.5, 0.5), 0.14, 0.45, 1, 0.5, 0.12); }
   // exhaust flames on shifts / limiter (Lambo, Chiron)
   const night = W.night;
   if (v.shift > 0.12 && v.thr > 0.7 && night > 0.3 && rnd() < dt * 40) { const bz = c.spec.zMin - 0.1; fx.emit(2, v.x + sy * (bz), 0.55, v.z + cy * bz, -sy * 4 + rng(-1, 1), rng(0, 1), -cy * 4 + rng(-1, 1), 0.25, 0.35, 1, 0.5, 0.15); }
@@ -450,7 +453,7 @@ function updateCamera(dt) {
     c.body.localToWorld(tmpV); camera.position.copy(tmpV);
     tmpE.set(v.pitch * 0.5, 0, v.roll * 0.45, 'YXZ'); tmpQ.setFromEuler(tmpE);
     const lyaw = look.back ? Math.PI : look.yaw;
-    const steerLook = v.steer * 0.35 * (camMode === 0 ? 1 : 0) + clamp(v.vl * 0.012, -0.1, 0.1);
+    const steerLook = (v.drifting ? 0 : v.steer) * 0.35 * (camMode === 0 ? 1 : 0) + clamp(v.vl * 0.012, -0.1, 0.1);
     tmpE.set(look.pitch - (camMode === 0 ? 0.14 : 0), lyaw + steerLook + v.yaw + Math.PI, 0, 'YXZ');
     camera.quaternion.setFromEuler(tmpE).multiply(tmpQ);
     const jit = sh * (camMode === 0 ? 0.45 : 1); camera.position.x += (rnd() - 0.5) * jit; camera.position.y += (rnd() - 0.5) * jit;
