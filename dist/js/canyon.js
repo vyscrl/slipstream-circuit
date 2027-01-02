@@ -476,7 +476,7 @@ function buildCanyon(scene) {
     for (const x of [-0.3, 0.3]) bx(0.04, 3.7, 0.04, x + 1.6, 1.7, 0.9, -0.5); for (let k = 0; k < 11; k++) bx(0.6, 0.025, 0.05, 1.6 + (k - 5) * 0.16, 0.25 + k * 0.29, 0.9);
     b.def('escape', mergeSurf(l), new THREE.MeshStandardMaterial({ color: C(0x2a2622), roughness: 0.55, metalness: 0.75 }), { fx: true }); }
   // air conditioner with fan grille; satellite dish
-  b.def('fan', mergeSurf([new THREE.TorusGeometry(0.22, 0.025, 6, 20), new THREE.BoxGeometry(0.42, 0.025, 0.02), new THREE.BoxGeometry(0.025, 0.42, 0.02), new THREE.TorusGeometry(0.11, 0.015, 6, 16)]), new THREE.MeshStandardMaterial({ color: C(0x16181a), roughness: 0.5, metalness: 0.6 }), { fx: true });
+  b.def('fan', mergeSurf([new THREE.TorusGeometry(0.22, 0.025, 3, 12), new THREE.BoxGeometry(0.42, 0.025, 0.02), new THREE.BoxGeometry(0.025, 0.42, 0.02), new THREE.TorusGeometry(0.11, 0.015, 3, 8)]), new THREE.MeshStandardMaterial({ color: C(0x16181a), roughness: 0.5, metalness: 0.6 }), { fx: true });
   b.def('dish', mergeSurf([new THREE.SphereGeometry(0.55, 16, 8, 0, TAU, 0, 0.9).rotateX(-Math.PI / 2).translate(0, 0, 0.55), new THREE.CylinderGeometry(0.03, 0.03, 0.8, 6).translate(0, -0.45, 0)]), new THREE.MeshStandardMaterial({ color: C(0x9a9a92), roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }), { fx: true });
   b.def('cable', tube([[-13.4, 0, 0], [-6, -0.75, 0], [0, -1.05, 0], [6, -0.75, 0], [13.4, 0, 0]], 0.028, 20), new THREE.MeshStandardMaterial({ color: C(0x08090a), roughness: 0.7 }), { fx: true });
   b.def('crate', rbox(1, 1, 1), photoMat('rust', { metalness: 0.4 }), { fx: true });
