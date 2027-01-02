@@ -427,6 +427,7 @@ function attachModel(car, S) {
           m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff0a04 : 0xdfeaff); m.emissiveIntensity = tail ? 0.6 : 0.25; // while driving, the brake lights set their own
           (tail ? car.modelTail : car.modelHead).push(m);
         }
+        else if (M_.id === 'amgbs' && name === 'part_5') m = new THREE.MeshPhysicalMaterial({ name, color: C(0x070a0f), metalness: 0, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.85, emissive: C(0x000000), emissiveIntensity: 0 });
         else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; }
         else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x4a5660 : 0x05080b), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0, roughness: 0.01, reflectivity: 0.55, clearcoat: 1, clearcoatRoughness: 0, transparent: true, opacity: M_.own ? 0.34 : 0.72, depthWrite: false, envMapIntensity: 1.5, side: THREE.DoubleSide });
         else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }
