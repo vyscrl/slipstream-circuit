@@ -138,10 +138,12 @@ void main(){
   vec3 refl=env*tintG*(fres+0.22*glassTower+0.08*corp)*1.5;
   float spec=pow(max(dot(r,uSunDir),0.0),90.0)*4.0+pow(max(dot(r,uSunDir),0.0),9.0)*0.28;
   refl+=sunL*spec*mix(vec3(1.0),tintG,0.4)*step(0.001,diff);
-  // canyon-of-glass style top-down blinds & vertical room gradient inside visible panes
-  float by=clamp(fract(cy),0.0,1.0);
-  float blind=step(0.48,h21(id*1.3+vec2(2.2,seed*5.1)))*step(1.0-h21(id*1.9+vec2(7.7,seed*3.3))*0.62,by)*near;
-  vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.11,0.10,0.085)*blind*(0.65+0.45*by);
+  // Soft feathered roller shades and ceiling-to-sill interior gradient per visible window bay
+  float roomY=clamp(fract(cy),0.0,1.0);
+  float hasShade=step(0.54,h21(id*2.3+seed*11.7))*near;
+  float shadeEdge=0.35+0.55*h21(id*1.7+seed*23.1);
+  float shade=hasShade*smoothstep(shadeEdge-0.08,shadeEdge+0.08,roomY);
+  vec3 interior=vec3(0.012,0.014,0.018)+vec3(0.10,0.095,0.082)*shade*(0.72+0.28*roomY);
   interior=mix(interior,ph*0.6,uPhoto);
   c=mix(c,(interior*(sunL*diff+amb*2.0)+refl)*mix(0.75,1.0,ao)*(1.0-0.5*lintel),pane*(1.0-roof));
   // curtain walls still mirror faintly across their frames
@@ -158,9 +160,9 @@ void main(){
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
   vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
   float win=step(0.08,uNight)*(0.28+uNight*1.18)*mix(1.0,0.68,smoothstep(0.35,1.6,max(wx,wy))); // realistic lit windows that keep mullions & spandrels legible
-  vec3 lights=lampC*pane*on*win*(0.62+0.78*h21(id*1.7+seed))*(0.58+0.54*by)*(1.0-blind*0.42)*(1.0-roof);
-  // canyon-of-glass Fresnel glass attenuation: grazing curtain walls reflect the sky instead of glowing flatly
-  lights*=mix(1.0,1.0-fres*0.64,glassTower*0.85+corp*0.35);
+  // Brighter toward the ceiling fixture, softer behind drawn shades; grazing glass favours sky reflection
+  vec3 lights=lampC*pane*on*win*(0.62+0.78*h21(id*1.7+seed))*(0.66+0.44*roomY)*(1.0-shade*0.38)*(1.0-roof);
+  lights*=mix(1.0,1.0-fres*0.58,glassTower*0.90+corp*0.40);
   float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.72,clamp(wx*2.0-0.4,0.0,1.0));
   lights*=bay*1.08*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
@@ -185,8 +187,9 @@ void main(){
   c*=mix(1.0,0.74,nyNight);
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
   c*=0.48+0.52*smoothstep(3.0,18.0,y);
-  // canyon-of-glass warm sodium street-level uplight wash grounding masonry/concrete bases to lit streets
-  c+=alb*(1.0-pane)*vec3(1.0,0.62,0.30)*uNight*exp(-max(y,0.0)/14.0)*0.22*(1.0-roof);
+  // City-tinted street bounce washing the lower facade so every skyline seats into its own quay/avenue light
+  vec3 streetBounce=uGlow*0.28+mix(vec3(0.16,0.12,0.08),uHor*0.24,0.35);
+  c+=alb*(1.0-pane)*streetBounce*uNight*exp(-max(y-3.0,0.0)/16.0)*0.42*(1.0-roof);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
   float lobby=(1.0-smoothstep(4.5,8.2,y))*smoothstep(3.4,4.2,y)*(1.0-roof);
   float storeOn=step(0.66,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
@@ -219,8 +222,17 @@ void main(){
     c=m*(sunL*diff+amb)*ao; lights=vec3(0.0);
   }
   if(roof>0.5){
-    float g=vn(vW.xz*0.35+seed*11.0)*0.6+vn(vW.xz*1.7)*0.4;
-    c=mix(wall*0.45,vec3(0.22,0.21,0.2),0.5)*(0.7+0.6*g)*(sunL*diff+amb); lights=vec3(0.0);
+    // Anti-aliased rooftop ballast, mechanical bays and stone parapet edge (single draw, no pan shimmer)
+    vec2 rXZ=vW.xz;
+    float g=vn(rXZ*0.32+seed*13.0)*0.6+vn(rXZ*1.45+seed*5.0)*0.4;
+    vec3 rBase=mix(wall*0.44,vec3(0.21,0.205,0.20),0.5)*(0.72+0.56*g);
+    vec2 bayUV=rXZ/4.8; vec2 bayID=floor(bayUV); vec2 bw=fwidth(bayUV);
+    float bayMask=pulse(bayUV.x,0.16,0.84,bw.x)*pulse(bayUV.y,0.18,0.82,bw.y);
+    float hasUnit=step(0.68,h21(bayID*1.9+seed*29.0));
+    rBase=mix(rBase,vec3(0.33,0.34,0.36)*(0.85+0.25*h21(bayID+seed)),bayMask*hasUnit*0.78);
+    float parapet=smoothstep(0.43,0.485,max(abs(vLoc.x),abs(vLoc.z)));
+    rBase=mix(rBase,mix(wall*0.62,vec3(0.33,0.32,0.30),0.45),parapet*0.75);
+    c=rBase*(sunL*diff+amb); lights=vec3(0.0);
   }
 
   c+=uGlow*uNight*0.25*step(vFace.z-0.8,vFace.y)*(1.0-roof); // faint roofline rim
@@ -557,13 +569,14 @@ function buildSkyline(scene) {
   };
   const buildNycWaterfront = sh => {
     const marks = SKYLINE_AT[sh.f] || [];
+    const lh = sh.f === 'park' ? 0.88 : LH;
     for (const [name, u, v] of marks) {
       if (sh === row) { nycWaterfront(sh, u, v, 1, 8, 0.4); put('box', 0, 0, 0, 44, 6, 40); } // plinth from the street up
       const from = {}; for (const k in lists) from[k] = lists[k].length;
       LANDMARKS[name](sh, u, v);
       for (const k in lists) for (const it of lists[k].slice(from[k])) { // scale about the tower's own axis
         it[0] = T.x + (it[0] - T.x) * LW; it[2] = T.z + (it[2] - T.z) * LW;
-        it[1] *= LH; it[3] *= LW; it[4] *= LH; it[5] *= LW; it[10] *= LH;
+        it[1] *= lh; it[3] *= LW; it[4] *= lh; it[5] *= LW; it[10] *= lh;
       }
     }
 
