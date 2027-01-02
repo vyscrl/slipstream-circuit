@@ -399,18 +399,18 @@ defineDistrict('hongkong', api => {
   const signs = new THREE.MeshBasicMaterial({ map: NEON.signAtlas(), vertexColors: true });
   const halo = NEON.haloMat(NEON.spotTex());
   const sites = NEON.sites(), IRON = lin('#20242a');
-  const NEONS = [flat(2.4, 0.18, 0.12), flat(0.15, 2.0, 0.75), flat(2.3, 0.2, 1.0), flat(2.2, 1.2, 0.15), flat(0.2, 1.4, 2.2)];
+  const NEONS = [flat(1.85, 0.16, 0.10), flat(0.14, 1.65, 0.65), flat(1.8, 0.18, 0.85), flat(1.78, 0.98, 0.14), flat(0.18, 1.15, 1.82)];
   const overpasses = []; for (let s = 0.42 * L; s < 0.52 * L; s += 190) overpasses.push(s);
   const bridges = [];
   for (let s = 130; s < L - 40; s += 230) { let at = s; for (let k = 0; k < 5 && (busy(sites, at, 18) || busy(overpasses, at, 30)); k++) at += 15; if (!(placeClear(at, -1, 6) || placeClear(at, 1, 6) || goldenGate(at, 20) || busy(sites, at, 16) || busy(overpasses, at, 25))) bridges.push(at); }
-  const tint = flat(1.38, 1.38, 1.38);
+  const tint = flat(1.12, 1.12, 1.12);
   // a two-faced board with a thin neon surround and its spill in the wet air
   function board(p, x, y, z, w, h, c, edge) {
-    p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z - 0.2, 0, Math.PI, 0), tint);
-    p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z + 0.2, 0, 0, 0), tint);
+    p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z - 0.22, 0, Math.PI, 0), tint);
+    p.put('signs', p.place(NEON.uvCell(plane(w, h), c), x, y, z + 0.22, 0, 0, 0), tint);
     p.box('solid', IRON, w + 0.12, h + 0.12, 0.3, x, y, z);
-    for (const f of [-1, 1]) { p.box('glow', edge, 0.05, h + 0.22, 0.05, x + f * (w / 2 + 0.09), y, z - 0.23); p.box('glow', edge, w + 0.23, 0.05, 0.05, x, y + f * (h / 2 + 0.09), z - 0.23); }
-    p.put('halo', p.place(plane(w * 2, h * (h > w ? 1.4 : 2)), x, y, z - 0.26, 0, Math.PI, 0), edge.clone().multiplyScalar(0.11));
+    for (const f of [-1, 1]) { p.box('glow', edge, 0.05, h + 0.22, 0.05, x + f * (w / 2 + 0.09), y, z - 0.26); p.box('glow', edge, w + 0.23, 0.05, 0.05, x, y + f * (h / 2 + 0.09), z - 0.26); }
+    p.put('halo', p.place(plane(w * 2, h * (h > w ? 1.4 : 2)), x, y, z - 0.32, 0, Math.PI, 0), edge.clone().multiplyScalar(0.09));
   }
   let n = 0;
   for (let s = 24; s < L - 6; s += 13, n++) {
@@ -444,7 +444,8 @@ defineDistrict('hongkong', api => {
     p.box('glass', flat(0.3, 0.8, 0.65), 26.6, 2.6, 3.9, 0, y + 1.7, 0);
     for (let x = -12.6; x <= 12.7; x += 2.1) for (const z of [-2.05, 2.05]) p.box('solid', TILE, 0.16, 2.9, 0.16, x, y + 1.8, z);
     for (const z of [-2.24, 2.24]) { p.box('glow', flat(0.2, 1.9, 1.2), 26.8, 0.14, 0.1, 0, y - 0.25, z); p.box('glow', flat(1.7, 1.45, 0.9), 26.4, 0.12, 0.08, 0, y + 3.0, z * 0.9); }
-    p.put('signs', p.place(NEON.uvCell(plane(10, 2.5), NEON.wideCell(i % 8)), 0, y + 1.0, -2.3, 0, Math.PI, 0), tint);
+    p.put('signs', p.place(NEON.uvCell(plane(10, 2.5), NEON.wideCell(i % 8)), 0, y + 1.0, -2.36, 0, Math.PI, 0), tint);
+    p.put('signs', p.place(NEON.uvCell(plane(10, 2.5), NEON.wideCell((i + 3) % 8)), 0, y + 1.0, 2.36, 0, 0, 0), tint);
     for (const f of [-1, 1]) p.box('solid', TILE, 1.4, 5, 5.4, f * 13.6, y + 1.6, 0);
   });
   col.finish({ signs, halo });

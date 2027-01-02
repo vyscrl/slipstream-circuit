@@ -176,34 +176,36 @@ function seaMaterial() {
         float light=dot(reflected,vec3(0.2126,0.7152,0.0722));
         sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.82);
       }
-      sky+=uGlow*exp(-R.y*4.6)*0.78;
+      sky+=uGlow*exp(-R.y*4.8)*mix(0.68,0.34,uNight);
       float ndv=max(dot(n,V),0.0);
       float f=0.06+0.94*pow(1.0-ndv,3.8);
       float crest=smoothstep(0.42,0.92,w1.x+w2.y)*atten;
-      vec3 shallow=mix(vec3(0.024,0.13,0.15),vec3(0.012,0.032,0.064),uNight);
-      vec3 deep=mix(vec3(0.008,0.052,0.082),vec3(0.006,0.014,0.038),uNight)+uMid*0.08+uHor*0.05;
+      vec3 shallow=mix(vec3(0.024,0.13,0.15),vec3(0.009,0.024,0.052),uNight);
+      vec3 deep=mix(vec3(0.008,0.052,0.082),vec3(0.004,0.010,0.028),uNight)+uMid*0.05+uHor*0.03;
       vec3 body=mix(deep,shallow,0.32+0.42*ndv+0.26*crest);
-      vec3 c=mix(body,sky*1.08,clamp(f,0.0,0.94));
-      c+=mix(vec3(0.20,0.26,0.28),vec3(0.08,0.10,0.16),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*0.36;
+      vec3 c=mix(body,sky*mix(1.04,0.52,uNight),clamp(f,0.0,mix(0.94,0.82,uNight)));
+      c+=mix(vec3(0.20,0.26,0.28),vec3(0.05,0.07,0.12),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*mix(0.34,0.16,uNight);
       float sd=max(dot(R,uSunDir),0.0);
-      c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.58);
+      c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.72);
       // Shimmering organic vertical reflection columns under distant skyscrapers, neon crowns & quay lamps
-      // (no periodic sin(dist) striping — broken only by animated wave slope & multi-scale shimmer noise)
+      // (separated by dark water troughs with a soft shoulder so grazing angles never blow out milky white)
       vec3 vDir=normalize(vW-cameraPosition);
       float az=atan(vDir.x,vDir.z);
       float wave=w1.x*0.5+w2.y*0.35+w3.x*0.15;
-      float jitter=wave*0.022;
-      float sWide=smoothstep(0.30,0.86,sn(vec2((az+jitter)*18.0,1.7)));
-      float sMid=smoothstep(0.42,0.90,sn(vec2((az+jitter)*34.0+13.4,4.2)));
-      float sThin=smoothstep(0.58,0.94,sn(vec2((az+jitter)*66.0+7.1,9.5)));
-      float break1=0.45+0.55*sn(vec2(az*48.0+wave*2.6,vW.z*0.075-uTime*0.85));
-      float break2=0.35+0.65*smoothstep(0.15,0.88,sn(vec2(az*125.0-wave*3.2,vW.x*0.11+vW.z*0.09+uTime*1.35)));
+      float jitter=wave*0.020;
+      float sWide=smoothstep(0.56,0.92,sn(vec2((az+jitter)*22.0,1.7)));
+      float sMid=smoothstep(0.60,0.94,sn(vec2((az+jitter)*38.0+13.4,4.2)));
+      float sThin=smoothstep(0.68,0.96,sn(vec2((az+jitter)*72.0+7.1,9.5)));
+      float break1=0.38+0.62*sn(vec2(az*48.0+wave*2.6,vW.z*0.075-uTime*0.85));
+      float break2=0.32+0.68*smoothstep(0.18,0.88,sn(vec2(az*125.0-wave*3.2,vW.x*0.11+vW.z*0.09+uTime*1.35)));
       float glint=smoothstep(0.28,0.92,w2.x+w3.y+0.45);
-      // Reach close to the seawall/road and stay visible all the way across the bay at grazing angle
+      // Reach close to the seawall/road and stay legible across the bay without washing out the frame
       float band=smoothstep(6.0,42.0,dist)*exp(-max(dist-240.0,0.0)*0.0008);
-      vec3 cols=uRC1*sWide*1.85+uRC2*sMid*1.55+vec3(1.0,0.86,0.68)*sThin*2.1;
-      float graze=0.58+0.42*f;
-      c+=cols*break1*mix(break2,1.0,0.35)*(0.55+0.45*glint)*band*(0.28+uNight*0.95)*graze;
+      vec3 cols=uRC1*sWide*0.85+uRC2*sMid*0.78+vec3(1.0,0.86,0.68)*sThin*0.95;
+      float graze=0.52+0.48*f;
+      vec3 colAdd=cols*break1*mix(break2,1.0,0.32)*(0.52+0.48*glint)*band*(0.20+uNight*0.58)*graze;
+      colAdd=colAdd/(1.0+max(colAdd-vec3(0.32),vec3(0.0))*1.35);
+      c+=colAdd;
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>

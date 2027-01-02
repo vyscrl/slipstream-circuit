@@ -167,7 +167,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
       shownAt = now;
       const speed = m => Math.round(m * (units ? MPH : 3.6)) + (units ? ' mph' : ' km/h');
       text(tripB[0], far(run.dist)); text(tripB[1], clockText(run.time)); text(tripB[2], speed(run.top)); text(tripB[3], speed(run.time > 1 ? run.dist / run.time : 0));
-      const pct = Math.round(wrapS(rq.s) / W.L * 100);
+      const pct = Math.round(lapF(rq.s) * 100); // wrapS is signed: half a lap read negative
       text(mapName.firstChild, W.map.name);
       text(mapName.children[1], TODS[W.todIdx].name + '  ·  ' + pct + '% LAP');
       lapFill.style.transform = `scaleX(${pct / 100})`;

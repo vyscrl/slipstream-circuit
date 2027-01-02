@@ -616,7 +616,7 @@ function drawDash(car, v, road, radio) {
   x.fillStyle = acc; x.fillRect(0, 33, w, 1.5);
   x.textBaseline = 'middle'; x.font = '800 21px "Avenir Next", sans-serif'; x.textAlign = 'left'; x.fillStyle = '#fff';
   x.fillText(W.map.name.toUpperCase(), 12, 18, 190);
-  const lapPct = typeof rq !== 'undefined' && W.L ? Math.round(wrapS(rq.s) / W.L * 100) : 0;
+  const lapPct = typeof rq !== 'undefined' && W.L ? Math.round(lapF(rq.s) * 100) : 0;
   x.fillStyle = '#c3d4e8'; x.font = '800 18px "Avenir Next", sans-serif'; x.textAlign = 'center';
   x.fillText(lapPct + '% LAP', w - 120, 18);
   const d = new Date(); x.textAlign = 'right'; x.fillStyle = '#dce6f2'; x.font = '800 19px "Avenir Next", sans-serif';

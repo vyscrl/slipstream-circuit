@@ -26,7 +26,7 @@ const MAP_IDX = (() => {
   let v = new URLSearchParams(location.search).get('map');
   // New York is the default; a route saved before it became so is replaced once
   if (v === null) try { if (!localStorage.getItem('visceralNycDefault')) { localStorage.setItem('visceralNycDefault', '1'); localStorage.setItem('visceralMap', 'nyc'); } v = localStorage.getItem('visceralMap'); } catch (e) {}
-  const i = at(v); return i < 0 ? at('nyc') : i;
+  const i = at(v && v.replace(/"/g, '')); return i < 0 ? at('nyc') : i; // an old tour saved the id with quotes
 })();
 W.map = MAPS[MAP_IDX];
 
