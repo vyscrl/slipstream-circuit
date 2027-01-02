@@ -163,10 +163,14 @@ function castShadows(renderer) {
     for (const m of small) m.castShadow = false;
     pass(lights.filter(l => l !== far), scn, cam, W.sun, GROUND.half, false);
     for (const m of small) m.castShadow = true;
-    const p = W.sun.target.position, d = _sd, moved = !at || Math.hypot(GROUND.centre.x - at.x, GROUND.centre.z - at.z) > 36 || d.dot(at.d) < 0.9998;
-    if (!moved) return;
-    at = { x: GROUND.centre.x, z: GROUND.centre.z, d: d.clone() };
-    aimShadow(far, GROUND.centre.fx, GROUND.centre.fz, GROUND.far, d); far.updateMatrixWorld();
+    const { fx, fz } = GROUND.centre;
+    const d = _sd, revision = CM.shadowRevision;
+    // The far pass can show procedural façades before their imported replacements arrive.
+    const stale = !at || at.revision !== revision ||
+      Math.hypot(fx - at.x, fz - at.z) > 36 || d.dot(at.d) < 0.9998;
+    if (!stale) return;
+    at = { x: fx, z: fz, d: d.clone(), revision };
+    aimShadow(far, fx, fz, GROUND.far, d); far.updateMatrixWorld();
     far.shadow.needsUpdate = true; pass([far], scn, cam, far, GROUND.far, true);
   };
 }
