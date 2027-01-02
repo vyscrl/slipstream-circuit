@@ -38,6 +38,7 @@ function roadBodyMaterial(cabin, art) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float isGlass = step(vFinish.x, 0.1) * step(0.8, vFinish.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.018, 0.026), isGlass);`)
+      .replace('float metalnessFactor = vFinish.y;', 'float metalnessFactor = mix(vFinish.y, 0.18, step(vFinish.x, 0.1) * step(0.8, vFinish.y));')
       .replace('#include <emissivemap_fragment>', art
         ? 'float lampArt = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += vLamps * (0.1 + 1.6 * lampArt * lampArt);'
         : 'totalEmissiveRadiance += vLamps;');
@@ -51,14 +52,14 @@ function roadBodyMaterial(cabin, art) {
           float cell = floor(vCabU / 0.82), du = vCabU - (cell + 0.5) * 0.82;
           float upper = step(2.6, vCab.y), headY = mix(1.95, 3.35, upper);
           float seed = fract(sin(cell * 91.7 + upper * 37.1) * 4375.85);
-          float head = 1.0 - smoothstep(0.13, 0.16, length(vec2(du, (vCab.y - headY - (seed - 0.5) * 0.14) * 0.85)));
-          float body = (1.0 - smoothstep(0.2, 0.25, abs(du))) * step(vCab.y, headY - 0.14);
-          float person = max(head, body) * step(0.42, seed);
-          float seat = (1.0 - smoothstep(0.24, 0.27, abs(du - 0.1))) * step(vCab.y, headY - 0.28);
-          float pole = 1.0 - smoothstep(0.012, 0.028, abs(abs(du) - 0.39));
-          vec3 room = mix(vec3(0.16, 0.12, 0.08), vec3(0.95, 0.76, 0.5), smoothstep(headY - 0.55, headY + 0.5, vCab.y));
-          room *= 1.0 - 0.9 * max(person, max(seat * 0.7, pole * 0.6));
-          totalEmissiveRadiance += room * (0.1 + 0.75 * clamp((vCabLit - 0.15) / 0.85, 0.0, 1.0));
+          // Soft diffused overhead cabin strip light over dark seatbacks & subtle stanchion poles (no cutout silhouettes).
+          float strip = smoothstep(headY - 0.15, headY + 0.55, vCab.y);
+          float seatBand = 1.0 - smoothstep(headY - 0.58, headY - 0.22, vCab.y);
+          float pole = (1.0 - smoothstep(0.015, 0.032, abs(abs(du) - 0.39))) * 0.35;
+          float warmVar = 0.72 + 0.28 * seed;
+          vec3 room = mix(vec3(0.07, 0.055, 0.045), vec3(0.55, 0.42, 0.28), strip) * warmVar;
+          room *= (1.0 - seatBand * 0.62) * (1.0 - pole);
+          totalEmissiveRadiance += room * (0.08 + 0.48 * clamp((vCabLit - 0.15) / 0.85, 0.0, 1.0));
         }`);
   };
   mat.customProgramCacheKey = () => (cabin ? 'road-cabin' : art ? 'road-art' : 'road-plain');
