@@ -157,7 +157,7 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0, cmParty = 0.0; vec3 
     float dy = vWp.y - 8.4, a = near * near + dy * dy + 81.0, b = over * over + dy * dy + 300.0;
     vec3 wash = vec3(1.0, 0.66, 0.36) * uStLamp * nx * step(vTag.z, 1.5) * (9.0 * 7.0 / (a * sqrt(a)) + 17.0 * 7.0 / (b * sqrt(b)));
     reflectedLight.directDiffuse += diffuseColor.rgb * wash * (1.0 - cmGlass);
-    reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.9) * uStNight * 0.6;
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.9) * uStNight * ${W.map.city === 'nyc' ? '0.42' : '0.6'};
   }`)
       .replace('#include <emissivemap_fragment>', `
   {
@@ -171,7 +171,7 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0, cmParty = 0.0; vec3 
       float az = atan(r.z, r.x), block = floor(az * 9.0), roof = 0.08 + 0.3 * ch(vec2(block, 3.0));
       vec3 sky = mix(uSkyHor * 1.5, uSkyMid * 1.25, smoothstep(0.15, 0.85, r.y)), across = (uSkyHor * 0.16 + 0.01) * (0.45 + 1.1 * ch(vec2(block, 7.0)));
       float fres = 0.22 + 0.78 * pow(1.0 - clamp(-dot(view, vWn), 0.0, 1.0), 3.5);
-      totalEmissiveRadiance += mix(across, sky, smoothstep(roof - 0.02, roof + 0.02, r.y)) * fres * cmGlass * cmReveal * (0.55 + 0.9 * sqrt(dot(cmTx, vec3(0.333))));
+      totalEmissiveRadiance += mix(across, sky, smoothstep(roof - 0.02, roof + 0.02, r.y)) * fres * cmGlass * cmReveal * (${W.map.city === 'nyc' ? '0.78 + 1.05' : '0.55 + 0.9'} * sqrt(dot(cmTx, vec3(0.333))));
       float h1 = ch(vec2(vTag.y + storey * 3.1, vTag.w * 77.0)), h2 = ch(vec2(pane + storey * 11.0, vTag.y + vTag.w * 31.0));
       float share = mix(0.30 + 0.34 * h1, 0.58 + 0.34 * h1, shop);
       float on = 1.0 - smoothstep(share - 0.03, share + 0.03, cmLevel);
