@@ -32,7 +32,7 @@ class Particles {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.sizeA, 1)); g.setAttribute('alpha', new THREE.BufferAttribute(this.alphaA, 1)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uScale: { value: 600 }, uTex: { value: W.tex.glowTex } },
       vertexShader: 'attribute float size; attribute float alpha; attribute vec3 color; varying float a; varying vec3 c; uniform float uScale; void main(){ a=alpha; c=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/(-mv.z); gl_Position=projectionMatrix*mv; }',
-      fragmentShader: 'uniform sampler2D uTex; varying float a; varying vec3 c; void main(){ float t=texture2D(uTex,gl_PointCoord).a; gl_FragColor=vec4(c,t*a); }' });
+      fragmentShader: 'uniform sampler2D uTex; varying float a; varying vec3 c; void main(){ float d=length(gl_PointCoord-0.5)*2.0; float t=a<0.0 ? pow(max(0.0,1.0-d),1.6) : texture2D(uTex,gl_PointCoord).a; gl_FragColor=vec4(c,t*abs(a)); }' });
     this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh); this.g = g; this.mat = m;
     for (let k = 0; k < n; k++) { this.life[k] = 0; this.P[k * 3 + 1] = -100; }
   }
@@ -46,7 +46,7 @@ class Particles {
       this.life[k] -= dt; const t = 1 - this.life[k] / this.max[k], kind = this.kind[k];
       this.P[k * 3] += this.V[k * 3] * dt; this.P[k * 3 + 1] += this.V[k * 3 + 1] * dt; this.P[k * 3 + 2] += this.V[k * 3 + 2] * dt;
       if (kind === 2) { this.V[k * 3 + 1] -= 9 * dt; this.sizeA[k] = this.sz[k]; this.alphaA[k] = 1 - t; if (this.P[k * 3 + 1] < 0.02) this.life[k] = 0; }
-      else { this.V[k * 3] *= 1 - dt * 1.4; this.V[k * 3 + 2] *= 1 - dt * 1.4; this.V[k * 3 + 1] += 0.6 * dt; this.sizeA[k] = this.sz[k] * (1 + t * 3.2); this.alphaA[k] = (kind === 0 ? 0.42 : 0.34) * (1 - t) * Math.min(1, t * 8); }
+      else { this.V[k * 3] *= 1 - dt * 1.4; this.V[k * 3 + 2] *= 1 - dt * 1.4; this.V[k * 3 + 1] += 0.6 * dt; this.sizeA[k] = this.sz[k] * (1 + t * 3.2); this.alphaA[k] = (kind === 0 ? 0.42 : kind === 3 ? 0.2 : 0.34) * (1 - t) * Math.min(1, t * 8) * (kind === 3 ? -1 : 1); } // negative alpha: flat soft puff, no glowing core
     }
     this.g.attributes.position.needsUpdate = true; this.g.attributes.size.needsUpdate = true; this.g.attributes.alpha.needsUpdate = true; this.g.attributes.color.needsUpdate = true;
   }

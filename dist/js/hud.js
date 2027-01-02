@@ -27,13 +27,13 @@ const HUD = (() => {
 #impact small{font-size:10px;font-weight:800;letter-spacing:.18em;color:#ffdda0;padding-left:10px;border-left:1px solid rgba(255,255,255,.3);transform:skewX(14deg)}
 #impact.on{animation:impPop .95s cubic-bezier(.16,1,.3,1) forwards}
 @keyframes impPop{0%{opacity:0;transform:translateX(-50%) skewX(-14deg) scale(1.22)}12%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}72%{opacity:1;transform:translateX(-50%) skewX(-14deg) scale(1)}100%{opacity:0;transform:translateX(-50%) skewX(-14deg) translateY(-14px) scale(.96)}}
-#pass{position:absolute;left:50%;top:108px;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:0 10px;opacity:0;pointer-events:none;white-space:nowrap}
+#pass{position:absolute;left:50%;top:194px;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:0 10px;opacity:0;pointer-events:none;white-space:nowrap}
 #pass b{font-size:30px;font-weight:900;font-style:italic;color:#ff8a3d}
 #pass span{font-size:18px;font-weight:900;font-style:italic;color:#fff}
 #pass small{grid-column:1/-1;text-align:center;font-size:9px;font-weight:800;letter-spacing:.32em;color:rgba(246,244,255,.75)}
 #pass.on{animation:passPop 1.5s ease-out forwards}
 @keyframes passPop{0%{opacity:0;transform:translateX(-50%) scale(1.35)}10%,75%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
-@media (max-height:600px){#pass{top:74px}#pass b{font-size:22px}}
+@media (max-height:600px){#pass{top:136px}#pass b{font-size:22px}}
 body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}

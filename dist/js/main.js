@@ -423,7 +423,7 @@ function updateFx(dt) {
     const rearOrSlide = !w.front || Math.abs(v.slipF) > 0.2;
     if (surf.grip > 0.8 && skidV > 0.2 && rearOrSlide && !(v.inWater > 0)) skids.add(i, wx, wz, v.vz / (v.speed || 1), -v.vx / (v.speed || 1), clamp(skidV, 0, 1)); // width follows travel, not a sideways body else skids.last[i] = null;
     if (skidV > 0.25 && surf.grip > 0.8 && !w.front && rnd() < dt * 40 * skidV) fx.emit(0, wx, 0.15, wz, rng(-0.6, 0.6) + v.vx * 0.15, rng(0.4, 1.2), rng(-0.6, 0.6) + v.vz * 0.15, rng(1.1, 1.8), 0.9, 0.82, 0.82, 0.84);
-    if (v.drifting && !w.front && !c.spec.hover && rnd() < dt * 70 * skidV) fx.emit(0, wx, 0.2, wz, v.vx * 0.25 + rng(-1.5, 1.5), rng(0.8, 2), v.vz * 0.25 + rng(-1.5, 1.5), rng(1, 1.9), 2.6, 0.75, 0.78, 0.86);
+    if (v.drifting && !w.front && !c.spec.hover && rnd() < dt * 120 * skidV) fx.emit(3, wx + rng(-0.25, 0.25), 0.25, wz + rng(-0.25, 0.25), v.vx * 0.7 + rng(-1.6, 1.6), rng(0.5, 1.8), v.vz * 0.7 + rng(-1.6, 1.6), rng(0.9, 1.7), 3.4, 0.75, 0.78, 0.86);
     if (!c.spec.hover && surf.dust && v.speed > 4 && rnd() < dt * 30 * clamp(v.speed / 25, 0, 1)) fx.emit(1, wx, 0.1, wz, rng(-1, 1), rng(0.3, 1.2), rng(-1, 1), rng(0.9, 1.5), 0.8, 0.62, 0.55, 0.4);
   }
   // pops of flame while holding a slide on the throttle
