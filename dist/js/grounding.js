@@ -108,14 +108,28 @@ function lightReaches(target, half, x, z, radius, tall) {
   return Math.abs(u) < r && Math.min(v, top) < r && Math.max(v, top) > -r;
 }
 function castShadows(renderer) {
-  const map = renderer.shadowMap, base = map.render, flags = [], hide = [];
-  let moving = null, at = null;
+  const map = renderer.shadowMap, base = map.render, flags = [], cityFlags = [], hide = [];
+  let at = null;
   const pass = (lights, scn, cam, light, half, still) => {
     const target = light.target.position;
     _ld.subVectors(light.position, target).normalize();
     _lx.set(_ld.z, 0, -_ld.x).normalize();
     _ly.crossVectors(_ld, _lx);
     for (const c of CY.chunks) { flags.push(c.g.visible); c.g.visible = lightReaches(target, half, c.x, c.z, 70, 110); }
+    // A frontage can cast into the frame from behind the view. Use its low-detail
+    // silhouette except close to the road camera, where rails and awnings are visible.
+    if (CM.ready) for (const c of CM.chunks.values()) {
+      if (!c.live) continue;
+      cityFlags.push(c.g, c.g.visible);
+      c.g.visible = lightReaches(target, half, c.x, c.z, 75, 165);
+      if (!c.g.visible) continue;
+      const close = (c.x - GROUND.centre.x) ** 2 + (c.z - GROUND.centre.z) ** 2 < 52 ** 2;
+      const lod = !still && close ? 0 : 1;
+      for (const m of c.g.children) {
+        cityFlags.push(m, m.visible);
+        m.visible = m.userData.lod === lod;
+      }
+    }
     if (still) {
       // cars, people and trains would leave their shadows behind in a map that is not redrawn
       const skip = o => { if (o.visible) { hide.push(o); o.visible = false; } };
@@ -124,6 +138,8 @@ function castShadows(renderer) {
     }
     map.needsUpdate = true; base.call(map, lights, scn, cam);
     CY.chunks.forEach((c, i) => { c.g.visible = flags[i]; }); flags.length = 0;
+    for (let i = 0; i < cityFlags.length; i += 2) cityFlags[i].visible = cityFlags[i + 1];
+    cityFlags.length = 0;
     for (const o of hide) o.visible = true; hide.length = 0;
   };
   // mirrors, badges and trim on the player's car are a draw each and add nothing to its shadow
