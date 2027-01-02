@@ -308,6 +308,40 @@ function cmPanes(tex, p) {
   tex.put(p, px);
 }
 
+// these were baked without a wall behind parts of the ground floor, and the skyline showed through the building
+const CM_OPEN = new Set(['sodaworks', 'parkrow', 'agency', 'asiablock', 'richmond', 'prefect']);
+let cmShopMat = null;
+function cmBacking(list) { // a lit shop front a couple of metres inside each of them
+  if (!cmShopMat) {
+    const map = canvasTex(512, 256, (x, w, h) => {
+      const r = localRand(6060);
+      x.fillStyle = '#0d0b0a'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) {
+        const left = i * 128 + 8, warm = x.createLinearGradient(0, 24, 0, h);
+        warm.addColorStop(0, '#6a4a28'); warm.addColorStop(1, '#1c1410');
+        x.fillStyle = warm; x.fillRect(left, 24, 112, h - 36);
+        for (let row = 0; row < 3; row++) for (let at = left + 6; at < left + 100; at += 9 + r() * 10) { x.fillStyle = `hsl(${r() * 360},${25 + r() * 30}%,${14 + r() * 20}%)`; x.fillRect(at, 110 + row * 40 - 8 - r() * 16, 7, 8 + r() * 16); }
+        x.fillStyle = '#ffd9a0'; x.fillRect(left + 20, 34, 72, 4);
+        x.fillStyle = '#141210'; x.fillRect(left + 54, 24, 5, h - 36);
+      }
+    });
+    cmShopMat = new THREE.MeshBasicMaterial({ map, color: 0xbdb5aa });
+  }
+  const pos = [], uv = [], idx = [];
+  for (const e of list) {
+    const q = posAt(e.s, e.side * (WALK + 0.3 + e.set + cmBow(e.s - e.w / 2, e.s + e.w / 2, e.side) + 2.4)), half = e.w / 2 - 0.15, base = pos.length / 3;
+    for (const [u, y] of [[-1, 0], [1, 0], [1, 4.3], [-1, 4.3]]) { pos.push(q.x + q.tx * u * half, y, q.z + q.tz * u * half); uv.push((u + 1) * e.w / 18, y / 4.3); }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeBoundingSphere();
+  cmShopMat.side = THREE.DoubleSide; cmShopMat.map.wrapS = THREE.RepeatWrapping;
+  const m = new THREE.Mesh(g, cmShopMat); m.matrixAutoUpdate = false; m.userData.lod = -1;
+  return m;
+}
+
 async function cmLoad() {
   const models = {}, ids = [...Object.keys(CM.street.fronts), ...(CM.street.back || [])], shared = {}, pool = new Map();
   const kit = name => shared[name] = shared[name] || cmScript(name);
@@ -343,6 +377,8 @@ async function cmLoad() {
   for (const [c, list] of cells) {
     const g = new THREE.Group(), at = posAt((c + 0.5) * CHUNK, 0);
     for (const lod of [0, 1]) for (const side of [-1, 1]) { const part = list.filter(e => e.side === side); if (!part.length) continue; const m = cmMerge(part, models, lod); m.userData.lod = lod; g.add(m); await cmStep(); }
+    const open = list.filter(e => CM_OPEN.has(e.id) && !e.tower);
+    if (open.length) g.add(cmBacking(open));
     g.matrixAutoUpdate = false; CM.chunks.set(c, { g, x: at.x, z: at.z, live: false });
   }
   CM.ready = true; CM.done();
@@ -395,7 +431,7 @@ cullChunks = (base => function (view, far, detail) {
       ch.g.visible = seen;
       if (seen) {
         const lod = far < 200 || d2 > CM.far * CM.far ? 1 : 0;
-        for (const m of ch.g.children) m.visible = m.userData.lod === lod;
+        for (const m of ch.g.children) m.visible = m.userData.lod === lod || m.userData.lod === -1;
       }
     }
   }
