@@ -542,7 +542,7 @@ function drawCluster(car, s) {
     ['#2b8cff', '#1c409c', '#e62230'].forEach((c, idx) => { x.fillStyle = c; x.fillRect(232 + idx * 16, 12, 14, 5); });
   }
   x.fillStyle = rpmFrac > 0.92 ? '#ff334d' : '#fff'; x.font = 'italic 900 36px "Avenir Next", sans-serif'; x.fillText(s.gearLabel, 112, 112);
-  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 64px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74);
+  x.fillStyle = s.boost > 0.5 ? '#c6fbff' : '#fff'; x.font = 'italic 900 64px "Avenir Next", sans-serif'; x.fillText(String(Math.round(spd)), 256, 74, 104); // the gap between the dials
   x.fillStyle = acc; x.font = '800 20px "Avenir Next", sans-serif'; x.fillText(unitLbl, 256, 114);
   if (rpmFrac > 0.92) { x.fillStyle = '#ff2f55'; x.font = '900 11px "Avenir Next", sans-serif'; x.fillText('SHIFT', 256, 30); }
   // Nitro bar with gradient
