@@ -531,7 +531,13 @@ const _hv = new THREE.Vector3(), _tn = new THREE.Vector3(), _lf = new THREE.Vect
 function horizonUv() { _hv.set(0, 0, -1).applyQuaternion(camera.quaternion); _hv.y = 0; if (_hv.lengthSq() < 1e-4) return 0.5; _hv.normalize().multiplyScalar(2000).add(camera.position); _hv.y = 0; _hv.project(camera); return clamp(_hv.y * 0.5 + 0.5, 0.05, 0.95); }
 let mirrorAt = -Infinity, paintAt = -Infinity, clusterAt = -Infinity;
 let calm = 0, backoff = 16, probing = false, warming = true;
-let probeRatio = 0;
+let probeRatio = 0, lastScaleAt = -Infinity;
+function applyAdaptiveScale(ratio, now) {
+  if (ratio === pr) return;
+  lastScaleAt = now;
+  pr = ratio;
+  resize();
+}
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
 let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
@@ -572,24 +578,37 @@ function frame(now) {
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
+    // Reallocating the canvas can hitch. Leave ordinary changes for an
+    // unhurried moment, and still reduce load when the frame budget collapses.
+    const straight = !veh.drifting && veh.hb < 0.2 && Math.abs(steerSmooth) < 0.12 && !look.drag && !look.back;
+    const sinceScale = now - lastScaleAt;
+    const settled = sinceScale >= 4000 && (veh.speed < 2 || straight);
+    const canLower = settled || (ms > 26 && sinceScale >= 1500);
+    const canRaise = pr < prMax && settled;
     // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
     const previousRatio = triedFor === OPT.quality && pr > probeRatio ? probeRatio : 0;
     probeRatio = 0;
     if (triedFor !== OPT.quality) { tried = null; held = 0; triedFor = OPT.quality; }
     if (held > 0) held--;
     if (tried && ms <= 17.9) tried = null;
-    else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = Math.min(prMax, tried.pr); resize(); held = 60; } tried = null; }
+    else if (tried && tried.pr - pr > 0.25 && settled) {
+      if (ms > tried.ms * 0.92) { applyAdaptiveScale(Math.min(prMax, tried.pr), now); held = 60; }
+      tried = null;
+    }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
     else if (previousRatio && ms > 17.1) {
-      pr = Math.min(prMax, previousRatio); resize();
+      applyAdaptiveScale(Math.min(prMax, previousRatio), now);
       backoff = Math.min(128, backoff * 2); probing = false; calm = 0;
     } else if (ms > 17.9 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // about two dropped frames a window; the slow climb below is what stops resize() thrashing
-      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 26 ? 0.2 : 0.1)); resize(); }
+      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held && canLower) { if (!tried) tried = { ms, pr }; applyAdaptiveScale(Math.max(PR_MIN, pr - (ms > 26 ? 0.2 : 0.1)), now); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && !held && ++calm >= backoff))) {
-      if (pr < prMax) { probeRatio = pr; pr = Math.min(prMax, pr + 0.05); resize(); } else if (lean) lean = false; else post.setSamples(2);
-      probing = true; calm = 0;
+      // Count good frame windows through bends, then take the next suitable opening.
+      if (canRaise || pr >= prMax) {
+        if (canRaise) { probeRatio = pr; applyAdaptiveScale(Math.min(prMax, pr + 0.05), now); } else if (lean) lean = false; else post.setSamples(2);
+        probing = true; calm = 0;
+      }
     } else {
       probing = false;
       // a window that held 60 without a change is a resolution worth starting from next time
