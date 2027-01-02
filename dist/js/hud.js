@@ -6,13 +6,13 @@ const HUD = (() => {
   const css = document.createElement('style');
   css.textContent = `
 #speedo,#nitro,#tod,#asst{display:none!important}
-#dial{position:absolute;right:16px;bottom:10px;width:250px;height:250px}
-#mapName{position:absolute;left:20px;bottom:20px;min-width:190px;padding:10px 14px 11px;border-left:3px solid var(--cyan);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.34));border-radius:0 8px 8px 0;font-size:11px;font-weight:900;letter-spacing:.26em;text-transform:uppercase}
-#mapName b{display:block;color:var(--amber);font-size:10.5px;letter-spacing:.18em;margin-top:3px;font-weight:800}
-#mapName .lapbar{height:3px;margin-top:7px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
-#mapName .lapbar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--cyan),var(--amber))}
-#trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.3));border-radius:0 10px 10px 0;font-size:9.5px;font-weight:800;letter-spacing:.22em;color:rgba(246,244,255,.72)}
-#trip b{display:block;margin-top:2px;font-size:18px;font-style:italic;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+#dial{position:absolute;right:18px;bottom:14px;width:232px;height:232px;pointer-events:none}
+#mapName{position:absolute;left:22px;bottom:20px;min-width:168px;padding:6px 0 8px 12px;border-left:2px solid rgba(255,255,255,.55);background:linear-gradient(90deg,rgba(4,6,14,.42),rgba(4,6,14,0));font-size:10.5px;font-weight:800;letter-spacing:.26em;text-transform:uppercase;text-shadow:0 1px 8px rgba(0,0,0,.85)}
+#mapName b{display:block;color:rgba(255,214,160,.92);font-size:10px;letter-spacing:.2em;margin-top:2px;font-weight:700}
+#mapName .lapbar{height:2px;margin-top:7px;background:rgba(255,255,255,.16);border-radius:2px;overflow:hidden;max-width:158px}
+#mapName .lapbar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,#ffffff,#ff5a4f)}
+#trip{position:absolute;left:22px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 22px;padding:6px 14px 6px 12px;border-left:2px solid rgba(255,82,72,.82);background:linear-gradient(90deg,rgba(4,6,14,.38),rgba(4,6,14,0));font-size:9px;font-weight:700;letter-spacing:.24em;color:rgba(255,255,255,.68);text-shadow:0 1px 6px rgba(0,0,0,.85)}
+#trip b{display:block;margin-top:1px;font-size:17px;font-weight:700;letter-spacing:.03em;color:rgba(255,255,255,.96);font-variant-numeric:tabular-nums}
 #hudState{position:absolute;right:24px;bottom:262px;padding:3px 11px;border-radius:14px;font-size:9.5px;font-weight:900;letter-spacing:.24em;background:rgba(79,230,255,.22);border:1px solid rgba(79,230,255,.55);color:#d7fbff;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #hudState.on{opacity:1;transform:none}
 #hudState.boost{background:rgba(255,47,109,.35);border-color:rgba(255,140,175,.8);color:#fff}
@@ -63,63 +63,95 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   if (window.ResizeObserver) new ResizeObserver(e => { dialCss = e[0].contentRect.width; }).observe(dial);
   else addEventListener('resize', () => { dialCss = dial.clientWidth; });
 
-  const A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
-  // backing, unlit segments, nitro track and labels change rarely: drawn once and blitted
-  const face = document.createElement('canvas'), seg = (x, i) => { x.beginPath(); x.arc(146, 146, 118, A0 + i / 48 * SWEEP, A0 + (i + 0.76) / 48 * SWEEP); x.stroke(); };
+  const A0 = Math.PI * 0.72, SWEEP = Math.PI * 1.56;
+  // Open-ring translucent tachometer face: zero chunky dark card, crisp radial ticks, redline sweep & numerals
+  const face = document.createElement('canvas');
   let faceKey = '', drawnAt = 0;
-  function drawFace(w, boost, lim) {
-    const key = `${w},${boost},${lim},${units}`;
+  function drawFace(w, boost, lim, maxK) {
+    const key = `${w},${boost},${lim},${units},${maxK}`;
     if (key === faceKey) return;
     faceKey = key; face.width = face.height = w;
     const x = face.getContext('2d'), c = 146; x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
-    const bg = x.createRadialGradient(c, c, 34, c, c, 142);
-    bg.addColorStop(0, boost ? 'rgba(18,28,52,.8)' : 'rgba(8,10,24,.76)');
-    bg.addColorStop(0.76, 'rgba(8,10,24,.48)');
-    bg.addColorStop(1, 'rgba(8,10,24,0)');
-    x.fillStyle = bg; x.beginPath(); x.arc(c, c, 142, 0, TAU); x.fill();
-    x.lineWidth = 14;
-    for (let i = 0; i < 48; i++) { x.strokeStyle = (i + 0.5) / 48 > 0.9 ? 'rgba(255,47,85,.2)' : 'rgba(255,255,255,.06)'; seg(x, i); }
-    x.lineWidth = 6.5; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.07)';
-    x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP); x.stroke();
-    x.textAlign = 'center';
-    x.fillStyle = 'rgba(246,244,255,.68)'; x.font = '800 12px "Avenir Next", sans-serif'; x.fillText(units ? 'M P H' : 'K M / H', c, c + 39);
-    x.fillStyle = boost ? '#8ff6ff' : 'rgba(246,244,255,.66)'; x.font = '800 11px "Avenir Next", sans-serif'; x.fillText(boost ? 'B O O S T' : 'N I T R O', c, c - 50);
-    if (lim) { x.fillStyle = '#ff2f55'; x.font = '900 10px "Avenir Next", sans-serif'; x.fillText('▲ S H I F T ▲', c, c - 68); }
-    x.fillStyle = lim ? 'rgba(255,47,85,.32)' : 'rgba(255,176,46,.12)';
-    x.strokeStyle = lim ? '#ff2f55' : 'rgba(255,176,46,.65)'; x.lineWidth = 1.8;
-    x.beginPath(); x.roundRect ? x.roundRect(c - 26, c + 53, 52, 40, 8) : x.rect(c - 26, c + 53, 52, 40); x.fill(); x.stroke();
+    // Faint optical vignette only so ticks read effortlessly over wet asphalt or bright neon
+    const bg = x.createRadialGradient(c, c, 28, c, c, 138);
+    bg.addColorStop(0, boost ? 'rgba(18,38,68,.38)' : lim ? 'rgba(54,8,18,.38)' : 'rgba(6,8,16,.28)');
+    bg.addColorStop(0.68, 'rgba(6,8,16,.14)');
+    bg.addColorStop(1, 'rgba(6,8,16,0)');
+    x.fillStyle = bg; x.beginPath(); x.arc(c, c, 138, 0, TAU); x.fill();
+    // Hairline outer scale arc + glowing redline band
+    x.lineWidth = 1.6; x.strokeStyle = 'rgba(255,255,255,.22)';
+    x.beginPath(); x.arc(c, c, 118, A0, A0 + SWEEP * 0.80); x.stroke();
+    x.lineWidth = 6.5; x.strokeStyle = 'rgba(255,46,68,.78)';
+    x.beginPath(); x.arc(c, c, 116, A0 + SWEEP * 0.80, A0 + SWEEP); x.stroke();
+    // Crisp major/minor radial RPM ticks & numerals 0..maxK
+    const totalTicks = maxK * 5;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i <= totalTicks; i++) {
+      const t = i / totalTicks, ang = A0 + t * SWEEP, major = i % 5 === 0, red = t >= 0.80;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const rOut = 118, rIn = major ? 102 : 110;
+      x.strokeStyle = red ? 'rgba(255,68,88,.95)' : major ? 'rgba(255,255,255,.88)' : 'rgba(255,255,255,.38)';
+      x.lineWidth = major ? 2.4 : 1.25;
+      x.beginPath(); x.moveTo(c + ca * rIn, c + sa * rIn); x.lineTo(c + ca * rOut, c + sa * rOut); x.stroke();
+      if (major) {
+        const rn = 86;
+        x.font = '700 17px "Avenir Next", "Helvetica Neue", sans-serif';
+        x.fillStyle = 'rgba(0,0,0,.65)'; x.fillText(String(i / 5), c + ca * rn + 1, c + sa * rn + 1.5);
+        x.fillStyle = red ? '#ff5b6c' : 'rgba(248,250,255,.90)';
+        x.fillText(String(i / 5), c + ca * rn, c + sa * rn);
+      }
+    }
+    // Micro labels (no boxed borders)
+    x.font = '700 10.5px "Avenir Next", sans-serif';
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(units ? 'MPH' : 'KM/H', c + 1, c + 41);
+    x.fillStyle = 'rgba(245,248,255,.62)'; x.fillText(units ? 'MPH' : 'KM/H', c, c + 40);
+    x.fillStyle = boost ? '#8ff6ff' : 'rgba(255,255,255,.46)';
+    x.font = '700 9.5px "Avenir Next", sans-serif';
+    x.fillText(boost ? 'BOOST' : 'x1000 RPM', c, c - 44);
+    if (lim) {
+      x.fillStyle = '#ff3d58'; x.font = '900 10px "Avenir Next", sans-serif';
+      x.fillText('▲ SHIFT ▲', c, c - 60);
+    }
+    // Subtle outer nitro track rail hugging the bottom opening
+    x.lineWidth = 3.2; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.12)';
+    x.beginPath(); x.arc(c, c, 128, A0, A0 + SWEEP); x.stroke();
   }
 
   function drawDial(v) {
     const now = performance.now();
-    if (dialKey && now - drawnAt < 32) return; // 30 redraws a second is plenty for a needle
+    if (dialKey && now - drawnAt < 15) return; // silky-smooth needle motion
     const speed = Math.round(v.speed * (units ? MPH : 3.6)), f = clamp(v.rpm / v.p.redline, 0, 1), gear = v.reverse ? 'R' : String(v.gear);
-    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = f > 0.92 ? 1 : 0;
-    const w = Math.round((dialCss || 250) * Math.min(2, window.devicePixelRatio || 1));
-    const key = `${speed},${Math.round(f * 48)},${gear},${Math.round(v.nitro * 60)},${boostOn},${lim},${units},${w}`;
+    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = f > 0.90 ? 1 : 0, maxK = Math.max(7, Math.min(10, Math.round(v.p.redline / 1000)));
+    const w = Math.round((dialCss || 232) * Math.min(2, window.devicePixelRatio || 1));
+    const key = `${speed},${Math.round(f * 180)},${gear},${Math.round(v.nitro * 60)},${boostOn},${lim},${units},${maxK},${w}`;
     if (key === dialKey) return;
     if (dial.width !== w) dial.width = dial.height = w;
     dialKey = key; drawnAt = now;
-    drawFace(w, boostOn, lim);
+    drawFace(w, boostOn, lim, maxK);
     const x = dial.getContext('2d'), c = 146;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, w); x.drawImage(face, 0, 0);
     x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
-    // tachometer: cyan -> amber -> red limiter
-    x.lineWidth = 14;
-    for (let i = 0; i < 48; i++) {
-      const t = (i + 0.5) / 48;
-      if (t > f) break;
-      x.strokeStyle = t > 0.9 ? '#ff2f55' : t > 0.72 ? '#ffb02e' : boostOn ? '#8ff6ff' : '#4fe6ff';
-      seg(x, i);
-    }
-    x.lineWidth = 6.5; x.lineCap = 'round';
-    x.strokeStyle = boostOn ? '#8ff6ff' : '#ff6a4d'; x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
-    x.lineCap = 'butt';
-    // a dropped copy instead of shadowBlur, which rasterises on the CPU every redraw
+    // Active RPM glow trace right behind the redline scale
+    const aNow = A0 + f * SWEEP;
+    x.lineWidth = 4.2; x.lineCap = 'round';
+    x.strokeStyle = lim ? 'rgba(255,48,74,.92)' : boostOn ? 'rgba(110,238,255,.88)' : 'rgba(255,98,82,.78)';
+    x.beginPath(); x.arc(c, c, 118, A0, Math.max(A0 + 0.01, aNow)); x.stroke();
+    // Ultra-slim outer nitro charge rail
+    x.lineWidth = 3.2; x.strokeStyle = boostOn ? '#8ff6ff' : 'rgba(255,156,96,.85)';
+    x.beginPath(); x.arc(c, c, 128, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
+    // Crisp tapered analog needle (matches v2_3.jpg / v1_1.jpg translucent motorsport cluster)
+    const ca = Math.cos(aNow), sa = Math.sin(aNow), px = -sa, py = ca;
+    x.fillStyle = 'rgba(0,0,0,.5)';
+    x.beginPath(); x.moveTo(c + ca * 116 + 2, c + sa * 116 + 2); x.lineTo(c + px * 2.8 + 2, c + py * 2.8 + 2); x.lineTo(c - ca * 16 + 2, c - sa * 16 + 2); x.lineTo(c - px * 2.8 + 2, c - py * 2.8 + 2); x.closePath(); x.fill();
+    x.fillStyle = lim ? '#ff3a54' : '#ffffff';
+    x.beginPath(); x.moveTo(c + ca * 116, c + sa * 116); x.lineTo(c + px * 2.6, c + py * 2.6); x.lineTo(c - ca * 16, c - sa * 16); x.lineTo(c - px * 2.6, c - py * 2.6); x.closePath(); x.fill();
+    x.fillStyle = lim ? '#ff3a54' : '#ff684a';
+    x.beginPath(); x.arc(c, c, 5.2, 0, TAU); x.fill();
+    // Clean bare digital speed & gear numerals (zero boxy gear border)
     x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    const put = (t, y, color) => { x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(t, c + 2, y + 2); x.fillStyle = color; x.fillText(t, c, y); };
-    x.font = 'italic 900 72px "Avenir Next", sans-serif'; put(String(speed), c + 18, boostOn ? '#e8fcff' : '#f6f4ff');
-    x.font = 'italic 900 30px "Avenir Next", sans-serif'; put(gear, c + 84, lim ? '#ff4f6c' : '#ffb02e');
+    const put = (t, y, color) => { x.fillStyle = 'rgba(0,0,0,.68)'; x.fillText(t, c + 1.8, y + 2); x.fillStyle = color; x.fillText(t, c, y); };
+    x.font = '700 66px "Avenir Next", "Helvetica Neue", sans-serif'; put(String(speed), c + 24, boostOn ? '#e8fcff' : '#ffffff');
+    x.font = '800 32px "Avenir Next", "Helvetica Neue", sans-serif'; put(gear, c + 92, lim ? '#ff4058' : '#ff8650');
   }
 
   const clockText = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
