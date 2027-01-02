@@ -15,16 +15,50 @@ const NEON = (() => {
     return g;
   }
 
-  // invented brands only
-  const ADS = [['NOVA COLA', 'ZERO GRAVITY', '#c4122f', '#fff'], ['HALCYON', 'MEMORY, UPGRADED', '#0b2f9a', '#eaf4ff'], ['VISCERAL', 'NIGHT LEAGUE 2099', '#140a2a', '#ffd34a'], ['ORBITAL', 'LUNAR SHUTTLE DAILY', '#04202e', '#7df3ff'],
-    ['SUNBURST', 'ENERGY / 24H', '#f4a415', '#1a0e02'], ['KAIROS', 'TIME IS YOURS', '#f2efe6', '#15151c'], ['NEONWAVE', 'LIVE TONIGHT', '#5a0f8a', '#ff9be8'], ['AERO METRO', 'MIDTOWN 4 MIN', '#06241c', '#8dffb4']];
-  const adAtlas = () => atlas(1024, 1024, x => ADS.forEach(([a, b, bg, fg], k) => {
-    const px = (k % 2) * 512, py = (k / 2 | 0) * 256, g = x.createLinearGradient(px, py, px + 512, py + 256);
-    g.addColorStop(0, bg); g.addColorStop(1, k % 3 ? '#05060c' : bg); x.fillStyle = g; x.fillRect(px, py, 512, 256);
-    x.strokeStyle = fg; x.globalAlpha = 0.28; x.lineWidth = 16; for (let i = 0; i < 3; i++) { x.beginPath(); x.arc(px + 410, py + 128, 40 + i * 34, 0, TAU); x.stroke(); }
-    x.globalAlpha = 1; x.fillStyle = fg; x.textAlign = 'left'; x.textBaseline = 'middle';
-    x.font = 'italic 900 82px sans-serif'; x.fillText(a, px + 26, py + 108, 460); x.font = '700 30px sans-serif'; x.fillText(b, px + 30, py + 188, 420); x.fillRect(px + 30, py + 152, 190, 6);
-  }));
+  // invented brands only — rich editorial LED campaign layouts with depth sweeps, frames & micro-grid
+  const ADS = [['NOVA COLA', 'ZERO GRAVITY · ICED', '#a80d28', '#fff', '#ff6b4a'], ['HALCYON', 'MEMORY, UPGRADED', '#082478', '#eaf4ff', '#4ce0ff'], ['VISCERAL', 'NIGHT LEAGUE 2099', '#120826', '#ffd34a', '#ff3fa0'], ['ORBITAL', 'LUNAR SHUTTLE DAILY', '#031a26', '#7df3ff', '#38e8b8'],
+    ['SUNBURST', 'ENERGY · 24/7', '#d87d08', '#1a0e02', '#fff0a8'], ['KAIROS', 'TIME IS YOURS', '#e8e4da', '#15151c', '#c8a256'], ['NEONWAVE', 'LIVE TONIGHT · 9PM', '#3a0a64', '#ff9be8', '#3cf2e6'], ['AERO METRO', 'MIDTOWN 4 MIN', '#041c18', '#8dffb4', '#40d8ff']];
+  const adAtlas = () => atlas(1024, 1024, x => {
+    const r = localRand(4411);
+    ADS.forEach(([a, b, bg, fg, acc], k) => {
+      const px = (k % 2) * 512, py = (k / 2 | 0) * 256;
+      // Multi-stop studio backdrop + directional key light
+      const g = x.createLinearGradient(px, py, px + 512, py + 256);
+      g.addColorStop(0, bg); g.addColorStop(0.55, k % 3 === 0 ? bg : '#070914'); g.addColorStop(1, '#04050c');
+      x.fillStyle = g; x.fillRect(px, py, 512, 256);
+      const glow = x.createRadialGradient(px + 390, py + 118, 12, px + 390, py + 118, 220);
+      glow.addColorStop(0, acc + '66'); glow.addColorStop(0.45, acc + '1f'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = glow; x.fillRect(px, py, 512, 256);
+      // Angled light beam sweep + graphic arcs on right side
+      x.save(); x.beginPath(); x.rect(px, py, 512, 256); x.clip();
+      x.fillStyle = 'rgba(255,255,255,0.06)';
+      x.beginPath(); x.moveTo(px + 260, py); x.lineTo(px + 360, py); x.lineTo(px + 240, py + 256); x.lineTo(px + 140, py + 256); x.closePath(); x.fill();
+      x.strokeStyle = acc; x.globalAlpha = 0.42; x.lineWidth = 4;
+      for (let i = 0; i < 3; i++) { x.beginPath(); x.arc(px + 412, py + 128, 36 + i * 32, -0.9, 2.2); x.stroke(); }
+      x.globalAlpha = 0.16; x.fillStyle = fg; x.beginPath(); x.arc(px + 412, py + 128, 22, 0, TAU); x.fill();
+      // Subtle SMD scanline texture
+      x.globalAlpha = 0.08; x.fillStyle = '#000';
+      for (let sy = py; sy < py + 256; sy += 4) x.fillRect(px, sy, 512, 1);
+      // Corner micro specks
+      x.globalAlpha = 0.35; x.fillStyle = acc;
+      for (let i = 0; i < 16; i++) x.fillRect(px + 260 + r() * 230, py + 16 + r() * 224, 2 + r() * 2, 2 + r() * 2);
+      x.restore();
+      // Crisp outer bezel + corner registration ticks
+      x.strokeStyle = 'rgba(255,255,255,0.16)'; x.lineWidth = 2; x.strokeRect(px + 10, py + 10, 492, 236);
+      x.fillStyle = acc; x.fillRect(px + 10, py + 10, 4, 38); x.fillRect(px + 10, py + 10, 38, 4);
+      x.fillRect(px + 498, py + 208, 4, 38); x.fillRect(px + 464, py + 242, 38, 4);
+      // Top micro campaign badge
+      x.fillStyle = acc; x.font = '800 13px sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
+      x.fillText(`0${k + 1} · LIVE CAMPAIGN`, px + 28, py + 34);
+      // Hero typography + accent divider
+      x.save(); x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = 10;
+      x.fillStyle = fg; x.font = 'italic 900 76px sans-serif'; x.fillText(a, px + 26, py + 114, 456);
+      x.restore();
+      x.fillStyle = acc; x.fillRect(px + 28, py + 158, 172, 5);
+      x.fillStyle = fg; x.globalAlpha = 0.9; x.font = '700 24px sans-serif'; x.fillText(b, px + 28, py + 194, 430);
+      x.globalAlpha = 1;
+    });
+  });
   const adCell = k => [(k % 2) * 0.5, (k / 2 | 0) * 0.25, 0.5, 0.25];
 
   // soft additive glows (black adds nothing): 'spot' spills round a sign board, 'strip' wraps a neon tube run
