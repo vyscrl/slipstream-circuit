@@ -117,21 +117,34 @@ function carCampaign(shot, maker, model, line, tone, specs) {
     adType(x, [[specs || 'TWIN-TURBO  ·  LAUNCH EDITION', 19, 430, '600', 4], ['VISCERAL MOTORS  ·  FLAGSHIP SHOWROOM', 16, 464, '500', 3]], 52, 'rgba(240,244,255,.84)');
   };
 }
-// Shared crisp scrolling LED marquee texture for Times Square / NYC skybridges / gantries
-let _tickerTex = null;
+// Shared crisp scrolling LED marquee texture matched to the active city
+let _tickerTex = null, _tickerCity = '';
 function makeTickerTex() {
-  if (_tickerTex) return _tickerTex;
+  const city = (typeof W !== 'undefined' && W.map && W.map.city) || 'nyc';
+  if (_tickerTex && _tickerCity === city) return _tickerTex;
+  _tickerCity = city;
+  const FEEDS = {
+    miami:    [['MIAMI', '79°F PURPLE DUSK', 'OCEAN DRIVE', '#38f2e6'], ['BRICKELL', 'BISCAYNE BAY', 'CLEAR', '#ff6ca8'], ['SOUTH BEACH', 'ART DECO WEEK', 'TONIGHT', '#ffd15c'], ['A1A CAUSEWAY', 'FLOWING', 'OPEN', '#38e890'], ['MERIDIAN', 'MIA→JFK', 'ON TIME', '#5ce0ff'], ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890']],
+    tokyo:    [['TOKYO', '62°F RAIN', 'SHINJUKU', '#5ce0ff'], ['SHIBUYA', 'CROSSING LIVE', '24H', '#ff6ca8'], ['SHUTO EXPWY', 'RING ROAD', 'WET', '#ffd15c'], ['NIKKEI', '41,280.50', '▲ +0.91%', '#38e890'], ['GINZA', 'OPEN LATE', 'TONIGHT', '#38f2e6'], ['HANEDA', 'HND→LAX', 'ON TIME', '#5ce0ff']],
+    hongkong: [['HONG KONG', '74°F HUMID', 'CENTRAL', '#38f2e6'], ['HANG SENG', '22,190.10', '▲ +1.18%', '#38e890'], ['VICTORIA', 'HARBOUR FERRY', '5 MIN', '#ffd15c'], ['KOWLOON', 'NIGHT MARKET', 'OPEN', '#ff6ca8'], ['MONG KOK', 'NEON DIST.', '24H', '#5ce0ff'], ['HKIA', 'HKG→NRT', 'ON TIME', '#38e890']],
+    rio:      [['RIO', '82°F CLEAR', 'COPACABANA', '#ffd15c'], ['SUGARLOAF', 'CABLE CAR', 'OPEN', '#38f2e6'], ['LAPA', 'SAMBA LIVE', '9PM', '#ff6ca8'], ['IBOVESPA', '134,820', '▲ +0.64%', '#38e890'], ['IPANEMA', 'SWELL 1.2M', 'CALM', '#5ce0ff'], ['GALEÃO', 'GIG→JFK', 'ON TIME', '#38e890']],
+    london:   [['LONDON', '54°F CLEAR', 'PICCADILLY', '#ff6ca8'], ['FTSE 100', '8,642.10', '▲ +0.52%', '#38e890'], ['WEST END', 'CURTAIN 7:30PM', 'LIVE', '#ffd15c'], ['THAMES', 'TOWER BRIDGE', 'OPEN', '#5ce0ff'], ['FX GBP/USD', '1.2940', '▲ +0.18%', '#38e890'], ['HEATHROW', 'LHR→JFK', 'ON TIME', '#5ce0ff']],
+    paris:    [['PARIS', '59°F DUSK', 'CHAMPS-ÉLYSÉES', '#ffd15c'], ['CAC 40', '8,112.40', '▲ +0.44%', '#38e890'], ['LOUVRE', 'LATE ENTRY', '9:45PM', '#5ce0ff'], ['SEINE', 'PONT NEUF', 'CLEAR', '#38f2e6'], ['FX EUR/USD', '1.0842', '▼ -0.11%', '#ff5a6c'], ['CDG', 'CDG→MIA', 'ON TIME', '#5ce0ff']],
+    dubai:    [['DUBAI', '88°F CLEAR', 'DOWNTOWN', '#ffd15c'], ['BURJ', 'LIGHT SHOW', '8PM', '#38f2e6'], ['SHEIKH ZAYED', 'FLOWING', 'OPEN', '#38e890'], ['DFM', '4,982.30', '▲ +1.05%', '#38e890'], ['MARINA', 'YACHT CLUB', 'OPEN', '#5ce0ff'], ['DXB', 'DXB→LHR', 'ON TIME', '#ff6ca8']],
+    sydney:   [['SYDNEY', '71°F BREEZE', 'CIRCULAR QUAY', '#38f2e6'], ['ASX 200', '8,318.90', '▲ +0.72%', '#38e890'], ['OPERA HOUSE', 'TONIGHT 8PM', 'CONCERT', '#ffd15c'], ['HARBOUR', 'BRIDGE LANE', 'CLEAR', '#5ce0ff'], ['BONDI', 'SURF 1.4M', 'GOOD', '#38e890'], ['SYD', 'SYD→HND', 'ON TIME', '#5ce0ff']],
+    sf:       [['SAN FRANCISCO', '57°F BAY FOG', 'EMBARCADERO', '#5ce0ff'], ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890'], ['GOLDEN GATE', 'US-101 N', 'OPEN', '#ffd15c'], ['MARKET ST', 'DOWNTOWN', 'FLOWING', '#38f2e6'], ['S&P 500', '6,128.45', '▲ +0.84%', '#38e890'], ['SFO', 'SFO→MIA', 'ON TIME', '#ff6ca8']],
+  };
+  const items = FEEDS[city] || [
+    ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890'],
+    ['S&P 500', '6,128.45', '▲ +0.84%', '#38e890'],
+    ['NYC', '58°F CLEAR', 'MIDTOWN', '#5ce0ff'],
+    ['BROADWAY', 'TONIGHT 8PM', 'THE GILDED HOUR', '#ffd15c'],
+    ['FX EUR/USD', '1.0842', '▼ -0.11%', '#ff5a6c'],
+    ['MERIDIAN', 'M804 RIO→JFK', 'ON TIME', '#5ce0ff'],
+  ];
   _tickerTex = canvasTex(2048, 128, (x, w, h) => {
     x.fillStyle = '#07090f'; x.fillRect(0, 0, w, h);
     const lit = (text, col, px) => { x.fillStyle = x.shadowColor = col; x.shadowBlur = 8; x.fillText(text, px, h * 0.48); x.shadowBlur = 0; };
-    const items = [
-      ['NASDAQ', '21,484.20', '▲ +1.42%', '#38e890'],
-      ['S&P 500', '6,128.45', '▲ +0.84%', '#38e890'],
-      ['NYC', '58°F CLEAR', 'MIDTOWN', '#5ce0ff'],
-      ['BROADWAY', 'TONIGHT 8PM', 'THE GILDED HOUR', '#ffd15c'],
-      ['FX EUR/USD', '1.0842', '▼ -0.11%', '#ff5a6c'],
-      ['MERIDIAN', 'M804 RIO→JFK', 'ON TIME', '#5ce0ff'],
-    ];
     x.textBaseline = 'middle'; x.textAlign = 'left';
     let px = 28;
     for (const [k, v, d, col] of items) {
