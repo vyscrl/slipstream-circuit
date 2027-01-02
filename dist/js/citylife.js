@@ -345,7 +345,7 @@ function greenLots(scene) {
   const postMesh = place(lampIron, new THREE.MeshStandardMaterial({ color: C(0x1b2024), roughness: 0.45, metalness: 0.78 }), 0);
   postMesh.castShadow = true;
   const bulb = place(new THREE.CylinderGeometry(0.19, 0.13, 0.44, 8), new THREE.MeshBasicMaterial({ color: 0x8d8a82 }), 3.66);
-  const glow = canvasTex(64, 64, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,196,120,.8)'); g.addColorStop(1, 'rgba(255,196,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }, { repeat: false });
+  const glow = canvasTex(256, 256, x => { x.scale(4, 4); const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,196,120,.8)'); g.addColorStop(1, 'rgba(255,196,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }, { repeat: false });
   const pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2);
   const pools = place(pool, new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }), 0.32);
   LIFE.lots = { lawn, bulb, pools };

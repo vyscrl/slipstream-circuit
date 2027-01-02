@@ -280,19 +280,21 @@ function buildPedestrians(scene) {
   crowd.backpacks = pedestrianProp(scene, pedestrianBackpack(), 0.8, PED_NEAR);
   crowd.bags = pedestrianProp(scene, pedestrianBag(), 0.55, PED_NEAR);
   // soft contact patches: one under the body and a tight one under each shoe
-  const blob = canvasTex(64, 64, x => {
+  const blob = canvasTex(256, 256, x => {
+    x.scale(4, 4);
     const g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
     g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.4, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  }, { repeat: false });
+  }, { repeat: false, aniso: 4 });
   crowd.shadows = pedestrianDecal(scene, blob, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), all + PED_NEAR * 2, 0.96);
   // and by day the long shadow the sun throws: feet at the origin, stretching along +z
-  const long = canvasTex(64, 128, x => {
+  const long = canvasTex(256, 512, x => {
+    x.scale(4, 4);
     x.filter = 'blur(4px)'; x.fillStyle = '#000';
     const oval = (cx, cy, rx, ry) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); };
     // the top of the canvas is the far end: head, shoulders, hips, two legs
     oval(32, 18, 9, 11); oval(32, 48, 18, 22); oval(32, 72, 13, 14); oval(25, 98, 6, 24); oval(39, 98, 6, 24);
-  }, { repeat: false });
+  }, { repeat: false, aniso: 4 });
   long.flipY = false; // the plane starts at the feet, so the legs must be there and the head at the far end
   crowd.casts = pedestrianDecal(scene, long, new THREE.PlaneGeometry(0.62, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), all, 0);
   crowd.people.length = 0;

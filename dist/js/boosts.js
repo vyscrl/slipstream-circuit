@@ -176,7 +176,8 @@ defineDistrict('*', api => {
   }
 
   // one subtle pass flash, soft on every edge
-  const fade = canvasTex(128, 128, x => {
+  const fade = canvasTex(256, 256, x => {
+    x.scale(2, 2);
     const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
     g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   }, { repeat: false });
