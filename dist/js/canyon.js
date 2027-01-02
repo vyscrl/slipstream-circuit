@@ -644,7 +644,7 @@ function buildCanyon(scene) {
   const beam = col => new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Color(col[0], col[1], col[2]) }, uInt: { value: 0.16 } } });
   b.def('beam', new THREE.CylinderGeometry(0.06, 1, 1, 20, 1, true), beam([1.0, 0.72, 0.38]), { order: 7, fx: true });
   b.def('spill', new THREE.CylinderGeometry(0.1, 1, 1, 14, 1, true), beam([0.45, 0.85, 0.8]), { order: 7, fx: true });
-  W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.86, l.hz, 0, 0.6, 0.08, 0.6); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
+  W.lamps.forEach((l, i) => { const s = 10 + i * 42; b.put(s, 'beam', l.hx, 4.45, l.hz, 0, 4.8, 9, 4.8); b.put(s, 'tubeA', l.hx, 8.85, l.hz, Math.atan2(l.tx, l.tz), 0.74, 0.05, 0.46); if (i % 3 === 1) { const q = posAt(s + 20, -l.side * 11.5); b.put(s, 'spill', q.x, 6, q.z, 0, 3.6, 12, 3.6); } });
   if (W.map.city) buildPlaces(scene);
   buildBillboards(scene);
   b.finish(CM.fallback);
