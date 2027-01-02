@@ -232,9 +232,20 @@ function skylineAcross(put, fractions, side, dist) {
   });
   if (boatSpots.length) loadPropModels(p => {
     const b = p.boat; if (!b) return;
-    const im = new THREE.InstancedMesh(b.geo, b.mat, boatSpots.length), o = new THREE.Object3D();
+    // This baked hull runs along +Y with +Z up. Bring it into the game's
+    // Y-up frame and center it along its length before placing the moorings.
+    const hull = b.geo.clone().rotateX(-Math.PI / 2);
+    hull.computeBoundingBox();
+    const center = hull.boundingBox.getCenter(new THREE.Vector3());
+    hull.translate(-center.x, 0, -center.z);
+    const im = new THREE.InstancedMesh(hull, b.mat, boatSpots.length), o = new THREE.Object3D();
     boatSpots.forEach(([x, z, ry, sc], i) => {
-      o.position.set(x, -0.5, z); o.rotation.set(0, ry, 0); o.scale.setScalar(sc); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+      const scale = sc * 0.48;
+      o.position.set(x, 3.2 * scale, z);
+      o.rotation.y = ry;
+      o.scale.setScalar(scale);
+      o.updateMatrix();
+      im.setMatrixAt(i, o.matrix);
     });
     im.frustumCulled = false; W.scene.add(im);
   });
