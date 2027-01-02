@@ -204,3 +204,11 @@ Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/b
 - **Fisher boat** by Batuhan13, CC BY 4.0: https://sketchfab.com/3d-models/385b039e95754dca8d8c045ed0c515cf (moored harbour vessels in waterfront cities)
 - **Sailboat** by Sergei, CC BY 4.0: https://sketchfab.com/3d-models/76d0b1e24be14d2f9a524bfce3001aeb (Rio de Janeiro bay yachts)
 - **Simon Stålenhag Police Airship** by LuddePudde, CC BY 4.0: https://sketchfab.com/3d-models/6a59bb04d7bf497ba9d914f540c44e4b (overhead city airships)
+
+# New York City landmarks
+
+Sketchfab models shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Rescaled, simplified, textures resized to 512px JPEG and packed into `dist/models/nyc-landmarks.js`.
+
+- **Statue of liberty** by 3Dystopia, CC BY 4.0: https://sketchfab.com/3d-models/04a8e7b1ba9142ba8cebc6108cd5bb97 (Liberty Island in New York harbour)
+- **Chrysler Building** by NanoRay, CC BY 4.0: https://sketchfab.com/3d-models/26be9287b12d4234af009e4162135897 (Midtown East Manhattan)
+- **Flatiron building, NYC** by alban, CC BY 4.0: https://sketchfab.com/3d-models/89a30c60bcb2472b88f49717e2f7cdf3 (Broadway & E 23 St)

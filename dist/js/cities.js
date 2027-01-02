@@ -39,10 +39,56 @@ const CITIES = {
     reserved: [[0.07, -1, 30], [0.15, -1, 42], [0.18, 1, 50], [0.25, -1, 48], [0.335, -1, 36]],
     open: [[0, 0.0195, 1], [0.90, 1.02, -1], [0.40, 0.55, 1], [0.64, 0.76, 1]], water: [[0.40, 0.55, 1], [0.64, 0.76, 1]],
     build(scene, M, L, put) {
-      put(timesSquare, 0.07, -23); put(chrysler, 0.15, -30); put(grandCentral, 0.18, 26); put(empireState, 0.25, -33); put(flatiron, 0.335, -30);
+      put(timesSquare, 0.07, -23);
+      const chFallback = landmark(scene, M, 0.15 * L, -30); chrysler(chFallback); chFallback.done();
+      put(grandCentral, 0.18, 26); put(empireState, 0.25, -33);
+      const flFallback = landmark(scene, M, 0.335 * L, -30); flatiron(flFallback); flFallback.done();
       centralPark(scene, M, L * 0.90, L * 1.018);
       buildNycKit(scene, M);
       skylineAcross(put, [0.44, 0.50, 0.70], 1, 230);
+      // Liberty Island star-fort seawall pedestal + floodlights in the East River bay
+      put(t => {
+        t.cyl('stone', 22, 26, 5.2, 0, 1.4, 0, 10);
+        t.cyl('paving', 20, 21, 0.8, 0, 4.2, 0, 10);
+        t.cyl('granite', 9, 11.5, 16, 0, 12.2, 0, 8);
+        t.box('lit', 6, 0.4, 6, 0, 20.4, 0);
+      }, 0.475, 175);
+      // Lazy-load real CC BY 4.0 Statue of Liberty, Chrysler Building & Flatiron Building
+      if (typeof heavyGeometry === 'function') {
+        const s = document.createElement('script');
+        s.src = 'models/nyc-landmarks.js';
+        s.onload = () => {
+          const raw = window.NYC_LANDMARKS; delete window.NYC_LANDMARKS;
+          if (!raw) return;
+          const make = (d, col, rough, met) => {
+            const geo = heavyGeometry(d.body, 0, d.unit || 150);
+            const mat = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, roughness: rough, metalness: met, side: THREE.DoubleSide });
+            if (d.tex) new THREE.TextureLoader().load(d.tex, map => { map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 4; mat.map = map; mat.needsUpdate = true; });
+            return new THREE.Mesh(geo, mat);
+          };
+          if (raw.liberty) {
+            const q = posAt(0.475 * L, 175), m = make(raw.liberty, 0xffffff, 0.62, 0.18);
+            m.position.set(q.x, 20.0, q.z);
+            m.rotation.y = Math.atan2(-q.tx, -q.tz) + Math.PI * 0.35;
+            scene.add(m);
+          }
+          if (raw.chrysler) {
+            const q = posAt(0.15 * L, -32), m = make(raw.chrysler, 0xffffff, 0.42, 0.45);
+            m.position.set(q.x, 0, q.z);
+            m.rotation.y = Math.atan2(-q.tx, -q.tz);
+            chFallback.group.visible = false;
+            scene.add(m);
+          }
+          if (raw.flatiron) {
+            const q = posAt(0.335 * L, -32), m = make(raw.flatiron, 0xd8c8b0, 0.78, 0.06);
+            m.position.set(q.x, 0, q.z);
+            m.rotation.y = Math.atan2(-q.tx, -q.tz) + Math.PI;
+            flFallback.group.visible = false;
+            scene.add(m);
+          }
+        };
+        document.head.appendChild(s);
+      }
     },
   },
   tokyo: {

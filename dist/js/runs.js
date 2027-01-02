@@ -11,8 +11,9 @@ const RUN = (() => {
     ['Drive 3 miles without a crash', r => r.clean / (3 * MILE)], ['Last 3 minutes', r => r.time / 180], ['Reach 180 mph', r => r.top * MPH / 180],
     ['Finish a timed lap without a crash', r => r.laps], ['Stay above 130 mph for 30 seconds', r => r.fasterBest / 30], ['Drive 8 miles without a crash', r => r.clean / (8 * MILE)],
   ];
-  const saved = load('visceralMode', 'run');
-  const R = { mode: ['cruise', 'tour'].includes(saved) ? saved : 'run', over: false, r: null };
+  // Free Run ('cruise') is the default mode; migrate older saves once
+  const saved = (() => { try { if (!localStorage.getItem('visceralCruiseDefault')) { localStorage.setItem('visceralCruiseDefault', '1'); localStorage.setItem('visceralMode', JSON.stringify('cruise')); } } catch (e) {} return load('visceralMode', 'cruise'); })();
+  const R = { mode: ['run', 'tour'].includes(saved) ? saved : 'cruise', over: false, r: null };
   const fresh = () => ({ dist: 0, clean: 0, time: 0, fast: 0, fastBest: 0, faster: 0, fasterBest: 0, laps: 0 });
   let goal = load('visceralGoal', 0) | 0, live = false, card, bar, crashed = 0, savedAt = 0, record = false;
   const START_LINE = 80;

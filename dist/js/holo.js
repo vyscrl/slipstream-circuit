@@ -357,13 +357,13 @@ buildBillboards = function (scene) {
   let k = 0;
   const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo', hk = W.map.city === 'hongkong', miami = W.map.city === 'miami';
   if (nyc) {
-    // Dramatic overhead Times Square LED media gantries
-    for (const f of [0.055, 0.088, 0.118, 0.312]) {
+    // Dramatic overhead Times Square LED media gantries (clear of One Times Square 0.07 & Flatiron 0.335)
+    for (const f of [0.048, 0.088, 0.116, 0.312]) {
       const gs = f * W.L;
       if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++, batch);
     }
     // Signature curved corner wrap-around screens & tall vertical portrait LED monoliths
-    for (const [f, side, kind] of [[0.032, 1, 'curve'], [0.068, 1, 'tower'], [0.098, -1, 'curve'], [0.114, 1, 'tower'], [0.304, -1, 'curve'], [0.328, 1, 'tower']]) {
+    for (const [f, side, kind] of [[0.034, 1, 'curve'], [0.062, 1, 'tower'], [0.098, -1, 'curve'], [0.112, 1, 'tower'], [0.304, -1, 'curve'], [0.324, 1, 'tower']]) {
       const ss = f * W.L;
       if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
       if (kind === 'curve') holoCurved(scene, ss, side * (WALK + 0.9), 6.2, 7.6, 8.2, k++, batch);
@@ -385,13 +385,15 @@ buildBillboards = function (scene) {
     }
   }
   for (let s = 55; s < W.L - 40;) {
-    const f = s / W.L, square = nyc && (f < 0.13 || (f > 0.29 && f < 0.36));
-    for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
+    const f = s / W.L, square = nyc && ((f > 0.032 && f < 0.128) || (f > 0.295 && f < 0.352));
+    // Keep Central Park (0.89..1.02) and East River/Brooklyn Bridge waterfront (0.39..0.64) clear in NYC
+    const nycClear = nyc && ((f > 0.39 && f < 0.64) || f > 0.89 || f < 0.024);
+    if (!nycClear) for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
       if (goldenGate(s, 20) || placeClear(s, side, 8)) continue;
       const big = square || r() < 0.22, w = big ? 11.4 + r() * 3.4 : 7.2 + r() * 1.6;
       holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.2 + r() * 5.8 : 5 + r() * 1.8, k++, batch);
     }
-    s += square ? 38 : 62 + r() * 36;
+    s += square ? 36 : 74 + r() * 42;
   }
   batch.flush(scene, H);
 };
