@@ -34,14 +34,21 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
   };
   if (grain !== 'asphalt') return;
   const compile = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () => 'planar-damp';
+  const alpine = W.map && W.map.passo;
+  mat.customProgramCacheKey = () => alpine ? 'planar-damp-alpine' : 'planar-damp';
   mat.onBeforeCompile = sh => {
     compile(sh);
     sh.uniforms.uDamp = DAMP;
     Object.assign(sh.uniforms, TRAIL);
+    if (alpine) {
+      // Intermittent films connect the shallow roadside puddles after rain.
+      sh.fragmentShader = sh.fragmentShader
+        .replace('float pool = smoothstep(0.64, 0.74,', 'float pool = smoothstep(0.49, 0.65,')
+        .replace('mix(0.095 * uSurfaceWet, 0.92, water)', 'mix(0.14 * uSurfaceWet, 1.04, water)');
+    }
     sh.fragmentShader = 'uniform float uDamp, uTrailK;\nuniform vec4 uTrailCar;\n' + sh.fragmentShader
       // water darkens asphalt a little, so the lights on it stand out; lane paint is lifted instead, or it drowns in the black
-      .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\nfloat soak = vnz(vRW.xz * vec2(0.55, 0.12) + 3.1);\ndiffuseColor.rgb *= 1.0 + mix(-0.18 - 0.3 * soak, 0.35, lane) * uDamp;\n#include <lights_physical_fragment>')
+      .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\nfloat soak = vnz(vRW.xz * vec2(0.55, 0.12) + 3.1);\ndiffuseColor.rgb *= 1.0 + mix(-0.18 - 0.3 * soak, 0.35, lane) * uDamp;\n' + (alpine ? 'diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.65, 0.73, 0.83), vec3(1.0), lane), uSurfaceWet);\n' : '') + '#include <lights_physical_fragment>')
       // the sky and street caught by the rough surface read as a grey veil: a water film throws that light down the road instead
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.6 * uDamp * (1.0 - water);')
       // the same for the soft mirror: dim walls and sky nearly drop out of it, lamps and signs stay
