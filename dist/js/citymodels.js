@@ -100,6 +100,7 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
   vec4 tx = texture(tCity, vec3(vCuv, vTag.x), -0.6);
   if (tx.a < 0.18) discard; // railings and lattice
   cmGlass = 1.0 - smoothstep(0.80, 0.94, tx.a); cmLevel = clamp((tx.a * 255.0 - 90.0) / 130.0, 0.0, 1.0);
+  if (cmGlass > 0.0 && cmLevel < 0.006) cmLevel = ch(vec2(floor(vS / 1.45) + vTag.w * 91.0, floor((vWp.y - vFh.y) / max(vFh.x, 1.0))));
   cmDistance = length(vViewPosition);
   cmNear = 1.0 - smoothstep(25.0, 70.0, cmDistance);
   cmTx = tx.rgb;
@@ -298,6 +299,15 @@ function cmShutter(tex, p) {
   tex.put({ x: p.x + 304, y: p.y + 436, layer: p.layer, w, h, pw: w, ph: h }, px);
 }
 
+// the deco kits' window panes are a plain dark swatch that came out of the bake as solid paint: mark it as glass (alpha 90),
+// which also asks the shader to light each window by its own dice
+function cmPanes(tex, p) {
+  if (!p || !p.flat) return;
+  const px = new ImageData(p.w, p.h);
+  for (let i = 0; i < px.data.length; i += 4) px.data.set([27, 31, 34, 90], i);
+  tex.put(p, px);
+}
+
 async function cmLoad() {
   const models = {}, ids = [...Object.keys(CM.street.fronts), ...(CM.street.back || [])], shared = {}, pool = new Map();
   const kit = name => shared[name] = shared[name] || cmScript(name);
@@ -325,6 +335,7 @@ async function cmLoad() {
   const layers = cmAtlas(pics), tex = cmTexture(layers);
   for (const p of pics) { tex.put(p, p.bmp); p.bmp.close && p.bmp.close(); p.bmp = null; await cmStep(); }
   if (models.terraces) cmShutter(tex, models.terraces.img[0]);
+  for (const id of ['k_deco2', 'k_deco3', 'k_deco4', 'k_deco5']) if (models[id]) cmPanes(tex, models[id].img[1]);
   tex.mips(); CM_U.tCity.value = tex.t; await cmStep();
   CM.layers = layers; CM.models = models; CM.mat = cityMaterial(); CM.paints = CM.street.paint.map(h => { const c = C(h); return [c.r, c.g, c.b]; }); CM.plan = cmPlan(models);
   const cells = new Map();
