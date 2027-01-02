@@ -98,9 +98,8 @@ function setupShadows(renderer, quality) {
 
 // which blocks can throw a shadow into a light's box: a tower reaches it from well outside, and from behind the camera
 const _lp = new THREE.Vector3(), _ld = new THREE.Vector3(), _lx = new THREE.Vector3(), _ly = new THREE.Vector3();
-function lightReaches(light, half, x, z, radius, tall) {
-  _ld.subVectors(light.position, light.target.position).normalize(); _lx.set(_ld.z, 0, -_ld.x).normalize(); _ly.crossVectors(_ld, _lx);
-  _lp.set(x, 0, z).sub(light.target.position);
+function lightReaches(target, half, x, z, radius, tall) {
+  _lp.set(x, 0, z).sub(target);
   const u = _lp.dot(_lx), v = _lp.dot(_ly), top = v + _ly.y * tall, r = half + radius;
   return Math.abs(u) < r && Math.min(v, top) < r && Math.max(v, top) > -r;
 }
@@ -108,7 +107,11 @@ function castShadows(renderer) {
   const map = renderer.shadowMap, base = map.render, flags = [], hide = [];
   let moving = null, at = null;
   const pass = (lights, scn, cam, light, half, still) => {
-    for (const c of CY.chunks) { flags.push(c.g.visible); c.g.visible = lightReaches(light, half, c.x, c.z, 70, 110); }
+    const target = light.target.position;
+    _ld.subVectors(light.position, target).normalize();
+    _lx.set(_ld.z, 0, -_ld.x).normalize();
+    _ly.crossVectors(_ld, _lx);
+    for (const c of CY.chunks) { flags.push(c.g.visible); c.g.visible = lightReaches(target, half, c.x, c.z, 70, 110); }
     if (still) {
       // cars, people and trains would leave their shadows behind in a map that is not redrawn
       const skip = o => { if (o.visible) { hide.push(o); o.visible = false; } };
@@ -315,7 +318,6 @@ function sowLawns(scene) {
   GROUND.grass.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CLUMPS * 3), 3);
   scene.add(GROUND.grass);
 }
-const _gd = new THREE.Object3D(), _gc = new THREE.Color();
 function tendGrass(view) {
   const g = GROUND.grass; if (!g) return;
   GROUND.u.value = performance.now() / 1000 % 3600;
@@ -323,18 +325,40 @@ function tendGrass(view) {
   const p = view.position;
   if (GROUND.at && (p.x - GROUND.at.x) ** 2 + (p.z - GROUND.at.z) ** 2 < 36) return;
   GROUND.at = { x: p.x, z: p.z };
+  const matrices = g.instanceMatrix.array, colors = g.instanceColor.array;
   let n = 0;
   const x0 = Math.floor((p.x - REACH) / CELL), x1 = Math.floor((p.x + REACH) / CELL), z0 = Math.floor((p.z - REACH) / CELL), z1 = Math.floor((p.z + REACH) / CELL);
   for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
     const list = GROUND.cells.get(cx + ',' + cz); if (!list) continue;
     for (let i = 0; i < list.length && n < CLUMPS; i += 4) {
-      const d = Math.hypot(list[i] - p.x, list[i + 2] - p.z); if (d > REACH) continue;
-      const k = list[i + 3], fade = Math.min(1, (REACH - d) / 10);
-      _gd.position.set(list[i], list[i + 1], list[i + 2]); _gd.rotation.set(0, k * TAU, 0); _gd.scale.set(0.82 + k * 0.18, (0.62 + k * 0.66) * fade, 0.82 + k * 0.18); _gd.updateMatrix();
-      g.setMatrixAt(n, _gd.matrix); g.setColorAt(n, _gc.setRGB(0.8 + k * 0.45, 0.85 + ((k * 7) % 1) * 0.3, 0.75 + ((k * 13) % 1) * 0.3)); n++;
+      const x = list[i], y = list[i + 1], z = list[i + 2], k = list[i + 3];
+      const d2 = (x - p.x) ** 2 + (z - p.z) ** 2;
+      if (d2 > REACH ** 2) continue;
+      const fade = d2 <= (REACH - 10) ** 2 ? 1 : (REACH - Math.sqrt(d2)) / 10;
+      const width = 0.82 + k * 0.18, cos = Math.cos(k * TAU) * width, sin = Math.sin(k * TAU) * width;
+      // The identity entries stay in place. Only yaw, vertical scale and position change.
+      const m = n * 16, c = n * 3;
+      matrices[m] = cos;
+      matrices[m + 2] = -sin;
+      matrices[m + 5] = (0.62 + k * 0.66) * fade;
+      matrices[m + 8] = sin;
+      matrices[m + 10] = cos;
+      matrices[m + 12] = x;
+      matrices[m + 13] = y;
+      matrices[m + 14] = z;
+      colors[c] = 0.8 + k * 0.45;
+      colors[c + 1] = 0.85 + ((k * 7) % 1) * 0.3;
+      colors[c + 2] = 0.75 + ((k * 13) % 1) * 0.3;
+      n++;
     }
   }
-  g.count = n; g.instanceMatrix.needsUpdate = true; g.instanceColor.needsUpdate = true;
+  g.count = n;
+  if (n) {
+    for (const a of [g.instanceMatrix, g.instanceColor]) {
+      a.updateRange.count = n * a.itemSize;
+      a.needsUpdate = true;
+    }
+  }
 }
 
 // ----- fewer draws for what never moves -----
