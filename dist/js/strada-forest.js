@@ -270,6 +270,8 @@ function stradaPlant(scene, data) {
             for (const [geo, mat, leafy] of [[tree.bark, tree.birch ? M.birch : M.bark, false], [tree.leaf, M.leaf, true]]) {
               const out = stradaBatch(ch.g, mesh, geo, mat, set, leafy);
               if (!out) continue;
+              // light trees throw no shadow on themselves, so tone them to match the full ones or the swap shows
+              if (lod && leafy) { const a = out.instanceColor.array; for (let i = 0; i < a.length; i += 3) { a[i] *= 0.74; a[i + 1] *= 0.76; a[i + 2] *= 0.8; } }
               if (lod >= 0) out.userData.stradaLod = lod;
               if (!lod) { out.castShadow = true; if (leafy) out.customDepthMaterial = M.depth; }
             }
@@ -323,7 +325,7 @@ function stradaWoods(models, M) {
       list.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
         const t = (i * 0.6180339 + k * 0.21) % 1;
-        if (leafy) mesh.setColorAt(i, c.setRGB(0.78 + t * 0.26, 0.86 + ((t * 7) % 1) * 0.18, 0.76 + ((t * 13) % 1) * 0.2));
+        if (leafy) mesh.setColorAt(i, c.setRGB(0.6 + t * 0.2, 0.67 + ((t * 7) % 1) * 0.14, 0.62 + ((t * 13) % 1) * 0.16));
       });
       mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.stradaWoods = true;
       chunk.g.add(mesh);
