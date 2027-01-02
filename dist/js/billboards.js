@@ -315,23 +315,40 @@ const BOARDS = { digital: [], clock: 0 };
 function buildBillboards(scene) {
   const art = adArt(), r = localRand(515);
   const steel = new THREE.MeshStandardMaterial({ color: C(0x23262b), roughness: 0.45, metalness: 0.8 });
-  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.9, 2.1) });
-  const faces = art.map(map => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.12, 1.12, 1.12) }));
+  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.85, 1.35) });
+  const faces = art.map(map => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.08, 1.08, 1.08) }));
   const unit = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1);
-  const part = (g, mat, w, h, d, x, y, z, ry = 0) => { const m = new THREE.Mesh(unit, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
+  const steelMats = [], lampMats = [], faceBuckets = art.map(() => []);
+  const parentMat = new THREE.Matrix4(), tmp = new THREE.Matrix4();
+  const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(), euler = new THREE.Euler();
+  const pushWorld = (arr, w, h, d, x, y, z) => {
+    pos.set(x, y, z); euler.set(0, 0, 0); quat.setFromEuler(euler); scl.set(w, h, d);
+    arr.push(new THREE.Matrix4().multiplyMatrices(parentMat, tmp.compose(pos, quat, scl)));
+  };
   let k = 0;
   const board = (s, lat, w, y, digital) => {
-    const q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group(), h = w / 2;
+    const q = posAt(s, lat), side = Math.sign(lat), h = w / 2;
     // face the oncoming driver, angled toward the road
-    g.position.set(q.x, 0, q.z); g.rotation.y = Math.atan2(-q.tx - side * -q.tz * 0.55, -q.tz - side * q.tx * 0.55);
-    part(g, steel, 0.55, y, 0.55, 0, y / 2, -0.45);
-    part(g, steel, w + 0.5, h + 0.5, 0.4, 0, y + h / 2, -0.25);
-    const face = new THREE.Mesh(plane, digital ? faces[k % faces.length].clone() : faces[k % faces.length]); face.scale.set(w, h, 1); face.position.set(0, y + h / 2, 0); g.add(face);
-    part(g, steel, w + 1, 0.1, 0.9, 0, y - 0.35, 0.2);
-    for (let u = -w / 3; u <= w / 3 + 0.1; u += w / 3) { part(g, steel, 0.07, 0.07, 1.3, u, y + h + 0.45, 0.4); part(g, lamp, 0.42, 0.1, 0.18, u, y + h + 0.4, 1.02); }
-    g.userData = { x: q.x, z: q.z }; scene.add(g); PLACES.groups.push({ g, x: q.x, z: q.z });
+    const yaw = Math.atan2(-q.tx - side * -q.tz * 0.55, -q.tz - side * q.tx * 0.55);
+    pos.set(q.x, 0, q.z); euler.set(0, yaw, 0); quat.setFromEuler(euler); scl.set(1, 1, 1);
+    parentMat.compose(pos, quat, scl);
+    pushWorld(steelMats, 0.55, y, 0.55, 0, y / 2, -0.45);
+    pushWorld(steelMats, w + 0.5, h + 0.5, 0.4, 0, y + h / 2, -0.25);
+    pushWorld(steelMats, w + 1, 0.1, 0.9, 0, y - 0.35, 0.2);
+    for (let u = -w / 3; u <= w / 3 + 0.1; u += w / 3) {
+      pushWorld(steelMats, 0.07, 0.07, 1.3, u, y + h + 0.45, 0.4);
+      pushWorld(lampMats, 0.42, 0.1, 0.18, u, y + h + 0.4, 1.02);
+    }
+    if (digital) {
+      const face = new THREE.Mesh(plane, faces[k % faces.length].clone());
+      face.matrixAutoUpdate = false;
+      face.matrix.multiplyMatrices(parentMat, tmp.compose(pos.set(0, y + h / 2, 0), quat.identity(), scl.set(w, h, 1)));
+      scene.add(face);
+      BOARDS.digital.push({ face, k: k % faces.length });
+    } else {
+      pushWorld(faceBuckets[k % faces.length], w, h, 1, 0, y + h / 2, 0);
+    }
     colliderAdd({ kind: 'circle', x: q.x, z: q.z, r: 0.4 });
-    if (digital) BOARDS.digital.push({ face, k: k % faces.length });
     k++;
   };
   const city = W.map.city && CITIES[W.map.city];
@@ -344,6 +361,17 @@ function buildBillboards(scene) {
     const side = (s / 390 | 0) % 2 ? 1 : -1;
     if (!goldenGate(s, 60)) board(s, side * (WALK + 0.6), 13, 19 + r() * 5, true);
   }
+  const addInst = (arr, geo, mat) => {
+    if (!arr.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, arr.length);
+    for (let i = 0; i < arr.length; i++) im.setMatrixAt(i, arr[i]);
+    im.instanceMatrix.needsUpdate = true;
+    im.frustumCulled = false;
+    scene.add(im);
+  };
+  addInst(steelMats, unit, steel);
+  addInst(lampMats, unit, lamp);
+  faceBuckets.forEach((arr, i) => addInst(arr, plane, faces[i]));
 }
 function updateBillboards(dt) { // digital faces rotate their campaigns
   if ((BOARDS.clock += dt) < 7) return;
