@@ -686,6 +686,18 @@ function mendNormals(root) {
     }
   });
 }
+// The cockpit is hidden while the street warms, so its shaders, textures and shading passes waited for the first
+// press of V and froze it. Draw it once behind the loading screen.
+function warmCockpit() {
+  if (!cur.ready || camMode === 0) return;
+  const mode = camMode, fov = camera.fov, near = camera.near, at = camera.position.clone(), look = camera.quaternion.clone(), state_ = Object.assign({}, camState);
+  camMode = 0; setCockpitMode(cur, true); cockpitLights(true); updateCar(0); updateCamera(0.016); scene.updateMatrixWorld();
+  renderer.setRenderTarget(post ? post.rt : null); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); renderer.setRenderTarget(null);
+  if (post && post.rt && cur.donor) post.occlusion(scene, camera, AO_LAYER);
+  renderMirror();
+  camMode = mode; setCockpitMode(cur, false); cockpitLights(false); updateCar(0);
+  camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); camera.position.copy(at); camera.quaternion.copy(look); Object.assign(camState, state_); scene.updateMatrixWorld();
+}
 function warmScene() {
   mendNormals(scene);
   const menu = state === 'menu', root = cur.root, home = root.parent;
@@ -699,6 +711,7 @@ function warmScene() {
     // compile() first, so the shaders build side by side; then one real pass of every view uploads the street
     renderer.setRenderTarget(post ? post.rt : null); compileBoth(); renderer.setRenderTarget(null);
     renderMirror(); for (let i = 0; i < 6; i++) renderPaintReflection();
+    warmCockpit();
     scene.remove(root, headL, headT); if (home) home.add(root);
     root.position.copy(keep[0]); root.rotation.y = keep[1];
     if (home === SHOW.scene) dress(cur, SHOW.env); // hand the car its studio reflections back
@@ -706,6 +719,7 @@ function warmScene() {
     scene.updateMatrixWorld(); uploadTextures();
     renderer.setRenderTarget(post ? post.rt : null); compileBoth(); renderer.setRenderTarget(null);
     renderMirror();
+    warmCockpit();
   }
 }
 function streetTextures() {

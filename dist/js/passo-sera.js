@@ -421,6 +421,19 @@
       for (const d of [-1.3, 1.3]) { const post = new THREE.Mesh(box, postMat); post.scale.set(0.12, 1.75, 0.12); post.position.set(q.x + d * q.tz, 0.85, q.z - d * q.tx); scene.add(post); }
     }
 
+    // the same boards struck through as the houses end
+    for (const [s, name] of [[1790, 'LAGO ALTO'], [4670, 'BORGO PIANO']]) {
+      const q = posAt(s, -(ROAD_HALF + 1.5));
+      const map = mkCanvas(512, 192, (x, w, h) => {
+        x.fillStyle = '#f1efe6'; x.fillRect(0, 0, w, h); x.strokeStyle = '#17191a'; x.lineWidth = 10; x.strokeRect(9, 9, w - 18, h - 18);
+        x.fillStyle = '#17191a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 76px system-ui,sans-serif'; x.fillText(name, w / 2, h / 2);
+        x.strokeStyle = '#c1261d'; x.lineWidth = 20; x.beginPath(); x.moveTo(30, h - 28); x.lineTo(w - 30, 28); x.stroke();
+      });
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.35), std({ map, roughness: 0.6, emissive: 0x222222 }));
+      sign.position.set(q.x, 2.35, q.z); sign.rotation.y = Math.atan2(-q.tx, -q.tz); scene.add(sign);
+      for (const d of [-1.3, 1.3]) { const post = new THREE.Mesh(box, postMat); post.scale.set(0.12, 1.75, 0.12); post.position.set(q.x + d * q.tz, 0.85, q.z - d * q.tx); scene.add(post); }
+    }
+
     // ---- Dense alpine forest, silver birches, mossy embankments & undergrowth ----
     const spruceTint = [0x9eb092, 0x8ea486, 0xb0bd9c, 0x84987e].map(C);
     const birchTint = [0xd6d89e, 0xc2cf8f, 0xe2db98, 0xb8c888].map(C);

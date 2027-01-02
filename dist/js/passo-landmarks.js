@@ -78,7 +78,7 @@ if (typeof window.buildPassoSera === 'function') {
     const red = new THREE.MeshStandardMaterial({ color: C(0xb3251d), roughness: 0.35, metalness: 0.3 });
     const glass = new THREE.MeshStandardMaterial({ color: C(0x1c2a36), roughness: 0.1, metalness: 0.8 });
     const end = (lat, y) => { const q = posAt(CABLE + lat * 0.35, lat); return new THREE.Vector3(q.x, y, q.z); };
-    const a = end(-40, 9), b = end(44, 25);
+    const a = end(-40, 8), b = end(44, 24);
     for (const top of [a, b]) {
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const leg = block(scene, steel, top.x + dx * 1.3, top.y / 2, top.z + dz * 1.3, 0.32, top.y * 1.005, 0.32);
@@ -95,7 +95,7 @@ if (typeof window.buildPassoSera === 'function') {
     }
     const cabins = [-1, 1].map(k => {
       const cab = new THREE.Group();
-      block(cab, steel, 0, -1.4, 0, 0.18, 2.8, 0.18);
+      block(cab, steel, 0, -1.4, 0, 0.34, 2.8, 0.34); block(cab, steel, 0, 0, 0, 0.5, 0.4, 1.2);
       block(cab, red, 0, -3.6, 0, 2.5, 1.9, 3.4);
       block(cab, glass, 0, -3.35, 0, 2.56, 0.85, 3.46);
       block(cab, red, 0, -2.55, 0, 2.7, 0.22, 3.6);
@@ -105,7 +105,7 @@ if (typeof window.buildPassoSera === 'function') {
     });
     const ride = () => {
       const t = performance.now() / 60000;
-      for (const { cab, k } of cabins) cab.position.copy(along(0.47 + 0.07 * k + 0.09 * Math.sin(TAU * t) * k, k)); // they stay where the road can see them
+      for (const { cab, k } of cabins) cab.position.copy(along(0.48 + 0.045 * k + 0.05 * Math.sin(TAU * t) * k, k)); // they stay over the lanes, clear of the canopy
     };
     // the cabins move whenever any part of the line is drawn
     const ticker = new THREE.Mesh(box, steel); ticker.position.copy(along(0.5, 0)); ticker.frustumCulled = false; ticker.scale.setScalar(0.001); ticker.onBeforeRender = ride; scene.add(ticker);
