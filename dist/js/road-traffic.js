@@ -46,11 +46,8 @@ function roadBodyMaterial(cabin, art) {
     shader.vertexShader = v + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vCab = position; vCabU = abs(normal.x) > 0.5 ? position.z : position.x; vCabLit = lampPower.y;`);
     shader.fragmentShader = v + shader.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float glass = step(vFinish.x, 0.1) * step(0.8, vFinish.y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.018, 0.024), glass);`)
       .replace('totalEmissiveRadiance += vLamps;', `totalEmissiveRadiance += vLamps;
-        if (glass > 0.5) {
+        if (isGlass > 0.5) {
           float cell = floor(vCabU / 0.82), du = vCabU - (cell + 0.5) * 0.82;
           float upper = step(2.6, vCab.y), headY = mix(1.95, 3.35, upper);
           float seed = fract(sin(cell * 91.7 + upper * 37.1) * 4375.85);
