@@ -282,7 +282,7 @@ function buildCurveChevrons(scene) {
 // Orange flexible highway delineator bollards with white retroreflective collars along open stretches (1 InstancedMesh draw)
 function buildDelineators(scene) {
   const spots = [], o = new THREE.Object3D();
-  const open = (typeof CITY === 'function' && CITY().open) || [];
+  const open = (typeof CITY === 'function' && CITY() && CITY().open) || [];
   for (const [a, b, side] of open) {
     for (let s = a * W.L + 12; s < b * W.L - 12; s += 18) {
       if (goldenGate(s, 8)) continue;
