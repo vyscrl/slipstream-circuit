@@ -296,6 +296,47 @@ function plantTrees(scene, spots) {
     }
     TREES.blocks.push(block);
   }
+  hangFairyLights(scene, spots);
+}
+
+// ---------- warm pinpoint lights wound through the avenue trees after dark ----------
+// One point batch per block, so a whole street of them costs a handful of draws; the bloom turns each into a soft bead.
+const FAIRY_CROWN = { plane: [5.8, 2.3, 1.75], lime: [5.0, 1.65, 2.0], deep: [5.2, 2.6, 1.35], maple: [4.9, 1.9, 1.55], sakura: [4.7, 2.55, 1.25], jacaranda: [5.5, 2.45, 1.4] };
+const FAIRY_U = { uTime: TREE_U.uTime, uNight: { value: 0 }, uScale: { value: 700 }, uDen: { value: 0.002 } };
+function hangFairyLights(scene, spots) {
+  const r = localRand(9137), blocks = new Map(), size = new THREE.Vector2();
+  spots.forEach((s, i) => {
+    const palm = s.kind === 'palm' || s.kind === 'date';
+    if (i % (palm ? 2 : 3) !== 0) return; // some trees are dressed, not all: the dark ones make the lit ones count
+    const key = `${Math.floor(s.x / BLOCK)},${Math.floor(s.z / BLOCK)}`;
+    let b = blocks.get(key); if (!b) blocks.set(key, b = { pos: [], seed: [] });
+    const add = (x, y, z) => { b.pos.push(s.x + x * s.k, y * s.k, s.z + z * s.k); b.seed.push(r()); };
+    const top = palm ? 6.6 : 3.1;
+    for (let n = 0; n < (palm ? 110 : 46); n++) { const t = n / (palm ? 110 : 46), a = t * TAU * (palm ? 13 : 6) + s.a; add(Math.cos(a) * 0.27, 0.5 + t * (top - 0.5), Math.sin(a) * 0.27); } // wound up the trunk
+    const crown = FAIRY_CROWN[s.kind];
+    if (crown) for (let n = 0; n < 150; n++) { // strung over the outside of the canopy
+      const a = r() * TAU, v = r() * 2 - 1, q = Math.sqrt(1 - v * v) * (0.82 + r() * 0.22);
+      add(Math.cos(a) * q * crown[1] * 1.08, crown[0] + v * crown[2] * 1.05, Math.sin(a) * q * crown[1] * 1.08);
+    }
+  });
+  const mat = new THREE.ShaderMaterial({ uniforms: FAIRY_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: `attribute float seed; uniform float uTime, uScale, uDen, uNight; varying float vI;
+void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z;
+  float px = 0.085 * uScale / max(d, 0.1); gl_PointSize = clamp(px, 1.6, 11.0);
+  vI = (0.75 + 0.25 * sin(uTime * (1.1 + seed * 2.3) + seed * 40.0)) * exp(-d * uDen * 1.6) * clamp(px / 1.6, 0.25, 1.0) * uNight;
+  gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying float vI; void main(){ float q = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.15, q); gl_FragColor = vec4(vec3(1.0, 0.68, 0.3) * 2.4 * a * vI, a * vI); }` });
+  for (const [key, b] of blocks) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(b.seed, 1)); g.computeBoundingSphere();
+    const pts = new THREE.Points(g, mat); pts.matrixAutoUpdate = false; pts.renderOrder = 5;
+    pts.onBeforeRender = renderer => { // by day they are switched off; the size follows whatever is being drawn into
+      const t = W.tod, night = t ? clamp((t.night - 0.4) / 0.4, 0, 1) : 0, target = renderer.getRenderTarget();
+      FAIRY_U.uNight.value = night; FAIRY_U.uScale.value = (target ? target.height : renderer.getDrawingBufferSize(size).y) * 0.72; FAIRY_U.uDen.value = scene.fog ? scene.fog.density : 0.002;
+      g.setDrawRange(0, night > 0 ? Infinity : 0);
+    };
+    scene.add(pts);
+  }
 }
 
 // iron grates in the pavement, littered with whatever the tree above drops
