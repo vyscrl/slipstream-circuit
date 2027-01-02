@@ -138,7 +138,7 @@ function stradaRockMaterial() {
   const load = url => { const t = new THREE.TextureLoader().load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
   const map = load(window.PASSO_ROCK.map), normal = load(window.PASSO_ROCK.normal);
   map.encoding = THREE.sRGBEncoding;
-  const rock = new THREE.MeshPhongMaterial({ color: 0xc4c4b6, shininess: 6, specular: 0x0a0c0a, emissive: 0x1a1d16 });
+  const rock = new THREE.MeshPhongMaterial({ color: 0x9c9e90, shininess: 6, specular: 0x0a0c0a, emissive: 0x11140e });
   rock.onBeforeCompile = sh => {
     sh.uniforms.rockMap = { value: map }; sh.uniforms.rockNormal = { value: normal };
     sh.vertexShader = 'varying vec3 vRockAt, vRockFace;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -239,6 +239,14 @@ function stradaPlant(scene, data) {
   const outcrops = [5, 6, 7, 8].map(k => stradaRock(meshes[k], true));
   const M = stradaMaterials(data.atlas);
   const crowns = { ps_pineCrown: [3, 3, 3, 4], ps_birchCrown: [2], ps_oakCrown: [0, 1] };
+  // measure the banks before planting: a trunk inside one would poke its branches out through the stone
+  const banks = [], banked = new Map();
+  for (const ch of CY.chunks) for (const mesh of ch.g.children) if (STRADA.key.get(mesh.geometry.uuid) === 'ps_rock' && mesh.isInstancedMesh) {
+    const big = stradaClearRoad(mesh), m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), size = new THREE.Vector3();
+    banked.set(mesh, big);
+    big.forEach((b, i) => { if (!b) return; mesh.getMatrixAt(i, m); m.decompose(at, q, size); banks.push([at.x, at.z, (Math.min(size.x, size.z) * 0.95) ** 2]); });
+  }
+  const inBank = (x, z) => banks.some(([bx, bz, r2]) => (x - bx) ** 2 + (z - bz) ** 2 < r2);
   for (const ch of CY.chunks) {
     for (const mesh of [...ch.g.children]) {
       const key = STRADA.key.get(mesh.geometry.uuid);
@@ -246,9 +254,9 @@ function stradaPlant(scene, data) {
       const all = Array.from({ length: mesh.count }, (_, i) => i);
       if (/^ps_(pine|birch|oak)Trunk$/.test(key)) { ch.g.remove(mesh); continue; }
       if (crowns[key]) {
-        const kinds = crowns[key];
+        const kinds = crowns[key], spot = new THREE.Matrix4();
         kinds.filter((k, i) => kinds.indexOf(k) === i).forEach(k => {
-          const picks = all.filter(i => kinds[(i * 7 + 3) % kinds.length] === k);
+          const picks = all.filter(i => kinds[(i * 7 + 3) % kinds.length] === k && !(mesh.getMatrixAt(i, spot), inBank(spot.elements[12], spot.elements[14])));
           // only the row at the roadside is ever drawn in full; the rows behind it are always the light tree
           const m = new THREE.Matrix4(), q = {};
           const front = picks.filter(i => { mesh.getMatrixAt(i, m); roadQuery(m.elements[12], m.elements[14], -1, q); return Math.abs(q.lat) < ROAD_HALF + 7; });
@@ -264,7 +272,7 @@ function stradaPlant(scene, data) {
         });
         ch.g.remove(mesh);
       } else if (key === 'ps_rock') {
-        const big = stradaClearRoad(mesh);
+        const big = banked.get(mesh);
         [rocks, outcrops].forEach((set, j) => set.forEach((geo, k) => { const out = stradaBatch(ch.g, mesh, geo, M.rock, all.filter(i => i % set.length === k && big[i] === !!j), false); if (out) out.castShadow = true; }));
         stradaCrest(ch.g, mesh, cards, M.leaf);
         ch.g.remove(mesh);
@@ -298,7 +306,7 @@ function stradaWoods(models, M) {
     let best = null, d = Infinity;
     for (const c of CY.chunks) { const e = (c.x - q.x) ** 2 + (c.z - q.z) ** 2; if (e < d) { d = e; best = c; } }
     const roll = r(), kind = roll < 0.45 ? 3 : roll < 0.65 ? 0 : roll < 0.82 ? 1 : roll < 0.94 ? 2 : 4;
-    o.position.set(q.x, -0.6, q.z); o.rotation.set(0, R(0, TAU), 0); o.scale.setScalar(R(0.6, 1.15)); o.updateMatrix();
+    o.position.set(q.x, -0.6 + (window.passoHill?.(q.x, q.z) || 0), q.z); o.rotation.set(0, R(0, TAU), 0); o.scale.setScalar(R(0.6, 1.15)); o.updateMatrix();
     chunks.get(best)[kind].push(o.matrix.clone());
   }
   const c = new THREE.Color();

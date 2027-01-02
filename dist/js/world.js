@@ -314,7 +314,8 @@ function buildWorld(scene, renderer, quality) {
   for (const sg of [-1, 1]) {
     const lo = Math.min(sg * ROAD_HALF, sg * (ROAD_HALF + 0.01));
     addMesh(ribbon(lo, lo + 0.0001, 0, 0.15, 0, 1, 6), curbMat);
-    addMesh(sg > 0 ? ribbon(ROAD_HALF, WALK, 0.15, 0.15, 0, 2, 2.85) : ribbon(-WALK, -ROAD_HALF, 0.15, 0.15, 0, 2, 2.85), walkMat);
+    const walk = addMesh(sg > 0 ? ribbon(ROAD_HALF, WALK, 0.15, 0.15, 0, MP.passo ? 1 : 2, MP.passo ? 14 : 2.85) : ribbon(-WALK, -ROAD_HALF, 0.15, 0.15, 0, MP.passo ? 1 : 2, MP.passo ? 14 : 2.85), walkMat);
+    if (MP.passo && sg < 0) { const uv = walk.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); } // the gravel hugs the asphalt on both sides
     if (urban) addMesh(sg > 0 ? ribbon(ROAD_HALF, ROAD_HALF + 0.3, 0.154, 0.154, 0, 1, 6) : ribbon(-ROAD_HALF - 0.3, -ROAD_HALF, 0.154, 0.154, 0, 1, 6), curbMat);
   }
   // beach slope + lake on interior side
@@ -515,7 +516,8 @@ function buildWorld(scene, renderer, quality) {
     walkMat.color.setScalar(0.43);
     buildCanyon(scene);
     CY.refl.apply(roadMat, 1.15, 'asphalt');
-    CY.refl.apply(walkMat, 0.45, 'paving');
+    if (MP.passo) { walkMat.map = curbMat.map = passoShoulder(); walkMat.color.setScalar(0.85); walkMat.roughness = 1; walkMat.envMapIntensity = 0.15; } // a mountain road has a verge, not a pavement
+    else CY.refl.apply(walkMat, 0.45, 'paving');
     lightStreet(roadMat, true);
     lightStreet(walkMat, false);
     W.reflective = scene.children.filter(o => o.material === roadMat || o.material === walkMat); // must not sample their own target

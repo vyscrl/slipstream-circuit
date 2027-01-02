@@ -220,3 +220,5 @@ Passo Sera trees, rocks, undergrowth shapes and leaf atlas (`dist/models/strada/
 Passo Sera villages (`dist/models/strada/village.js`, `dist/js/strada-village.js`) use Strada village models and texture sheet, MIT, repacked with the sheet at 1536 px.
 
 Passo Sera rock banks (`dist/models/passo-rock.js`): **Mossy Rock** by [Poly Haven](https://polyhaven.com/a/mossy_rock), CC0 1.0, resized to 768 px.
+
+Passo Sera shoulder (`dist/models/passo-gravel.js`): **Gravel Floor 02** by [Poly Haven](https://polyhaven.com/a/gravel_floor_02), CC0 1.0, resized to 384 px.
