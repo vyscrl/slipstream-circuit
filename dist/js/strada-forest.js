@@ -333,7 +333,7 @@ function stradaClearRoad(mesh) {
     mesh.getMatrixAt(i, m); m.decompose(at, q, size);
     roadQuery(at.x, at.z, -1, road);
     const reach = Math.max(size.x, size.z) * 1.4, room = Math.max(Math.abs(road.lat) - ROAD_HALF - 1.9, 0.5);
-    if (reach > room) { size.multiplyScalar(room / reach); at.y *= room / reach; mesh.setMatrixAt(i, m.compose(at, q, size)); }
+    if (at.y < 5 && reach > room) { size.multiplyScalar(room / reach); at.y *= room / reach; mesh.setMatrixAt(i, m.compose(at, q, size)); }
     return size.y > 3;
   });
 }
