@@ -169,20 +169,138 @@ function keepTailsAft(src, id) {
   }
 }
 
+// bounds of what is actually drawn: Box3.setFromObject counts vertices no triangle uses and floated the Concept GT 15 cm
+function usedBox(root) {
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position, ix = o.geometry.index;
+    for (let i = 0, n = ix ? ix.count : p.count; i < n; i++) box.expandByPoint(v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld));
+  });
+  return box;
+}
+
+// moves the triangles that pass `test` (world space corners) into a new child mesh, which it returns.
+// A child, not a sibling: a wheel node can itself be the mesh, and the piece has to stay on the wheel.
+function carve(mesh, test) {
+  const g = mesh.geometry, pos = g.attributes.position, ix = g.index, n = ix ? ix.count : pos.count, v = [0, 1, 2].map(() => new THREE.Vector3()), yes = [], no = [];
+  for (let i = 0; i < n; i += 3) {
+    const tri = [0, 1, 2].map(j => ix ? ix.getX(i + j) : i + j);
+    tri.forEach((k, j) => v[j].fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld));
+    (test(v) ? yes : no).push(...tri);
+  }
+  if (!yes.length || !no.length) return yes.length ? mesh : null;
+  const part = list => { // only the vertices it draws, or bounds taken from it cover the whole source mesh
+    const map = new Map(), index = list.map(k => { let at = map.get(k); if (at === undefined) map.set(k, at = map.size); return at; }), p = new THREE.BufferGeometry();
+    for (const name of Object.keys(g.attributes)) {
+      const a = g.attributes[name], s = a.itemSize, arr = a.isInterleavedBufferAttribute ? a.data.array : a.array, stride = a.isInterleavedBufferAttribute ? a.data.stride : s, off = a.offset || 0, out = new arr.constructor(map.size * s);
+      for (const [from, to] of map) for (let j = 0; j < s; j++) out[to * s + j] = arr[from * stride + off + j];
+      p.setAttribute(name, new THREE.BufferAttribute(out, s, a.normalized));
+    }
+    p.setIndex(index); return p;
+  };
+  const other = new THREE.Mesh(part(yes), mesh.material);
+  mesh.add(other); other.updateMatrixWorld(true);
+  mesh.geometry = part(no);
+  return other;
+}
+
+// tyres and rims that some downloads left in the body: material names per axle
+const WHEEL_EXTRA = {
+  amggt: ['part_3 part_4 part_5 part_6 part_19 part_22 part_23', 'part_6 part_19 part_22'],
+  m570: ['part_8', ''], p1: ['part_2 part_6 part_23 part_38 part_39', ''], huracanf: ['', 'part_3 part_7'],
+};
+
+// some sources pose the front wheels on lock; spun about the car's axle those precess, so turn each one to its narrowest
+function straighten(holder, wheel) {
+  const hub = usedBox(wheel).getCenter(new THREE.Vector3()), pts = [], v = new THREE.Vector3();
+  wheel.traverse(o => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position, step = Math.max(1, p.count >> 10);
+    for (let i = 0; i < p.count; i += step) pts.push(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).x - hub.x, v.z - hub.z);
+  });
+  const width = deg => { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); let lo = Infinity, hi = -Infinity; for (let i = 0; i < pts.length; i += 2) { const x = pts[i] * c + pts[i + 1] * s; lo = Math.min(lo, x); hi = Math.max(hi, x); } return hi - lo; };
+  let best = 0, least = width(0);
+  for (let deg = -45; deg <= 45; deg++) { const w = width(deg); if (w < least) { least = w; best = deg; } }
+  if (Math.abs(best) < 3 || width(0) - least < 0.03) return;
+  const pivot = new THREE.Group(); pivot.position.copy(holder.worldToLocal(hub.clone())); holder.add(pivot); pivot.updateMatrixWorld(true);
+  pivot.attach(wheel); pivot.rotation.y = best * Math.PI / 180; pivot.updateMatrixWorld(true); holder.attach(wheel); holder.remove(pivot);
+}
+
+// puts each wheel in order before it gets a spin pivot; returns the parts of each that must steer but not spin
+function tidyWheels(holder, src, wheels, id) {
+  const extra = WHEEL_EXTRA[id], hubOf = w => usedBox(w).getCenter(new THREE.Vector3());
+  if (extra) {
+    const front = hubOf(wheels[0]), rear = hubOf(wheels[2]), R = Math.max(...wheels.map(w => usedBox(w).getSize(new THREE.Vector3()).y)) / 2;
+    const own = new Set(), body = [];
+    wheels.forEach(w => w.traverse(o => own.add(o)));
+    src.traverse(o => { if (o.isMesh && !own.has(o)) body.push(o); });
+    wheels.forEach((w, i) => {
+      const hub = i < 2 ? front : rear, x = Math.sign(hubOf(w).x) * Math.abs(front.x), names = extra[i < 2 ? 0 : 1].split(' ');
+      for (const o of body) {
+        if (!names.includes(o.material.name)) continue;
+        const got = carve(o, v => v.every(p => Math.abs(p.x - x) < (id === 'amggt' ? 0.34 : 0.26) && Math.hypot(p.y - hub.y, p.z - hub.z) < R * (id === 'p1' ? 1.015 : id === 'amggt' ? 1.2 : 1.08))); // the P1's struts start just outside its tyre
+        if (got) w.attach(got);
+      }
+    });
+    if (id === 'amggt') { // only its rear left wheel is whole and square: the other three are copies of it
+      const good = wheels[2], from = hubOf(good);
+      for (const i of [0, 1, 3]) {
+        const old = wheels[i], side = Math.sign(hubOf(old).x), copy = good.clone(true), pivot = new THREE.Group();
+        old.parent.remove(old); good.parent.add(copy); copy.updateMatrixWorld(true);
+        pivot.position.copy(holder.worldToLocal(from.clone())); holder.add(pivot); pivot.updateMatrixWorld(true); pivot.attach(copy);
+        pivot.position.copy(holder.worldToLocal(new THREE.Vector3(side * Math.abs(from.x), from.y, (i < 2 ? front : rear).z)));
+        if (side !== Math.sign(from.x)) pivot.rotation.y = Math.PI;
+        pivot.updateMatrixWorld(true); holder.attach(copy); holder.remove(pivot); wheels[i] = copy;
+      }
+    }
+  }
+  wheels.forEach(w => straighten(holder, w));
+  const still = wheels.map(w => {
+    const meshes = [];
+    w.traverse(o => { if (o.isMesh) { const box = usedBox(o), size = box.getSize(new THREE.Vector3()); meshes.push({ o, c: box.getCenter(new THREE.Vector3()), span: size.y + size.z, R: size.y / 2 }); } });
+    const main = meshes.reduce((a, b) => b.span > a.span ? b : a), R = main.R, out = [];
+    const radius = p => Math.hypot(p.y - main.c.y, p.z - main.c.z) / R;
+    for (const m of meshes) {
+      if (m === main) continue;
+      const pos = m.o.geometry.attributes.position, ix = m.o.geometry.index, v = new THREE.Vector3();
+      let min = Infinity, max = 0;
+      for (let i = 0, n = ix ? ix.count : pos.count; i < n; i++) { const r = radius(v.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(m.o.matrixWorld)); min = Math.min(min, r); max = Math.max(max, r); }
+      if (min > 1.02) holder.attach(m.o);           // a stray piece of bodywork outside the tyre: it orbited the axle
+      else if (radius(m.c) > 0.15 && max < 0.92) out.push(m.o); // a caliper
+    }
+    // one black mesh for tyre and rim together (the M2's is textured): cut the tyre band off so it can be rubber
+    for (const m of meshes) {
+      const mat = m.o.material, col = mat.color;
+      if ((id !== 'm2' && (mat.map || col.r + col.g + col.b > 0.2)) || m.span < 3.6 * R || out.includes(m.o)) continue;
+      const pos = m.o.geometry.attributes.position, v = new THREE.Vector3();
+      let hubward = false;
+      for (let i = 0; i < pos.count && !hubward; i++) hubward = radius(v.fromBufferAttribute(pos, i).applyMatrix4(m.o.matrixWorld)) < 0.45;
+      const tyre = hubward && carve(m.o, c => c.every(p => radius(p) > (id === 'm2' ? 0.8 : 0.76)));
+      if (tyre) tyre.userData.tyre = true;
+    }
+    return out;
+  });
+  const hubs = wheels.map(hubOf), ground = Math.min(...wheels.map(w => usedBox(w).min.y));
+  holder.position.x -= (hubs[0].x + hubs[1].x) / 2; holder.position.y -= ground; holder.position.z -= (hubs[0].z + hubs[2].z) / 2;
+  holder.updateMatrixWorld(true);
+  return still;
+}
+
 // downloaded parts carry no names worth reading, so tyres and rims are told apart by where they sit on the wheel
 function wheelRoles(wheels) {
   const roles = new Map(), v = new THREE.Vector3();
   for (const wheel of wheels) {
-    const box = new THREE.Box3().setFromObject(wheel), c = box.getCenter(new THREE.Vector3()), R = (box.max.y - box.min.y) / 2;
+    const box = usedBox(wheel), c = box.getCenter(new THREE.Vector3()), R = (box.max.y - box.min.y) / 2;
     wheel.traverse(o => {
       if (!o.isMesh) return;
       const p = o.geometry.attributes.position, step = Math.max(1, p.count >> 9);
-      let sum = 0, max = 0, n = 0;
-      for (let i = 0; i < p.count; i += step, n++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y - c.y, v.z - c.z) / R; sum += r; max = Math.max(max, r); }
-      const col = o.material.color;
-      const darkOrMapped = !!o.material.map || (col.r + col.g + col.b < 0.85);
-      const isTyre = max > 0.90 && sum / n > 0.73 && darkOrMapped && o.material.metalness < 0.65;
-      roles.set(o, isTyre ? 'tyre' : 'rim');
+      let sum = 0, min = Infinity, max = 0, n = 0;
+      for (let i = 0; i < p.count; i += step, n++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y - c.y, v.z - c.z) / R; sum += r; min = Math.min(min, r); max = Math.max(max, r); }
+      const m = o.material, tone = m.color.r + m.color.g + m.color.b;
+      // a metalness map overrides the factor, and an unmapped pure black "metal" ring is still the tyre
+      const rubber = m.map ? m.metalness < 0.65 || !!m.metalnessMap || tone < 1 : tone < 0.85 && (m.metalness < 0.65 || tone < 0.1);
+      roles.set(o, o.userData.tyre || (max > 0.90 && sum / n > 0.73 && min > 0.45 && rubber) ? 'tyre' : 'rim');
     });
   }
   return roles;
@@ -301,14 +419,11 @@ function mergeStatic(root) {
 
 // face +z, match the real wheelbase, tyres on the ground
 function alignCar(holder, wheels, wb) {
-  const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+  const centre = o => usedBox(o).getCenter(new THREE.Vector3());
   holder.updateMatrixWorld(true);
   let f = centre(wheels[0]), r = centre(wheels[2]);
   holder.rotation.y = -Math.atan2(f.x - r.x, f.z - r.z); holder.updateMatrixWorld(true);
   f = centre(wheels[0]); r = centre(wheels[2]); holder.scale.setScalar(wb / Math.abs(f.z - r.z)); holder.updateMatrixWorld(true);
-  f = centre(wheels[0]); r = centre(wheels[2]); const f2 = centre(wheels[1]);
-  const minY = Math.min(...wheels.map(w => new THREE.Box3().setFromObject(w).min.y));
-  holder.position.set(-(f.x + f2.x) / 2, -minY, -(f.z + r.z) / 2); holder.updateMatrixWorld(true);
 }
 
 // [tail, head] materials per model, picked by colour/emissive and front-rear position; prep-car's head_/tail_ prefixes are loose substring hits
@@ -419,6 +534,7 @@ function attachModel(car, S) {
     holder.updateMatrixWorld(true);
     let wheels = M_.wheels.map(find);
     alignCar(holder, wheels, M_.wb);
+    const still = tidyWheels(holder, src, wheels, M_.id);
 
     car.wheels.forEach(w => { w.root.visible = false; });
     keepTailsAft(src, M_.id);
@@ -473,9 +589,9 @@ function attachModel(car, S) {
       const bounds = new THREE.Box3(), point = new THREE.Vector3();
       node.traverse(o => {
         if (!o.isMesh || roles.get(o) !== 'tyre') return;
-        const positions = o.geometry.attributes.position;
-        for (let i = 0; i < positions.count; i++) {
-          bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(o.matrixWorld));
+        const positions = o.geometry.attributes.position, index = o.geometry.index; // only drawn vertices: some files carry strays
+        for (let i = 0, n = index ? index.count : positions.count; i < n; i++) {
+          bounds.expandByPoint(point.fromBufferAttribute(positions, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld));
         }
       });
       if (bounds.isEmpty()) bounds.setFromObject(node);
@@ -486,7 +602,7 @@ function attachModel(car, S) {
     const hover = !!S.hover;
     car.wheels = wheels.map((node, i) => {
       const c = wheelCenters[i], root = new THREE.Group(), steer = new THREE.Group(), spin = new THREE.Group();
-      root.position.copy(c); car.root.add(root); root.add(steer); steer.add(spin); car.root.updateMatrixWorld(true); spin.attach(node);
+      root.position.copy(c); car.root.add(root); root.add(steer); steer.add(spin); car.root.updateMatrixWorld(true); spin.attach(node); still[i].forEach(p => steer.attach(p));
       if (hover) { // wheels fold flat into the arches and become repulsors
         const side = Math.sign(c.x) || 1; steer.rotation.z = side * Math.PI / 2; root.position.y = c.y * 0.95; root.position.x = c.x * 0.93;
         const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 1.4, 2.0) });
@@ -536,7 +652,8 @@ function attachModel(car, S) {
       });
     }
     mergeStatic(holder); wheels.forEach(mergeStatic);
-    for (const root of [holder, ...wheels]) root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.renderOrder) o.renderOrder = -15; }); // nearest thing on screen: draw it first
+    const calipers = still.flat();
+    for (const root of [holder, ...wheels, ...calipers]) root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.renderOrder) o.renderOrder = -15; }); // nearest thing on screen: draw it first
     car.parts.cab = new THREE.Group();
     setPaint(car, car.paintIdx || 0);
     if (typeof mendNormals === 'function') mendNormals(car.root);
