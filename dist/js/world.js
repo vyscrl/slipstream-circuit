@@ -516,7 +516,7 @@ function buildWorld(scene, renderer, quality) {
     walkMat.color.setScalar(0.43);
     buildCanyon(scene);
     CY.refl.apply(roadMat, 1.15, 'asphalt');
-    if (MP.passo) { walkMat.map = curbMat.map = passoShoulder(); walkMat.color.setScalar(0.85); walkMat.roughness = 1; walkMat.envMapIntensity = 0.15; } // a mountain road has a verge, not a pavement
+    if (MP.passo) { walkMat.map = curbMat.map = passoShoulder(); walkMat.color.setScalar(0.66); walkMat.roughness = 1; walkMat.envMapIntensity = 0.15; } // a mountain road has a verge, not a pavement
     else CY.refl.apply(walkMat, 0.45, 'paving');
     lightStreet(roadMat, true);
     lightStreet(walkMat, false);

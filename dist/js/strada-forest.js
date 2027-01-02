@@ -297,8 +297,8 @@ function stradaPlant(scene, data) {
   W.scene.traverse(o => { // the floor under the trees: mossy grass, not a flat wash
     if (!o.isMesh || !o.geometry.parameters || o.geometry.parameters.innerRadius !== 150 || typeof PHOTO_GRASS === 'undefined') return;
     const map = new THREE.TextureLoader().load(PHOTO_GRASS.map);
-    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(900, 900); map.encoding = THREE.sRGBEncoding;
-    o.material = new THREE.MeshLambertMaterial({ map, color: 0x4d5a2c });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
+    o.material = passoMeadow(map, false); // passo-hills.js: the same broken-up grass as the slopes
   });
 }
 

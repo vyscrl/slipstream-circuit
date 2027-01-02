@@ -48,7 +48,9 @@ if (typeof window.buildPassoSera === 'function') {
       grass = new THREE.TextureLoader().load(PHOTO_GRASS.map);
       grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.encoding = THREE.sRGBEncoding; grass.anisotropy = 4;
     }
-    const ground = new THREE.MeshLambertMaterial({ map: grass, vertexColors: true });
+    const ground = passoMeadow(grass, true);
+    // the plain between the verge and the hills is the same ground
+    if (W.ground && grass) { const flat = passoMeadow(grass, false); flat.depthWrite = false; W.ground.material = flat; }
     // a distant crown: a lumpy twenty-sided ball, darker underneath
     const crown = new THREE.IcosahedronGeometry(1, 0);
     const cp = crown.attributes.position, shade = [];
@@ -108,6 +110,26 @@ if (typeof window.buildPassoSera === 'function') {
       scene.add(woods); far.push(woods);
     }
   })(window.buildPassoSera);
+}
+
+// grass laid by world position, broken up at two sizes: dry patches, bare earth, and darker damp growth
+function passoMeadow(map, tinted) {
+  const m = new THREE.MeshLambertMaterial({ map, vertexColors: tinted, color: tinted ? 0xffffff : 0x6c7c42 });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec2 vLie;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vLie = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = `varying vec2 vLie;
+float mh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 17431.7); }
+float mn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mh(i), mh(i + vec2(1, 0)), f.x), mix(mh(i + vec2(0, 1)), mh(i + 1.0), f.x), f.y); }
+` + sh.fragmentShader.replace('#include <map_fragment>', `
+  vec3 blade = mapTexelToLinear(texture2D(map, vLie * 0.17)).rgb, wide = mapTexelToLinear(texture2D(map, vLie.yx * 0.023)).rgb;
+  diffuseColor.rgb *= blade * (0.55 + 1.5 * dot(wide, vec3(0.5, 0.4, 0.1)) / 0.22);
+  float patches = mn(vLie * 0.085) * 0.65 + mn(vLie * 0.31) * 0.35;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.55, 1.2, 0.72), smoothstep(0.52, 0.74, patches));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.052, 0.03) * (0.7 + blade.g * 2.0), smoothstep(0.72, 0.86, mn(vLie * 0.19 + 7.0)));
+  diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.8, mn(vLie * 0.047 + 3.0));`);
+  };
+  m.customProgramCacheKey = () => 'passo-meadow' + tinted;
+  return m;
 }
 
 // the shoulder world.js lays beside the pass (0 = asphalt edge, 1 = the outer side): loose gravel breaking up into grass
