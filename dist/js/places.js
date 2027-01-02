@@ -228,8 +228,15 @@ function centralPark(scene, M, from, to) { // stone wall, lawn and a deep tree l
   for (let s = from; s < to; s += 44) {
     const t = landmark(scene, M, s + 22, -34);
     t.box('grass', 45, 0.3, 40, 0, 0.1);
+    // Classic Central Park low granite perimeter wall with coping stone and square piers along 59th St
+    t.box('stone', 44.2, 1.15, 0.75, 0, 0.575, 19.6);
+    t.box('limestone', 44.5, 0.18, 0.96, 0, 1.24, 19.6);
+    for (const px of [-21.6, -7.2, 7.2, 21.6]) {
+      t.box('stone', 1.2, 1.65, 1.2, px, 0.825, 19.6);
+      t.box('limestone', 1.4, 0.22, 1.4, px, 1.76, 19.6);
+    }
     for (let i = 0; i < 16; i++) {
-      const x = r() * 42 - 21, z = r() * 36 - 16, k = 0.8 + r() * 0.8;
+      const x = r() * 42 - 21, z = r() * 36 - 18, k = 0.8 + r() * 0.8;
       t.cyl('trunk', 0.25 * k, 0.4 * k, 4 * k, x, 2 * k, z, 6);
       t.add('leaf', new THREE.IcosahedronGeometry(3.1 * k, 1).scale(1, 0.85, 1).translate(x, 5.6 * k, z));
       t.add('leaf', new THREE.IcosahedronGeometry(2.0 * k, 1).translate(x + r() * 2.4 - 1.2, 7.6 * k, z));
@@ -252,9 +259,23 @@ function tocho(t) { // Metropolitan Government Building: one base, twin granite 
 function shibuya109(t) { // silver cylinder on the corner with the vertical 109 sign
   t.box('office', 36, 28, 14, 0, 14, -10);
   t.cyl('steel', 8.6, 8.6, 46, 0, 23, 0, 32);
-  for (let y = 6; y < 30; y += 4.2) t.cyl('coolLit', 8.66, 8.66, 0.25, 0, y, 0, 32);
-  t.cyl('dark', 9, 9, 1.2, 0, 46.6, 0, 32);
-  t.panel(textPanel(256, 512, '#d81e5b', '#fff', [['1', 190, 0.2], ['0', 190, 0.5], ['9', 190, 0.8]], '900'), 6.5, 13, 0, 36, 8.75);
+  for (let y = 6; y < 30; y += 4.2) {
+    t.cyl('dark', 8.63, 8.63, 0.9, 0, y + 0.55, 0, 32);
+    t.cyl('coolLit', 8.67, 8.67, 0.28, 0, y, 0, 32);
+  }
+  t.cyl('dark', 9.05, 9.05, 1.4, 0, 46.6, 0, 32);
+  t.cyl('coolLit', 9.1, 9.1, 0.28, 0, 46.1, 0, 32);
+  const logo109 = canvasTex(512, 1024, c => {
+    const g = c.createLinearGradient(0, 0, 512, 1024);
+    g.addColorStop(0, '#e3195a'); g.addColorStop(0.55, '#c4124a'); g.addColorStop(1, '#8f0c36');
+    c.fillStyle = g; c.fillRect(0, 0, 512, 1024);
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 14; c.strokeRect(14, 14, 484, 996);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = 'rgba(255,220,235,0.55)'; c.shadowBlur = 18;
+    c.fillStyle = '#fff'; c.font = '900 320px sans-serif';
+    c.fillText('1', 256, 215); c.fillText('0', 256, 515); c.fillText('9', 256, 815);
+  }, { repeat: false, aniso: 8 });
+  t.panel(logo109, 6.8, 13.6, 0, 36.2, 8.82, 0, 1.35);
 }
 function qfront(t) { // the big animated video wall facing the Shibuya scramble
   t.box('glass', 40, 38, 16, 0, 19, -4);
@@ -277,11 +298,27 @@ function scramble(scene, s) { // zebra crossings on all sides plus the diagonal
   stripe(-12, 0, half, 0); stripe(12, 0, half, 0); stripe(0, 0, 26, Math.atan2(20, half));
 }
 function kabukichoGate(t) { // red neon arch spanning Yasukuni-dori
-  for (const x of [-11, 11]) { t.box('vermilion', 0.9, 8.4, 0.9, x, 4.2); t.box('lit', 0.2, 7, 0.96, x, 4.2); }
-  t.add('vermilion', new THREE.TorusGeometry(11, 0.45, 8, 40, Math.PI).scale(1, 0.24, 1).translate(0, 8.4, 0));
-  t.box('vermilion', 22.9, 0.6, 0.8, 0, 8.4);
-  const map = textPanel(512, 96, '#b3121c', '#fff6d8', [['歌舞伎町一番街', 66, 0.52]], '900');
-  for (const f of [0, Math.PI]) t.panel(map, 12, 2.25, 0, 9.75, f ? -0.5 : 0.5, f);
+  for (const x of [-11, 11]) {
+    t.box('vermilion', 0.95, 8.6, 0.95, x, 4.3);
+    t.box('dark', 1.25, 0.7, 1.25, x, 0.35);
+    t.box('lit', 0.22, 7.2, 1.0, x, 4.3);
+    t.box('red', 0.18, 7.2, 0.98, x + (x < 0 ? 0.48 : -0.48), 4.3);
+  }
+  t.add('vermilion', new THREE.TorusGeometry(11, 0.48, 8, 40, Math.PI).scale(1, 0.24, 1).translate(0, 8.4, 0));
+  t.box('vermilion', 23.2, 0.65, 0.85, 0, 8.4);
+  t.box('dark', 13.0, 2.55, 0.72, 0, 9.75, 0);
+  const map = canvasTex(1024, 192, c => {
+    const g = c.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, '#c81420'); g.addColorStop(0.5, '#a80f18'); g.addColorStop(1, '#780810');
+    c.fillStyle = g; c.fillRect(0, 0, 1024, 192);
+    c.strokeStyle = '#ffdf8c'; c.lineWidth = 10; c.strokeRect(10, 10, 1004, 172);
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 3; c.strokeRect(24, 24, 976, 144);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = 'rgba(255,210,130,0.8)'; c.shadowBlur = 14;
+    c.fillStyle = '#fff6dc'; c.font = '900 122px sans-serif';
+    c.fillText('歌舞伎町一番街', 512, 98);
+  }, { repeat: false, aniso: 8 });
+  for (const f of [0, Math.PI]) t.panel(map, 12.6, 2.36, 0, 9.75, f ? -0.44 : 0.44, f, 1.45);
   for (let x = -10; x <= 10; x += 1.25) t.box('red', 0.3, 0.3, 0.3, x, 7.95, 0);
 }
 function tokyoTower(t) { // 333 m lattice in international orange and white, two observation decks
@@ -292,8 +329,12 @@ function tokyoTower(t) { // 333 m lattice in international orange and white, two
     for (let i = 0; i < 4; i++) { t.strut(mat, at(i, a), at(i, b), k < 4 ? 0.9 : 0.5); t.strut(mat, at(i, a), at(i + 1, b), 0.24); t.strut(mat, at(i + 1, a), at(i, b), 0.24); t.strut(mat, at(i, b), at(i + 1, b), 0.34); }
   }
   t.box('white', half(52) * 2.5, 7, half(52) * 2.5, 0, 52); t.box('amber', half(52) * 2.52, 2.4, half(52) * 2.52, 0, 52);
+  t.box('coolLit', half(52) * 2.54, 0.65, half(52) * 2.54, 0, 54.4);
   t.box('white', 11, 5, 11, 0, 96); t.box('amber', 11.1, 1.8, 11.1, 0, 96);
-  t.cyl('vermilion', 0.6, 1.8, 16, 0, 138, 0, 8); t.cyl('white', 0.35, 0.6, 14, 0, 153, 0, 8); t.box('red', 0.9, 0.9, 0.9, 0, 161);
+  t.box('coolLit', 11.2, 0.45, 11.2, 0, 97.6);
+  t.cyl('vermilion', 0.6, 1.8, 16, 0, 138, 0, 8); t.cyl('white', 0.35, 0.6, 14, 0, 153, 0, 8);
+  t.cyl('amber', 1.4, 1.4, 0.5, 0, 146, 0, 12);
+  t.box('red', 0.9, 0.9, 0.9, 0, 161);
   t.box('office', 46, 9, 30);
 }
 
@@ -315,7 +356,22 @@ function ferryBuilding(t) { // long arcaded hall with the 1898 clock tower
   for (const ry of [0, Math.PI / 2, -Math.PI / 2]) for (const u of [-3, 0, 3]) archWindow(t, 'stone', u * Math.cos(ry) + 5.55 * Math.sin(ry), 31, -3 - u * Math.sin(ry) + 5.55 * Math.cos(ry), ry, 1.6, 7, 0);
   t.box('stone', 11, 30, 11, 0, 35, -3); t.box('stone', 12.4, 1.6, 12.4, 0, 50.5, -3); t.box('stone', 8, 10, 8, 0, 56, -3); t.box('stone', 6, 6, 6, 0, 64, -3);
   t.cyl('copper', 0.4, 4.4, 8, 0, 71, -3, 8); t.cyl('steel', 0.15, 0.3, 8, 0, 79, -3, 6);
-  const face = canvasTex(512, 512, c => { c.scale(4, 4); c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill(); c.strokeStyle = '#241f14'; c.lineWidth = 5; c.stroke(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); c.stroke(); } c.beginPath(); c.moveTo(34, 48); c.lineTo(64, 64); c.lineTo(64, 16); c.stroke(); }, { repeat: false, aniso: 4 });
+  const face = canvasTex(512, 512, c => {
+    c.scale(4, 4);
+    const g = c.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, '#fff9e4'); g.addColorStop(0.82, '#f0e0b2'); g.addColorStop(1, '#c4a976');
+    c.fillStyle = g; c.beginPath(); c.arc(64, 64, 62, 0, TAU); c.fill();
+    c.strokeStyle = '#241f14'; c.lineWidth = 6; c.stroke();
+    c.strokeStyle = '#6c5a34'; c.lineWidth = 2; c.beginPath(); c.arc(64, 64, 52, 0, TAU); c.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12 - Math.PI / 2;
+      c.strokeStyle = '#241f14'; c.lineWidth = i % 3 === 0 ? 4.2 : 2.2;
+      c.beginPath(); c.moveTo(64 + Math.cos(a) * 41, 64 + Math.sin(a) * 41); c.lineTo(64 + Math.cos(a) * 51, 64 + Math.sin(a) * 51); c.stroke();
+    }
+    c.strokeStyle = '#241f14'; c.lineCap = 'round';
+    c.lineWidth = 5; c.beginPath(); c.moveTo(64, 64); c.lineTo(38, 49); c.stroke();
+    c.lineWidth = 3.8; c.beginPath(); c.moveTo(64, 64); c.lineTo(64, 18); c.stroke();
+    c.fillStyle = '#241f14'; c.beginPath(); c.arc(64, 64, 4.2, 0, TAU); c.fill();
+  }, { repeat: false, aniso: 8 });
   for (const [x, z, ry] of [[0, 2.6, 0], [5.6, -3, Math.PI / 2], [-5.6, -3, -Math.PI / 2]]) t.panel(face, 7, 7, x, 44, z, ry, 1.7).material.transparent = true;
   t.panel(textPanel(512, 64, '#2b2f34', '#ffe9b8', [['PORT OF SAN FRANCISCO', 38, 0.5]]), 30, 2.2, 0, 12.6, 6.1);
 }
