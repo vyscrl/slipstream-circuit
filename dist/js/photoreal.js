@@ -11,7 +11,8 @@
 //   tint, tintK   colour the picture is pulled towards, and how far (0 leaves the photograph alone)
 //   glow, glowI   light the city throws up at the bottom of the sky, and how strong
 //   stars  0-1
-//   moon   most the directional light may reach at night (0.24)
+//   moon   most the directional light may reach at night (0.24); sunLimit can cap a mixed twilight
+//   hemi   optional sky fill color for a photographed look
 //   fill   multiplies the hemisphere light (the row's hemiI); env multiplies the lit street in reflections after dark
 //   bloom  multiplies the bloom; lamps multiplies the lamp pools and shop light drawn on the road and pavement
 // LIGHT holds live multipliers on top of all that, for a map or an event: set LIGHT.ambient = 0.6 at any time.
@@ -32,7 +33,7 @@ const LOOKS = {
   'London Drizzle': { sky: 'evening', level: 0.024, tint: '#8c9ec4', tintK: 0.62, glow: '#ffb478', glowI: 0.1, stars: 0.1 },
   'New York Night': { sky: 'evening', level: 0.0165, tint: '#91a6df', tintK: 0.65, glow: '#ffac77', glowI: 0.075, fill: 0.72, stars: 0.25 },
   'Miami Twilight': { sky: 'miami', level: 0.068, tint: '#9c52ee', tintK: 0.68, glow: '#ff4ca8', glowI: 0.22, stars: 0.28 },
-  'Miami Evening': { sky: 'miami', level: 0.072, tint: '#a454f0', tintK: 0.74, glow: '#ff48a4', glowI: 0.26, stars: 0.25 },
+  'Miami Evening': { sky: 'miami', level: 0.052, tint: '#8e85cc', tintK: 0.42, glow: '#ed769f', glowI: 0.135, stars: 0.25, sunLimit: 0.48, hemi: '#939ed8', fill: 0.88 },
   'Miami Night': { sky: 'miami', level: 0.048, tint: '#904ce8', tintK: 0.72, glow: '#ff4c9c', glowI: 0.2, stars: 0.4 },
 };
 // where each picture's sun stands (share of its width, and height), its horizon and mid-sky colours against a mean of 1,
@@ -68,6 +69,8 @@ todCopy = (base => function (t) {
   c.mid = shade(m.mid, 1); c.top = shade(m.mid, 0.8); c.hor = shade(m.hor, Math.min(1, 1.5 / lumOf({ r: m.hor[0], g: m.hor[1], b: m.hor[2] })));
   // after dark the sun's place is taken by the moon: cool, and never strong enough to compete with the lamps
   const dark = sstep(0.55, 0.85, t.night); c.sunI = lerp(c.sunI, Math.min(c.sunI, look.moon || 0.24), dark); c.sun.lerp(C('#a9bcf0'), dark * 0.75);
+  if (look.sunLimit !== undefined) c.sunI = Math.min(c.sunI, look.sunLimit);
+  if (look.hemi) c.hemiS = C(look.hemi);
   c.fog = c.hor.clone().add(c.glow.clone().multiplyScalar(0.22));
   return c;
 })(todCopy);
