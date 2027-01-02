@@ -259,7 +259,14 @@ function attachCockpit(car, S) {
       mark.rotation.z = Math.PI / 2 - arc / 2; mark.position.z = (top.z0 + top.z1) / 2; mark.scale.z = clamp((top.z1 - top.z0 + 0.0024) / (2 * r), 0.4, 1.4); rim.add(mark);
     }
     openHeader(holder, car.body, eye);
-    group.traverse(o => { if (o.isMesh && o.material && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
+    const scale = new THREE.Vector3();
+    group.traverse(o => {
+      if (!o.isMesh || !o.material || o.material.transparent) return;
+      o.receiveShadow = true;
+      // every caster is drawn again in the shadow pass; small trim throws no shadow anyone can see
+      o.geometry.computeBoundingSphere(); o.getWorldScale(scale);
+      o.castShadow = o.geometry.boundingSphere.radius * scale.x > 0.3;
+    });
     if (badge) facing(canvasTex(128, 64, (x, w, h) => {
       x.clearRect(0, 0, w, h);
       const bKey = badge.toUpperCase();
