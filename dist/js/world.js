@@ -153,7 +153,16 @@ function makeWorldTextures() {
     for (let i = 0; i < 220; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 60, r() < 0.55 ? '40,34,22' : '190,172,130', 0.05 + r() * 0.1);
     for (let i = 0; i < 2200; i++) { x.fillStyle = r() < 0.5 ? 'rgba(30,28,18,.22)' : 'rgba(205,195,160,.2)'; x.fillRect(r() * w, r() * h, 1 + r() * 3, 2 + r() * 4); }
   });
-  T.sand = canvasTex(512, 512, (x) => { const w = 256, h = 256; x.scale(2, 2); grain(x, w, h, '#c7b58c', 32, r); for (let i = 0; i < 50; i++) blot(x, w, h, r() * w, r() * h, 10 + r() * 40, '110,92,62', 0.06 + r() * 0.08); }, { aniso: 4 });
+  T.sand = canvasTex(512, 512, (x, w, h) => {
+    // putImageData ignores canvas transforms. Draw the completed sand tile at its display size.
+    const tile = document.createElement('canvas');
+    const size = tile.width = tile.height = 256, sand = tile.getContext('2d');
+    grain(sand, size, size, '#c7b58c', 32, r);
+    for (let i = 0; i < 50; i++) {
+      blot(sand, size, size, r() * size, r() * size, 10 + r() * 40, '110,92,62', 0.06 + r() * 0.08);
+    }
+    x.drawImage(tile, 0, 0, w, h);
+  }, { aniso: 4 });
   // 8 bays x 8 floors = 24 m x 26 m
   T.facade = canvasTex(256, 256, (x, w, h) => {
     grain(x, w, h, '#bdb8ae', 18, r);

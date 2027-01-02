@@ -450,23 +450,56 @@ cityMaterial = (base => function () {
   return m;
 })(cityMaterial);
 
-// A damp strip adds a gradual colour change where the existing sand meets the sea.
+// Shape the whole beach into a single surface. The last band slopes through the water plane.
+function beachGrade(from, to, side) {
+  const cross = [
+    [9.25, 0.02, 1.01], [26, 0.06, 1.01], [38, 0.045, 0.94],
+    [43.2, 0.015, 0.79], [46.15, -0.025, 0.58], [47.2, -0.19, 0.49],
+  ];
+  const first = Math.floor(from / W.ds), end = Math.ceil(to / W.ds);
+  const positions = [], coords = [], tones = [], indices = [], width = cross.length;
+  for (let row = first; row <= end; row++) {
+    const s = row * W.ds, i = wrapI(row), path = W.P[i], across = W.R[i];
+    const drift = Math.sin(s / 11) * 0.25 + Math.sin(s / 4.1) * 0.06;
+    for (let col = 0; col < width; col++) {
+      const [offset, height, dry] = cross[side > 0 ? col : width - 1 - col];
+      const wash = sstep(38, 47.2, offset);
+      const lat = side * (WALK + offset + drift * wash);
+      positions.push(path[0] + across[0] * lat, height + drift * wash * 0.04, path[1] + across[1] * lat);
+      coords.push((offset - 9.25) / 9.25, s / 9.25);
+      const tone = dry * (1 - 0.048 * wash * Math.sin(s / 7.3));
+      tones.push(tone, tone * (1 - 0.055 * wash), tone * (1 - 0.09 * wash));
+      if (row < end && col < width - 1) {
+        const a = (row - first) * width + col;
+        indices.push(a, a + width, a + 1, a + 1, a + width, a + width + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(coords, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+let beachSurface;
 beach = (base => function (scene, M, from, to, side) {
+  const first = scene.children.length;
   base(scene, M, from, to, side);
   (W.beachSpans || (W.beachSpans = [])).push([from, to, side]);
-  const start = WALK + 42, end = WALK + 46.2;
-  const a = side > 0 ? start : -end, b = side > 0 ? end : -start;
-  const g = ribbon(a, b, 0.026, 0.026,
-    0, 0.5, 8, false, Math.floor(from / W.ds), Math.ceil(to / W.ds));
-  const p = g.attributes.position, rgb = new Float32Array(p.count * 3);
-  const dry = C(0xa69478), damp = C(0x766650);
-  for (let i = 0; i < p.count; i++) ((i % 2 === 1) === (side > 0) ? damp : dry).toArray(rgb, i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    map: W.tex.sand, vertexColors: true, roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -1,
-  }));
-  m.receiveShadow = true;
-  scene.add(m);
+  const sand = scene.children.slice(first).find(mesh => mesh.material === beach.mats?.sand);
+  if (!sand) return;
+  if (!beachSurface) {
+    beachSurface = sand.material.clone();
+    beachSurface.vertexColors = true;
+    beachSurface.roughness = 0.81;
+  }
+  sand.geometry.dispose();
+  sand.geometry = beachGrade(from, to, side);
+  sand.material = beachSurface;
+  sand.receiveShadow = true;
 })(beach);
 
 // A short stretch of the Sumida embankment follows the end of Tokyo's existing open park frontage.
