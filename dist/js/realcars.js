@@ -289,11 +289,10 @@ function alignCar(holder, wheels, wb) {
 
 // [tail, head] materials per model, picked by colour/emissive and front-rear position; prep-car's head_/tail_ prefixes are loose substring hits
 const MODEL_LAMPS = {
-  rs6: ['tail_15_6 tail_17_13', 'head_9_0 head_16_9'],
   gt86: ['part_2', ''], supra: ['part_16 glass_54_29 glass_58_46', 'head_55_32'], m2: ['part_0', 'head_14_1'],
   m3e30: ['glass_12_7', 'glass_8_14 glass_12_19'], m3e36: ['tail_10_7', 'head_10_0 part_1'], m340i: ['glass_11_6', ''], m3f80: ['glass_7_14', ''],
   c63: ['glass_7_28 part_30', 'part_26'], a45: ['part_0 part_6', 'part_2'], e63: ['tail_15_16', 'head_16_12'], amggt: ['part_9 part_28', 'part_12 part_15'],
-  amggtr: ['part_4 part_5', 'part_10'], amgbs: ['part_6', 'part_5'], c8: ['tail_10_16 tail_12_18 part_17', 'head_10_13 part_12'], c8dh: ['glass_51_8', ''],
+  amggtr: ['part_4 part_5', 'part_10'], amgbs: ['part_6', ''], c8: ['tail_10_16 tail_12_18 part_17', 'head_10_13 part_12'], c8dh: ['glass_51_8', ''],
   p1: ['part_20', ''], m570: ['part_18', 'part_21'], huracanf: ['part_25 part_37', 'head_8_32 part_34'], aventador: ['part_8 part_9 part_10', 'glass_11_32 part_30'],
   countach: ['part_14', 'part_12'], gallardo: ['glass_9_8 part_17', 'head_17_10 part_13'], sian: ['tail_12_20 tail_15_21 tail_16_25', 'head_10_23 part_22'],
   p911: ['', 'glass_6_7 glass_5_8'], p930: ['glass_12_5 glass_12_6', ''], gt3: ['glass_23_44', 'part_46 head_26_47'], r34: ['part_2', 'glass_8_1'],
@@ -317,7 +316,7 @@ const LAMP_PATCHES = {
   miata: { tail: [[0.06,0.502,0.665,0.381,0.665]] },
   urus: { head: [[0.022,0.88,0.943,0.762,0.87,0.528,0.86]], tail: [[0.022,0.87,1.058,0.784,1.103,0.528,1.113]] },
   huracan: { head: [[0.025,0.765,0.636,0.65,0.566,0.522,0.55]], tail: [[0.022,0.826,0.742,0.742,0.79,0.608,0.79]] },
-  c43: { head: [[0.022,0.79,0.678,0.672,0.633,0.547,0.553]], tail: [[0.026,0.784,0.649,0.672,0.633,0.544,0.63]] }, // tail: on the lip, the housings are open holes
+  sian: { tail: [[0.022,0.88,0.72,0.74,0.72,0.56,0.72]] }, // symmetrical red lens backing so right lamp matches left
   m8: { head: [[0.026,0.874,0.742,0.72,0.684,0.534,0.655]], tail: [[0.034,0.822,0.898,0.592,0.854,0.336,0.838]] },
   gt86: { head: [[0.028,0.736,0.681,0.63,0.623,0.458,0.604]] },
   m340i: { head: [[0,0.704,0.655,0.054,0.035],[0,0.573,0.649,0.048,0.032]] },
@@ -477,6 +476,22 @@ function attachModel(car, S) {
       I.mirrorMat.toneMapped = false;
       I.mirror = rearMirror(I.nativeCabin, V3(...S.eye), I.mirrorMat);
       I.glass = windscreen(I.nativeCabin, V3(...S.eye));
+    }
+    if (M_.id === 'gtr') { // Ground the rear GT wing onto the decklid with carbon pylons & tame bright teal end-plates
+      const carbon = new THREE.MeshStandardMaterial({ color: C(0x14171c), roughness: 0.34, metalness: 0.5 });
+      for (const sx of [-0.42, 0.42]) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.28, 0.16), carbon);
+        strut.position.set(sx, 1.18, -1.96);
+        strut.rotation.x = 0.12;
+        holder.add(strut);
+      }
+      src.traverse(o => {
+        if (!o.isMesh) return;
+        const m = o.material;
+        if (m && m.color && m.color.g > 0.45 && m.color.b > 0.45 && m.color.r < 0.25) {
+          m.color.setHex(0x161920); m.roughness = 0.34; m.metalness = 0.45;
+        }
+      });
     }
     mergeStatic(holder); wheels.forEach(mergeStatic);
     for (const root of [holder, ...wheels]) root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.renderOrder) o.renderOrder = -15; }); // nearest thing on screen: draw it first

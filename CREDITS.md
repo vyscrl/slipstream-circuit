@@ -39,7 +39,6 @@ with new material masks and separate procedural wheels. Licences: [CC BY 4.0](ht
 | McLaren 570S | [Mclaren 570S Coupè](https://sketchfab.com/3d-models/869feee8011d4803894318f6f0ddf2c6) | marciomeireles | CC BY 4.0 |
 | McLaren P1 | [McLaren P1](https://sketchfab.com/3d-models/e791b5aee5c6497c83994f4e5f1db84b) | hartwelkisaka | CC BY 4.0 |
 | Mercedes-AMG A45 | [Mercedes-Benz A45 AMG 2018](https://sketchfab.com/3d-models/9482f251f9c34a6e91d7777db5934cfc) | Lexyc16 | CC BY 4.0 |
-| Mercedes-AMG C43 Sedan | [Mercedes C63-AMG- Ready V2](https://sketchfab.com/3d-models/9b54bdab1e4946dbbde1e6c285541c43) | Akashvyavahare | CC BY 4.0 |
 | Mercedes-AMG C63 Coupe | [Mercedes C63 Coupe (1)](https://sketchfab.com/3d-models/0f8fa48d3d4b4387a81c86240d271b16) | tdh082 | CC BY 4.0 |
 | Mercedes-AMG E63 S Wagon | [2018 Mercedes Benz E63 AMG S Wagon](https://sketchfab.com/3d-models/da7dc289aeee4c8590762a1218b1bc6d) | sinnik | CC BY 4.0 |
 | Mercedes-AMG GT Black Series | [Mercedes-AMG GT Black Series 2021](https://sketchfab.com/3d-models/20db8f28297044ecb864c2e9e9dc19ad) | GY4N | CC BY 4.0 |

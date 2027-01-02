@@ -42,7 +42,6 @@ CARS = {
     'r8': ('Audi R8', '5.2L V10  |  AWD', 525, 530, 1620, 316, 1.64, 8700, 10, 0),
     'sf90': ('Ferrari SF90 Stradale', '4.0L V8 hybrid  |  AWD', 986, 900, 1570, 340, 1.74, 8000, 8, 1),
     'm340i': ('BMW M340i Touring', '3.0L I6 turbo  |  AWD  |  wagon', 374, 500, 1745, 250, 1.60, 7000, 6, 1),
-    'c43': ('Mercedes-AMG C43 Sedan', '3.0L V6 turbo  |  AWD', 385, 520, 1660, 250, 1.60, 6500, 6, 1),
     'm3f80': ('BMW M3 Sedan (F80)', '3.0L I6 turbo  |  RWD', 425, 550, 1520, 280, 1.64, 7600, 6, 1),
     'f488': ('Ferrari 488 Pista', '3.9L V8 turbo  |  RWD', 710, 770, 1385, 340, 1.76, 8000, 8, 1),
     'enzo': ('Ferrari Enzo', '6.0L V12  |  RWD', 651, 657, 1370, 355, 1.72, 8200, 12, 0),
