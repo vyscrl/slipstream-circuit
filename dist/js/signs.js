@@ -233,6 +233,78 @@ function buildRoadFurniture(scene) {
   posts.forEach(([x, z, yaw], n) => { o.position.set(x, 0, z); o.rotation.set(0, yaw, 0); o.updateMatrix(); post.setMatrixAt(n, o.matrix); });
   post.frustumCulled = false; post.castShadow = true; scene.add(post);
   buildLanePaint(scene);
+  buildCurveChevrons(scene);
+  buildDelineators(scene);
+}
+
+// High-speed optical flow: reflective yellow/black chevron curve boards along the outer shoulder of bends (2 InstancedMesh draws total)
+function buildCurveChevrons(scene) {
+  const spots = [], o = new THREE.Object3D();
+  for (let s = 20; s < W.L - 20; s += 26) {
+    if (goldenGate(s, 10)) continue;
+    const a = posAt(s - 10, 0), b = posAt(s, 0), c = posAt(s + 10, 0);
+    // Signed curvature from tangent cross product
+    const cross = (b.tx - a.tx) * c.tz - (b.tz - a.tz) * c.tx;
+    if (Math.abs(cross) < 0.045) continue;
+    const outerSide = cross > 0 ? -1 : 1;
+    const q = posAt(s, outerSide * (ROAD_HALF + 0.95));
+    const yaw = Math.atan2(-q.tx, -q.tz);
+    spots.push([q.x, q.z, yaw, outerSide > 0 ? 1 : -1]);
+  }
+  if (!spots.length) return;
+  const chevTex = canvasTex(256, 320, (x, w, h) => {
+    reflective(x, w, h, '#f6c218');
+    x.fillStyle = '#14130f';
+    x.beginPath();
+    x.moveTo(46, 20); x.lineTo(136, 20); x.lineTo(222, h / 2); x.lineTo(136, h - 20);
+    x.lineTo(46, h - 20); x.lineTo(132, h / 2); x.closePath(); x.fill();
+    plateFrame(x, w, h, 8, 12, '#14130f', 8);
+    signWear(x, 0, 0, w, h, 91);
+  }, { repeat: false, aniso: 16 });
+  const boardGeo = new THREE.PlaneGeometry(0.95, 1.18);
+  const boardMat = roadSheet(chevTex, { side: THREE.DoubleSide });
+  const boards = new THREE.InstancedMesh(boardGeo, boardMat, spots.length);
+  const posts = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.036, 0.036, 1.8, 5).translate(0, 0.9, -0.05),
+    new THREE.MeshStandardMaterial({ color: C(0x6e747c), metalness: 0.75, roughness: 0.48 }),
+    spots.length
+  );
+  spots.forEach(([x, z, yaw, flip], i) => {
+    o.position.set(x, 1.38, z); o.rotation.set(0, yaw, 0); o.scale.set(flip, 1, 1); o.updateMatrix();
+    boards.setMatrixAt(i, o.matrix);
+    o.position.set(x, 0, z); o.scale.set(1, 1, 1); o.updateMatrix();
+    posts.setMatrixAt(i, o.matrix);
+  });
+  boards.frustumCulled = false; posts.frustumCulled = false;
+  scene.add(boards, posts);
+}
+
+// Orange flexible highway delineator bollards with white retroreflective collars along open stretches (1 InstancedMesh draw)
+function buildDelineators(scene) {
+  const spots = [], o = new THREE.Object3D();
+  const open = (typeof CITY === 'function' && CITY().open) || [];
+  for (const [a, b, side] of open) {
+    for (let s = a * W.L + 12; s < b * W.L - 12; s += 18) {
+      if (goldenGate(s, 8)) continue;
+      const q = posAt(s, side * (ROAD_HALF + 0.35));
+      spots.push([q.x, q.z]);
+    }
+  }
+  if (!spots.length) return;
+  const tex = canvasTex(64, 128, (x, w, h) => {
+    x.fillStyle = '#e85b18'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#f4f6f8'; x.fillRect(0, 14, w, 16); x.fillRect(0, 40, w, 14);
+    x.fillStyle = '#1b1d20'; x.fillRect(0, h - 10, w, 10);
+  }, { repeat: false, aniso: 8 });
+  const mat = roadSheet(tex);
+  const geo = new THREE.CylinderGeometry(0.045, 0.055, 0.92, 6).translate(0, 0.46, 0);
+  const im = new THREE.InstancedMesh(geo, mat, spots.length);
+  spots.forEach(([x, z], i) => {
+    o.position.set(x, 0, z); o.rotation.set(0, 0, 0); o.updateMatrix();
+    im.setMatrixAt(i, o.matrix);
+  });
+  im.frustumCulled = false;
+  scene.add(im);
 }
 
 // worn thermoplastic: crisp 256×512 direction arrows and SLOW legends with tyre-track abrasion & chips

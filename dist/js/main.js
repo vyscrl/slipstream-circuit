@@ -572,23 +572,23 @@ function frame(now) {
     // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
     if (triedFor !== OPT.quality) { tried = null; held = 0; triedFor = OPT.quality; }
     if (held > 0) held--;
-    if (tried && ms <= 17.8) tried = null;
+    if (tried && ms <= 17.9) tried = null;
     else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = Math.min(prMax, tried.pr); resize(); held = 60; } tried = null; }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
-    else if (ms > 19.0 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // wider hysteresis stops mid-race resize() thrashing
+    else if (ms > 17.9 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // about two dropped frames a window; the slow climb below is what stops resize() thrashing
       if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 26 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
-    } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.2 || (ms < 14.5 && !held && ++calm >= backoff))) {
+    } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && !held && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
       probing = true; calm = 0;
     } else {
       probing = false;
       // a window that held 60 without a change is a resolution worth starting from next time
-      if (OPT.quality === 'auto' && ms <= 17.8 && Math.abs(pr - prKept) > 0.05) { prKept = pr; try { localStorage.setItem('visceralPr', pr.toFixed(2)); } catch (e) {} }
+      if (OPT.quality === 'auto' && ms <= 17.9 && Math.abs(pr - prKept) > 0.05) { prKept = pr; try { localStorage.setItem('visceralPr', pr.toFixed(2)); } catch (e) {} }
     }
     // and after a long stretch without a slow one, the extras come back, waiting twice as long each time
-    if (ms > 19.0) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
+    if (ms > 17.9) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
   }
   veh.hitCool = Math.max(0, (veh.hitCool || 0) - dt);
   simFrame(dt);
