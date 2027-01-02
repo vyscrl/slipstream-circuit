@@ -148,7 +148,7 @@ function seaMaterial() {
   const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
   if (nycQuays?.length) {
     uniforms.uQuays = { value: nycQuays.map(sh => new THREE.Vector2(
-      sh.x - Math.sin(sh.a) * 48, sh.z + Math.cos(sh.a) * 48
+      sh.x + Math.sin(sh.a) * 48, sh.z + Math.cos(sh.a) * 48
     )) };
   }
   Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') }, uRC1: { value: rc1 }, uRC2: { value: rc2 } });
@@ -209,13 +209,17 @@ function seaMaterial() {
         vec2 side=vec2(-eyeRay.y,eyeRay.x);
         float cross=dot(offset,side);
         float across=cross+ripple*clamp(along*0.09,0.0,70.0);
-        float quay=(1.0-smoothstep(17.0,160.0,abs(across)))*smoothstep(10.0,100.0,along);
+        float quay=(1.0-smoothstep(40.0,170.0,abs(across)))*smoothstep(10.0,100.0,along);
         quay*=smoothstep(9.0,68.0,dist)*(1.0-smoothstep(along+15.0,along+100.0,dist));
-        float streaks=smoothstep(0.35,0.88,sn(vec2(across*0.076,float(i)*4.2)));
-        vec3 tint=mix(vec3(0.47,0.23,0.09),vec3(0.19,0.30,0.50),streaks);
-        quayLight+=tint*quay*(0.22+0.78*streaks);
+        // separate columns, each the colour of what stands above it, with black water between
+        float wide=smoothstep(0.52,0.84,sn(vec2(across*0.085,float(i)*4.2)));
+        float thin=smoothstep(0.66,0.90,sn(vec2(across*0.27,float(i)*9.1+3.0)));
+        float hue=sn(vec2(across*0.047+float(i)*13.0,2.5));
+        vec3 tint=mix(vec3(0.62,0.31,0.09),vec3(0.62,0.56,0.44),smoothstep(0.40,0.52,hue));
+        tint=mix(tint,vec3(0.16,0.34,0.70),smoothstep(0.60,0.70,hue));
+        quayLight+=tint*quay*(wide+thin*0.9+0.05);
       }
-      c=c*mix(1.0,0.71,uNight)+quayLight*broken*(0.15+0.85*f)*uNight;
+      c=c*mix(1.0,0.60,uNight)+quayLight*(0.18+0.82*broken)*(0.2+0.8*f)*uNight;
       #else
       // Shimmering organic vertical reflection columns under distant skyscrapers, neon crowns & quay lamps
       // (separated by dark water troughs with a soft shoulder so grazing angles never blow out milky white)
