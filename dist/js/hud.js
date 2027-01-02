@@ -6,14 +6,14 @@ const HUD = (() => {
   const css = document.createElement('style');
   css.textContent = `
 #speedo,#nitro,#tod,#asst{display:none!important}
-#dial{position:absolute;right:18px;bottom:10px;width:292px;height:292px}
+#dial{position:absolute;right:16px;bottom:10px;width:250px;height:250px}
 #mapName{position:absolute;left:20px;bottom:20px;min-width:190px;padding:10px 14px 11px;border-left:3px solid var(--cyan);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.34));border-radius:0 8px 8px 0;font-size:11px;font-weight:900;letter-spacing:.26em;text-transform:uppercase}
 #mapName b{display:block;color:var(--amber);font-size:10.5px;letter-spacing:.18em;margin-top:3px;font-weight:800}
 #mapName .lapbar{height:3px;margin-top:7px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
-#mapName .lapbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--amber));transition:width .25s linear}
+#mapName .lapbar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--cyan),var(--amber))}
 #trip{position:absolute;left:20px;top:18px;display:grid;grid-template-columns:repeat(2,auto);gap:8px 24px;padding:11px 18px 11px 16px;border-left:3px solid var(--hot);background:linear-gradient(90deg,rgba(8,10,24,.82),rgba(8,10,24,.3));border-radius:0 10px 10px 0;font-size:9.5px;font-weight:800;letter-spacing:.22em;color:rgba(246,244,255,.72)}
 #trip b{display:block;margin-top:2px;font-size:18px;font-style:italic;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
-#hudState{position:absolute;right:24px;bottom:304px;padding:3px 11px;border-radius:14px;font-size:9.5px;font-weight:900;letter-spacing:.24em;background:rgba(79,230,255,.22);border:1px solid rgba(79,230,255,.55);color:#d7fbff;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+#hudState{position:absolute;right:24px;bottom:262px;padding:3px 11px;border-radius:14px;font-size:9.5px;font-weight:900;letter-spacing:.24em;background:rgba(79,230,255,.22);border:1px solid rgba(79,230,255,.55);color:#d7fbff;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #hudState.on{opacity:1;transform:none}
 #hudState.boost{background:rgba(255,47,109,.35);border-color:rgba(255,140,175,.8);color:#fff}
 #score{top:12px}
@@ -49,7 +49,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
   const lapFill = mapName.querySelector('.lapbar i');
 
   const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
-  let run = { time: 0, dist: 0, top: 0 }, shownAt = 0, dialKey = '', best0 = null, fxvOp = '', wLOn = false, wROn = false;
+  let run = { time: 0, dist: 0, top: 0 }, shownAt = 0, dialKey = '', best0 = null, fxvOp = '', ptsShown = -1, bestShown = '', wLOn = false, wROn = false;
   const reset = () => { run = { time: 0, dist: 0, top: 0 }; best0 = sc.best; bestEl.classList.remove('beat'); };
   function impact(speed) {
     const v = Math.round(speed * (units ? MPH : 3.6));
@@ -57,71 +57,68 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     impactEl.classList.remove('on'); void impactEl.offsetWidth; impactEl.classList.add('on');
   }
 
-  function size(canvas, cssSize) {
-    const k = Math.min(2, window.devicePixelRatio || 1), w = Math.round((canvas.clientWidth || cssSize) * k);
-    if (canvas.width !== w) { canvas.width = canvas.height = w; dialKey = ''; }
-    const x = canvas.getContext('2d'); x.setTransform(w / cssSize, 0, 0, w / cssSize, 0, 0); return x;
-  }
+  // the dial's width is watched, not read each frame: reading it after DOM writes forces a layout
+  let dialCss = 0;
+  if (window.ResizeObserver) new ResizeObserver(e => { dialCss = e[0].contentRect.width; }).observe(dial);
+  else addEventListener('resize', () => { dialCss = dial.clientWidth; });
 
   const A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
-  function drawDial(v) {
-    const speed = Math.round(v.speed * (units ? MPH : 3.6)), f = clamp(v.rpm / v.p.redline, 0, 1), gear = v.reverse ? 'R' : String(v.gear);
-    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = f > 0.92 ? 1 : 0;
-    const key = [speed, Math.round(f * 120), gear, Math.round(v.nitro * 60), boostOn, lim, units, dial.clientWidth].join();
-    if (key === dialKey) return;
-    const x = size(dial, 292); dialKey = key;
-    const c = 146; x.clearRect(0, 0, 292, 292);
-    // Frosted radial backing + fine outer bezel ring
+  // backing, unlit segments, nitro track and labels change rarely: drawn once and blitted
+  const face = document.createElement('canvas'), seg = (x, i) => { x.beginPath(); x.arc(146, 146, 118, A0 + i / 48 * SWEEP, A0 + (i + 0.76) / 48 * SWEEP); x.stroke(); };
+  let faceKey = '', drawnAt = 0;
+  function drawFace(w, boost, lim) {
+    const key = `${w},${boost},${lim},${units}`;
+    if (key === faceKey) return;
+    faceKey = key; face.width = face.height = w;
+    const x = face.getContext('2d'), c = 146; x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
     const bg = x.createRadialGradient(c, c, 34, c, c, 142);
-    bg.addColorStop(0, boostOn ? 'rgba(18,28,52,.84)' : 'rgba(8,10,24,.82)');
-    bg.addColorStop(0.76, 'rgba(8,10,24,.56)');
+    bg.addColorStop(0, boost ? 'rgba(18,28,52,.8)' : 'rgba(8,10,24,.76)');
+    bg.addColorStop(0.76, 'rgba(8,10,24,.48)');
     bg.addColorStop(1, 'rgba(8,10,24,0)');
     x.fillStyle = bg; x.beginPath(); x.arc(c, c, 142, 0, TAU); x.fill();
-    x.strokeStyle = lim ? 'rgba(255,47,85,.55)' : boostOn ? 'rgba(79,230,255,.5)' : 'rgba(255,255,255,.12)';
-    x.lineWidth = 1.5; x.beginPath(); x.arc(c, c, 132, A0 - 0.04, A0 + SWEEP + 0.04); x.stroke();
-    // Segmented tachometer: cyan -> amber -> red limiter
     x.lineWidth = 14;
-    const nSeg = 48;
-    for (let i = 0; i < nSeg; i++) {
-      const t = (i + 0.5) / nSeg;
-      x.strokeStyle = t > f ? (t > 0.9 ? 'rgba(255,47,85,.24)' : 'rgba(255,255,255,.11)') : t > 0.9 ? '#ff2f55' : t > 0.72 ? '#ffb02e' : boostOn ? '#8ff6ff' : '#4fe6ff';
-      x.beginPath(); x.arc(c, c, 118, A0 + i / nSeg * SWEEP, A0 + (i + 0.76) / nSeg * SWEEP); x.stroke();
-    }
-    // Fine tick marks outside tach
-    x.lineWidth = 1.5;
-    for (let i = 0; i <= 8; i++) {
-      const a = A0 + (i / 8) * SWEEP;
-      x.strokeStyle = i >= 7 ? 'rgba(255,47,85,.7)' : 'rgba(255,255,255,.32)';
-      x.beginPath(); x.moveTo(c + Math.cos(a) * 127, c + Math.sin(a) * 127); x.lineTo(c + Math.cos(a) * 133, c + Math.sin(a) * 133); x.stroke();
-    }
-    // Inner nitro arc with bright gradient fill
-    x.lineWidth = 6.5; x.lineCap = 'round';
-    x.strokeStyle = 'rgba(255,255,255,.1)'; x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP); x.stroke();
-    const ng = x.createLinearGradient(c - 98, c + 98, c + 98, c - 98);
-    if (boostOn) { ng.addColorStop(0, '#4fe6ff'); ng.addColorStop(1, '#ffffff'); }
-    else { ng.addColorStop(0, '#ff2f6d'); ng.addColorStop(1, '#ffb02e'); }
-    x.strokeStyle = ng; x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
-    x.lineCap = 'butt';
-    // Hero speed readout
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    x.shadowColor = boostOn ? 'rgba(79,230,255,.55)' : 'rgba(0,0,0,.85)'; x.shadowBlur = boostOn ? 14 : 6;
-    x.fillStyle = boostOn ? '#e8fcff' : '#f6f4ff';
-    x.font = 'italic 900 72px "Avenir Next", sans-serif'; x.fillText(String(speed), c, c + 18);
-    x.shadowBlur = 4;
+    for (let i = 0; i < 48; i++) { x.strokeStyle = (i + 0.5) / 48 > 0.9 ? 'rgba(255,47,85,.2)' : 'rgba(255,255,255,.06)'; seg(x, i); }
+    x.lineWidth = 6.5; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.07)';
+    x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP); x.stroke();
+    x.textAlign = 'center';
     x.fillStyle = 'rgba(246,244,255,.68)'; x.font = '800 12px "Avenir Next", sans-serif'; x.fillText(units ? 'M P H' : 'K M / H', c, c + 39);
-    // Boxed gear indicator pill
+    x.fillStyle = boost ? '#8ff6ff' : 'rgba(246,244,255,.66)'; x.font = '800 11px "Avenir Next", sans-serif'; x.fillText(boost ? 'B O O S T' : 'N I T R O', c, c - 50);
+    if (lim) { x.fillStyle = '#ff2f55'; x.font = '900 10px "Avenir Next", sans-serif'; x.fillText('▲ S H I F T ▲', c, c - 68); }
     x.fillStyle = lim ? 'rgba(255,47,85,.32)' : 'rgba(255,176,46,.12)';
     x.strokeStyle = lim ? '#ff2f55' : 'rgba(255,176,46,.65)'; x.lineWidth = 1.8;
     x.beginPath(); x.roundRect ? x.roundRect(c - 26, c + 53, 52, 40, 8) : x.rect(c - 26, c + 53, 52, 40); x.fill(); x.stroke();
-    x.fillStyle = lim ? '#ff4f6c' : '#ffb02e';
-    x.font = 'italic 900 30px "Avenir Next", sans-serif'; x.fillText(gear, c, c + 84);
-    x.shadowBlur = 0;
-    // Top micro labels
-    x.fillStyle = boostOn ? '#8ff6ff' : 'rgba(246,244,255,.66)';
-    x.font = '800 11px "Avenir Next", sans-serif'; x.fillText(boostOn ? 'B O O S T' : 'N I T R O', c, c - 50);
-    if (lim) {
-      x.fillStyle = '#ff2f55'; x.font = '900 10px "Avenir Next", sans-serif'; x.fillText('▲ S H I F T ▲', c, c - 68);
+  }
+
+  function drawDial(v) {
+    const now = performance.now();
+    if (dialKey && now - drawnAt < 32) return; // 30 redraws a second is plenty for a needle
+    const speed = Math.round(v.speed * (units ? MPH : 3.6)), f = clamp(v.rpm / v.p.redline, 0, 1), gear = v.reverse ? 'R' : String(v.gear);
+    const boostOn = v.boosting > 0.5 ? 1 : 0, lim = f > 0.92 ? 1 : 0;
+    const w = Math.round((dialCss || 250) * Math.min(2, window.devicePixelRatio || 1));
+    const key = `${speed},${Math.round(f * 48)},${gear},${Math.round(v.nitro * 60)},${boostOn},${lim},${units},${w}`;
+    if (key === dialKey) return;
+    if (dial.width !== w) dial.width = dial.height = w;
+    dialKey = key; drawnAt = now;
+    drawFace(w, boostOn, lim);
+    const x = dial.getContext('2d'), c = 146;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, w); x.drawImage(face, 0, 0);
+    x.setTransform(w / 292, 0, 0, w / 292, 0, 0);
+    // tachometer: cyan -> amber -> red limiter
+    x.lineWidth = 14;
+    for (let i = 0; i < 48; i++) {
+      const t = (i + 0.5) / 48;
+      if (t > f) break;
+      x.strokeStyle = t > 0.9 ? '#ff2f55' : t > 0.72 ? '#ffb02e' : boostOn ? '#8ff6ff' : '#4fe6ff';
+      seg(x, i);
     }
+    x.lineWidth = 6.5; x.lineCap = 'round';
+    x.strokeStyle = boostOn ? '#8ff6ff' : '#ff6a4d'; x.beginPath(); x.arc(c, c, 98, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
+    x.lineCap = 'butt';
+    // a dropped copy instead of shadowBlur, which rasterises on the CPU every redraw
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    const put = (t, y, color) => { x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(t, c + 2, y + 2); x.fillStyle = color; x.fillText(t, c, y); };
+    x.font = 'italic 900 72px "Avenir Next", sans-serif'; put(String(speed), c + 18, boostOn ? '#e8fcff' : '#f6f4ff');
+    x.font = 'italic 900 30px "Avenir Next", sans-serif'; put(gear, c + 84, lim ? '#ff4f6c' : '#ffb02e');
   }
 
   const clockText = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -147,15 +144,14 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
     document.body.classList.toggle('fp', camMode === 0);
     const v = veh;
     const op = (v.boosting * 0.9 + clamp((v.speed - 55) / 80, 0, 0.35)).toFixed(2);
-    if (op !== fxvOp) { fxvOp = op; fxvEl.style.opacity = op; }
+    if (op !== fxvOp) { fxvOp = op; fxvEl.style.opacity = op; fxvEl.style.visibility = op === '0.00' ? 'hidden' : ''; }
     run.time += dt; if (v.vf > 5 && !RUN.over) run.dist += v.vf * dt; run.top = Math.max(run.top, v.speed);
     if (best0 === null) best0 = sc.best;
     const score = Math.floor(sc.total);
     if (score > sc.best) { sc.best = score; if (performance.now() - sc.savedAt > 2000) { sc.savedAt = performance.now(); try { localStorage.setItem('visceralBest', score); } catch (e) {} } }
-    text(ptsEl, score.toLocaleString());
-    const beat = best0 > 0 && score > best0;
-    text(bestEl, beat ? 'NEW BEST' : 'BEST ' + sc.best.toLocaleString());
-    bestEl.classList.toggle('beat', beat);
+    const beat = best0 > 0 && score > best0, bestKey = beat ? 'beat' : sc.best;
+    if (score !== ptsShown) { ptsShown = score; text(ptsEl, score.toLocaleString()); }
+    if (bestKey !== bestShown) { bestShown = bestKey; text(bestEl, beat ? 'NEW BEST' : 'BEST ' + sc.best.toLocaleString()); bestEl.classList.toggle('beat', beat); }
     // in the cockpit the dash cluster is the readout; the screen dial would repeat it and cover the nav screen
     const dash = camMode === 0 && !!(cur.donor || cur.interior.nativeCabin);
     document.body.classList.toggle('dashread', dash);
@@ -174,7 +170,7 @@ body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
       const pct = Math.round(wrapS(rq.s) / W.L * 100);
       text(mapName.firstChild, W.map.name);
       text(mapName.children[1], TODS[W.todIdx].name + '  ·  ' + pct + '% LAP');
-      lapFill.style.width = pct + '%';
+      lapFill.style.transform = `scaleX(${pct / 100})`;
     }
     const showFps = fpsOn || OPT.fps;
     $('fps').classList.toggle('hide', !showFps);
