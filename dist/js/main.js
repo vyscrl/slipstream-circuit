@@ -638,7 +638,24 @@ requestAnimationFrame(frame);
 // ---------- warm-up: build shaders and upload the street while the loading screen still covers it ----------
 // Cars, lorries, people and photographs arrive late. Without this each one froze the first seconds of a drive,
 // and pressing RACE froze again while the whole city was built for the graphics chip.
+// A vertex with a zero normal shades to NaN: black specks, or a white sheet once the road mirror's mips spread
+// it. Merged and instanced scenery has a few thousand; point them up.
+function mendNormals(root) {
+  const seen = new Set();
+  root.traverse(o => {
+    const a = o.isMesh && o.geometry.attributes.normal;
+    if (!a || seen.has(a)) return;
+    seen.add(a);
+    for (let i = 0; i < a.count; i++) {
+      const x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+      if (x * x + y * y + z * z > 1e-8) continue;
+      const one = !a.normalized ? 1 : (a.array || a.data.array) instanceof Int8Array ? 127 : 32767;
+      a.setXYZ(i, 0, one, 0); (a.data || a).needsUpdate = true;
+    }
+  });
+}
 function warmScene() {
+  mendNormals(scene);
   const menu = state === 'menu', root = cur.root, home = root.parent;
   if (menu) {
     const keep = [root.position.clone(), root.rotation.y];
