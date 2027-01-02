@@ -561,14 +561,14 @@ function buildPlaces(scene) {
   M.gold = weathered(std({ color: C(0xc89a4a), metalness: 0.7, roughness: 0.4, emissive: C(0x6a4410) }), 'metal', { scale: 2, strength: 0.5 });
   M.sail = weathered(std({ color: C(0xe8eaec), roughness: 0.45, emissive: C(0x3a3c44), side: THREE.DoubleSide }), 'plaster', { scale: 5, strength: 0.6 });
   M.granite = weathered(std({ color: C(0x9a8a78), roughness: 0.92, emissive: C(0x3a2a1c) }), 'stone', { scale: 6.5, strength: 0.45, bump: 1.1 });
-  M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 0.4, 2.2) });
-  M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 3.4, 3.2) });
+  M.neonPink = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.35, 0.28, 1.35) });
+  M.neonCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 2.05, 1.98) });
 const plaster = (hex, k = 0.1, o = {}) => weathered(std({ color: C(hex), roughness: 0.82, envMapIntensity: 0.5, emissive: C(hex).multiplyScalar(k) }), 'plaster', Object.assign({ scale: 4.2, strength: 0.7, bump: 0.5 }, o));
   if (W.map.city === 'miami') {
     for (const [name, hex] of [['decoPink', 0xe3b9ae], ['decoMint', 0xb6d4c6], ['decoButter', 0xe9dcae], ['decoSky', 0xb4cdd6], ['decoPeach', 0xe8c6a4], ['decoWhite', 0xe6e1d4], ['decoTrim', 0xf0ebde], ['decoTeal', 0x4f8f8c], ['decoCoral', 0xc4756a], ['decoSand', 0xbfa06c]]) M[name] = plaster(hex, 0.02);
     M.terrazzo = weathered(std({ color: C(0xb9aca0), roughness: 0.3, envMapIntensity: 0.9 }), 'concrete', { scale: 1.1, strength: 0.9, bump: 0.1 });
     M.hotelGlass = roomWindow();
-    M.neonAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.7, 0.5) }); M.neonViolet = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.1, 4.2) });
+    M.neonAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.12, 0.34) }); M.neonViolet = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.32, 0.68, 2.35) });
     for (const n of ['neonPink', 'neonCyan', 'neonAmber', 'neonViolet']) M[n].side = THREE.DoubleSide;
   }
   // floodlights only read after dark: dim them under the daytime skies
@@ -587,9 +587,9 @@ const plaster = (hex, k = 0.1, o = {}) => weathered(std({ color: C(hex), roughne
 
 function buildTransitStops(scene, M) {
   const palette = {
-    tokyo: [0x67eafa, '都市交通'], nyc: [0xffb85b, 'METRO LINK'],
+    tokyo: [0x67eafa, '都市交通'], nyc: [0xffb85b, 'MTA SUBWAY'],
     sf: [0xffa390, 'BAY LINK'], rio: [0x9fe993, 'METRÔ'], miami: [0x72ebdf, 'METROMOVER'],
-    london: [0xe7aabb, 'NIGHT SERVICE'], paris: [0xe6b685, 'MÉTRO'], dubai: [0xffd096, 'METRO'],
+    london: [0xe7aabb, 'UNDERGROUND'], paris: [0xe6b685, 'MÉTRO'], dubai: [0xffd096, 'METRO'],
     hongkong: [0xb9aaff, '港鐵 MTR'], sydney: [0x8ddbf9, 'METRO'],
   };
   const [accent, service] = palette[W.map.city];
@@ -617,7 +617,7 @@ function buildTransitStops(scene, M) {
   };
   metalImage.src = TRANSIT_METAL_IMAGE;
   M.transitLight = new THREE.MeshStandardMaterial({
-    color: C(accent), emissive: C(accent), emissiveIntensity: 1.6, roughness: 0.35,
+    color: C(accent), emissive: C(accent), emissiveIntensity: 1.12, roughness: 0.35,
   });
   M.transitLight.userData.flood = M.transitLight.emissive.clone();
   const zones = CITY().zones;
@@ -638,9 +638,16 @@ function buildTransitStops(scene, M) {
     t.box('transitLight', 6.55, 0.045, 0.065, 0, 3.16, 0.85);
     t.box('transitFrame', 4.9, 0.12, 0.36, 0, 0.63, -0.55);
     t.box('transitGlass', 5.95, 1.85, 0.045, 0, 1.47, -0.64);
-    const display = textPanel(768, 128, '#121b24', '#' + accent.toString(16), [[service, 31, 0.27], [name, 48, 0.7]]);
+    const accHex = '#' + accent.toString(16).padStart(6, '0');
+    const display = canvasTex(1024, 192, c => {
+      c.fillStyle = '#0d141c'; c.fillRect(0, 0, 1024, 192);
+      c.strokeStyle = accHex; c.lineWidth = 6; c.strokeRect(8, 8, 1008, 176);
+      c.fillStyle = accHex; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '800 42px sans-serif'; c.fillText(service, 512, 56, 940);
+      c.fillStyle = '#f2f6fa'; c.font = '700 66px sans-serif'; c.fillText(name, 512, 130, 940);
+    }, { repeat: false, aniso: 16 });
     t.box('transitFrame', 6.25, 0.57, 0.14, 0, 2.78, 0.12);
-    t.panel(display, 6.1, 0.5, 0, 2.78, 0.2, 0, 1.15);
+    t.panel(display, 6.1, 0.52, 0, 2.78, 0.22, 0, 1.08);
     t.done();
   }
 }
