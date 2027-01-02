@@ -187,18 +187,23 @@ function seaMaterial() {
       c+=mix(vec3(0.20,0.26,0.28),vec3(0.08,0.10,0.16),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*0.36;
       float sd=max(dot(R,uSunDir),0.0);
       c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.58);
-      // Shimmering vertical reflection columns under distant skyscrapers, coloured crowns & quay lamps
+      // Shimmering organic vertical reflection columns under distant skyscrapers, neon crowns & quay lamps
+      // (no periodic sin(dist) striping — broken only by animated wave slope & multi-scale shimmer noise)
       vec3 vDir=normalize(vW-cameraPosition);
       float az=atan(vDir.x,vDir.z);
-      float wave=w1.x*0.55+w2.y*0.45;
-      float rip=0.45+0.55*sin(dist*0.34-uTime*2.6+wave*8.0);
-      float ripFine=0.35+0.65*smoothstep(0.18,0.86,sn(vec2(az*110.0+wave*1.8,dist*0.16-uTime*1.4)));
-      float s1=smoothstep(0.36,0.90,sn(vec2(az*24.0,1.7)));
-      float s2=smoothstep(0.48,0.92,sn(vec2(az*42.0+13.4,4.2)));
-      float s3=smoothstep(0.66,0.96,sn(vec2(az*72.0+7.1,9.5)));
-      float band=smoothstep(14.0,78.0,dist)*exp(-max(dist-140.0,0.0)*0.0018);
-      vec3 cols=uRC1*s1*0.62+uRC2*s2*0.46+vec3(1.0,0.84,0.62)*s3*0.68;
-      c+=cols*rip*ripFine*band*(0.3+uNight*0.95)*(0.45+0.55*f);
+      float wave=w1.x*0.5+w2.y*0.35+w3.x*0.15;
+      float jitter=wave*0.022;
+      float sWide=smoothstep(0.30,0.86,sn(vec2((az+jitter)*18.0,1.7)));
+      float sMid=smoothstep(0.42,0.90,sn(vec2((az+jitter)*34.0+13.4,4.2)));
+      float sThin=smoothstep(0.58,0.94,sn(vec2((az+jitter)*66.0+7.1,9.5)));
+      float break1=0.45+0.55*sn(vec2(az*48.0+wave*2.6,vW.z*0.075-uTime*0.85));
+      float break2=0.35+0.65*smoothstep(0.15,0.88,sn(vec2(az*125.0-wave*3.2,vW.x*0.11+vW.z*0.09+uTime*1.35)));
+      float glint=smoothstep(0.28,0.92,w2.x+w3.y+0.45);
+      // Reach close to the seawall/road and stay visible all the way across the bay at grazing angle
+      float band=smoothstep(6.0,42.0,dist)*exp(-max(dist-240.0,0.0)*0.0008);
+      vec3 cols=uRC1*sWide*1.85+uRC2*sMid*1.55+vec3(1.0,0.86,0.68)*sThin*2.1;
+      float graze=0.58+0.42*f;
+      c+=cols*break1*mix(break2,1.0,0.35)*(0.55+0.45*glint)*band*(0.28+uNight*0.95)*graze;
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>

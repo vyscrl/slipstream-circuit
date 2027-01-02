@@ -140,7 +140,7 @@ void main(){
   float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
   vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
-  float win=step(0.08,uNight)*(0.32+uNight*2.15)*mix(1.0,0.88,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines sparkling & legible
+  float win=step(0.08,uNight)*(0.42+uNight*2.65)*mix(1.0,0.94,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines crisp & sparkling
   vec3 lights=lampC*pane*on*win*(0.72+0.82*h21(id*1.7+seed))*(1.0-roof);
   float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.76,clamp(wx*2.0-0.4,0.0,1.0));
   lights*=bay*1.38*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
@@ -327,9 +327,9 @@ function buildSkyline(scene) {
         const wx = sh.x + uOff * cc - vOff * ss;
         const wz = sh.z + uOff * ss + vOff * cc;
         const tall = Math.pow(sr(), row === 2 ? 0.85 : row === 1 ? 1.15 : 1.55);
-        const hMul = isMiami ? 1.3 : 1.12;
-        const h = ((row === 2 ? 115 : row === 1 ? 68 : 34) + tall * Math.min(cfg.top * (row === 2 ? 1.1 : row === 1 ? 0.78 : 0.48), row === 2 ? 240 : row === 1 ? 165 : 105)) * hMul;
-        const w = (18 + sr() * 19) * (isMiami ? 1.1 : 1.0), d = 16 + sr() * 16;
+        const hMul = isMiami ? 1.38 : W.map.theme === 'nyc' ? 1.32 : 1.16;
+        const h = ((row === 2 ? 120 : row === 1 ? 74 : 40) + tall * Math.min(cfg.top * (row === 2 ? 1.12 : row === 1 ? 0.82 : 0.54), row === 2 ? 255 : row === 1 ? 175 : 115)) * hMul;
+        const w = (20 + sr() * 20) * (isMiami || W.map.theme === 'nyc' ? 1.16 : 1.0), d = 17 + sr() * 17;
         const style = sr() < oldMix ? 1 : sr() < 0.42 ? 0 : sr() < 0.76 ? 2 : 3;
         T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
