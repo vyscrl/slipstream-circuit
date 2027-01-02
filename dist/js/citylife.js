@@ -153,7 +153,7 @@ function seaMaterial() {
   }
   Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') }, uRC1: { value: rc1 }, uRC2: { value: rc2 } });
   Object.assign(uniforms, PHOTO_SKY);
-  return new THREE.ShaderMaterial({ fog: true, uniforms,
+  return new THREE.ShaderMaterial({ fog: true, extensions: { derivatives: true }, uniforms,
     defines: nycQuays?.length ? Object.assign({ NYC_QUAYS: nycQuays.length }, city === 'miami' ? { MIAMI_BAY: 1 } : {}) : {},
     vertexShader: `varying vec3 vW;
     #include <fog_pars_vertex>
@@ -195,8 +195,11 @@ function seaMaterial() {
       vec3 body=mix(deep,shallow,0.32+0.42*ndv+0.26*crest);
       vec3 c=mix(body,sky*mix(1.04,0.52,uNight),clamp(f,0.0,mix(0.94,0.82,uNight)));
       c+=mix(vec3(0.20,0.26,0.28),vec3(0.05,0.07,0.12),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*mix(0.34,0.16,uNight);
+      // Toksvig-style normal-variance AA filter (ported from Strada/src/lamp-glass.js, MIT) eliminates distant water specular aliasing
+      vec3 nSpan=fwidth(n);
+      float specFocus=1.0/(1.0+96.0*dot(nSpan,nSpan));
       float sd=max(dot(R,uSunDir),0.0);
-      c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.72);
+      c+=uSun*(specFocus*pow(sd,420.0*specFocus)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.72);
       #ifdef NYC_QUAYS
       // Stay dark between the quays. Each lit stretch tracks its own shoreline.
       vec2 eyeRay=normalize(vW.xz-cameraPosition.xz+vec2(0.00001));
