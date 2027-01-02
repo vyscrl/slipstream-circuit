@@ -39,7 +39,8 @@ body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
 #drift{position:absolute;left:50%;bottom:15%;width:220px;height:64px;transform:translateX(-50%);opacity:0;transition:opacity .2s}
 #drift.on{opacity:1}
-body.fp #drift{bottom:auto;top:19%}
+body.fp #drift{bottom:auto;top:26%}
+body.fp #pass{top:96px}
 @media (max-height:600px){#toast{top:96px;font-size:11px}} /* on a short screen the message sat across the road */
 #fps{left:20px;bottom:88px}
 @media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}

@@ -560,7 +560,7 @@ function drawDash(car, v, road, radio) {
   const I = car.interior; if (!I.dashCanvas) return;
   const w = 384, h = 224, x = screenRes(I.dashTex, I.dashCanvas, w, h, 0.352), acc = car.accent || '#4fe6ff';
   x.fillStyle = car.navBg || (car.navBg = '#' + new THREE.Color(acc).lerp(new THREE.Color(0x0e1830), 0.9).getHexString()); x.fillRect(0, 0, w, h);
-  const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw), i0 = road >= 0 ? road : 0;
+  const head = v.yaw - (v.beta || 0), cs = Math.cos(head), sn = Math.sin(head), i0 = road >= 0 ? road : 0; // heading of travel, so a drift does not swing the map
   x.save(); x.beginPath(); x.rect(0, 34, w, 148); x.clip();
   // heading-up map: city blocks and cross streets follow the road, so bends and distance read at a glance
   const Z = 0.62, at = (wx, wz) => [w / 2 - ((wx - v.x) * cs - (wz - v.z) * sn) * Z, 148 - ((wx - v.x) * sn + (wz - v.z) * cs) * Z];
