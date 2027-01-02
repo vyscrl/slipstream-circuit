@@ -218,3 +218,5 @@ Meadow seed stems and flower heads (`dist/js/grounding.js`) and reflective road 
 - **Passo Sera lighting & environment reference** inspired by Strada: Passo Sera by Leonxlnx and Strada contributors, MIT License: https://github.com/Leonxlnx/Strada
 Passo Sera trees, rocks, undergrowth shapes and leaf atlas (`dist/models/strada/plants.js`, `dist/js/strada-forest.js`) are Strada files, MIT, packed for this game with the atlas resized to 1024 px.
 Passo Sera villages (`dist/models/strada/village.js`, `dist/js/strada-village.js`) use Strada village models and texture sheet, MIT, repacked with the sheet at 1536 px.
+
+Passo Sera rock banks (`dist/models/passo-rock.js`): **Mossy Rock** by [Poly Haven](https://polyhaven.com/a/mossy_rock), CC0 1.0, resized to 768 px.

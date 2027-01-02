@@ -17,10 +17,8 @@ if (typeof window.buildPassoSera === 'function') window.buildPassoSera = (base =
   b.def = (k, geo, mat, opts) => { STRADA.key.set(geo.uuid, k); return def(k, geo, mat, opts); };
   base(scene, b);
   b.def = def;
-  const script = document.createElement('script');
-  script.src = 'models/strada/plants.js';
-  script.onload = () => { const d = window.STRADA_PLANTS; delete window.STRADA_PLANTS; if (d) stradaPlant(scene, d); };
-  document.head.append(script);
+  const load = (src, done) => { const script = document.createElement('script'); script.src = src; script.onload = done; document.head.append(script); };
+  load('models/passo-rock.js', () => load('models/strada/plants.js', () => { const d = window.STRADA_PLANTS; delete window.STRADA_PLANTS; if (d) stradaPlant(scene, d); }));
 })(window.buildPassoSera);
 
 // pass.bin: eleven meshes of [vertex count, index count, 12 floats a vertex (position, normal, uv, info), indices]
@@ -107,19 +105,66 @@ function stradaWeld([pos, nor, uv, col], wide, tall) {
   return out;
 }
 
-function stradaRock({ v, idx }) { // no texture coordinates in the file: lay the stone on from the side each face looks
-  const pos = [], uv = [];
+// welded, optionally cut once finer, and roughened, so a bank is a broken outcrop instead of a few flat slabs
+function stradaRock({ v, idx }, fine) {
+  const verts = [], seen = new Map(), tris = [];
+  const add = (x, y, z) => {
+    const k = Math.round(x * 200) + ',' + Math.round(y * 200) + ',' + Math.round(z * 200);
+    if (!seen.has(k)) { seen.set(k, verts.length); verts.push([x, y, z]); }
+    return seen.get(k);
+  };
   for (let t = 0; t < idx.length; t += 3) {
-    const p = [0, 1, 2].map(k => { const o = idx[t + k] * 12; return [v[o] * 1.25, v[o + 1] * 0.85, v[o + 2] * 1.05]; });
-    const ax = p[1].map((x, i) => x - p[0][i]), bx = p[2].map((x, i) => x - p[0][i]);
-    const n = [ax[1] * bx[2] - ax[2] * bx[1], ax[2] * bx[0] - ax[0] * bx[2], ax[0] * bx[1] - ax[1] * bx[0]].map(Math.abs);
-    const [i, j] = n[1] > n[0] && n[1] > n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
-    for (const q of p) { pos.push(...q); uv.push(q[i] * 0.55, q[j] * 0.55); }
+    const [a, b, c] = [0, 1, 2].map(k => { const o = idx[t + k] * 12; return add(v[o] * 1.25, v[o + 1] * 0.85, v[o + 2] * 1.05); });
+    if (!fine) { tris.push(a, b, c); continue; }
+    const mid = (i, j) => add(...verts[i].map((x, n) => (x + verts[j][n]) / 2));
+    const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    tris.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
   }
-  return stradaGeo(pos, null, uv);
+  const pos = [];
+  for (const [x, y, z] of verts) {
+    const bump = 1 + 0.09 * Math.sin(x * 5.1 + y * 3.3) * Math.sin(z * 4.7 - y * 2.1) + (fine ? 0.05 * Math.sin(x * 11 - z * 9) * Math.sin(y * 13 + x * 4) : 0);
+    pos.push(x * bump, y * bump, z * bump);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(tris);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
 }
 
-// fern (cell 6), grass (7), wildflower (8), shrub (9), spurge (10): crossed, curving cards from Strada's growth()
+// photographed stone laid on by world position from three sides, so it keeps its grain however far a rock is stretched
+function stradaRockMaterial() {
+  const load = url => { const t = new THREE.TextureLoader().load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  const map = load(window.PASSO_ROCK.map), normal = load(window.PASSO_ROCK.normal);
+  map.encoding = THREE.sRGBEncoding;
+  const rock = new THREE.MeshPhongMaterial({ color: 0xc4c4b6, shininess: 6, specular: 0x0a0c0a, emissive: 0x1a1d16 });
+  rock.onBeforeCompile = sh => {
+    sh.uniforms.rockMap = { value: map }; sh.uniforms.rockNormal = { value: normal };
+    sh.vertexShader = 'varying vec3 vRockAt, vRockFace;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  { mat4 place = modelMatrix * instanceMatrix;
+    mat3 turn = mat3(place);
+    vRockAt = (place * vec4(transformed, 1.0)).xyz;
+    // divide by the squared scale, or normals lean the wrong way on a stretched rock
+    vRockFace = turn * (objectNormal / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]))); }`);
+    sh.fragmentShader = 'uniform sampler2D rockMap, rockNormal; varying vec3 vRockAt, vRockFace;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+  vec3 face = normalize(vRockFace), lay = pow(abs(face), vec3(4.0)), at = vRockAt * 0.23;
+  lay /= lay.x + lay.y + lay.z;
+  vec3 stone = mapTexelToLinear(texture2D(rockMap, at.zy)).rgb * lay.x + mapTexelToLinear(texture2D(rockMap, at.xz)).rgb * lay.y + mapTexelToLinear(texture2D(rockMap, at.xy)).rgb * lay.z;
+  float moss = smoothstep(0.35, 0.8, face.y + 0.22 * sin(vRockAt.x * 0.9) * sin(vRockAt.z * 1.1 + vRockAt.y));
+  diffuseColor.rgb *= mix(stone * 1.08, stone * vec3(0.5, 0.92, 0.28), moss) * mix(0.62, 1.0, smoothstep(0.0, 1.4, vRockAt.y));`)
+      .replace('#include <normal_fragment_maps>', `
+  { vec3 x = texture2D(rockNormal, at.zy).xyz * 2.0 - 1.0, y = texture2D(rockNormal, at.xz).xyz * 2.0 - 1.0, z = texture2D(rockNormal, at.xy).xyz * 2.0 - 1.0;
+    vec3 bent = face + vec3(0.0, x.y, x.x) * lay.x + vec3(y.x, 0.0, y.y) * lay.y + vec3(z.x, z.y, 0.0) * lay.z;
+    normal = normalize(mat3(viewMatrix) * bent); }`);
+  };
+  // r122 only declares mapTexelToLinear when a map is set
+  rock.map = map;
+  rock.customProgramCacheKey = () => 'strada-rock';
+  return rock;
+}
+
 function stradaCard(cell, size) {
   const pos = [], uv = [], nor = [], col = [], idx = [];
   const fern = cell === 6, planes = fern ? 7 : cell === 7 ? 2 : 3, spans = fern ? 5 : 2;
@@ -148,7 +193,7 @@ function stradaCard(cell, size) {
   return g;
 }
 
-function stradaMaterials(atlas, rockMap) {
+function stradaMaterials(atlas) {
   const tex = new THREE.TextureLoader().load(atlas);
   tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
   const leaf = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, emissive: 0x2a2c14, emissiveMap: tex });
@@ -165,24 +210,9 @@ function stradaMaterials(atlas, rockMap) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     return new THREE.MeshLambertMaterial({ map, vertexColors: true, emissive: 0x17130e, emissiveMap: map });
   };
-  const rock = new THREE.MeshLambertMaterial({ map: rockMap || null, color: 0xe4e6d6, emissive: 0x33372a, emissiveMap: rockMap || null });
-  // the banks are rocks stretched to ten metres: lay the stone by world position so it keeps its grain, and moss the tops
-  rock.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying float vMoss;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
-  { mat4 place = modelMatrix * instanceMatrix;
-    vec3 at = (place * vec4(transformed, 1.0)).xyz, face = normalize(mat3(place) * objectNormal), lay = abs(face);
-    vMoss = smoothstep(0.25, 0.75, face.y + 0.25 * sin(at.x * 0.9) * sin(at.z * 1.1 + at.y));
-    #ifdef USE_UV
-    vUv = (lay.y > lay.x && lay.y > lay.z ? at.xz : lay.x > lay.z ? at.zy : at.xy) * 0.19;
-    #endif
-  }`);
-    sh.fragmentShader = 'varying float vMoss;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.86, 0.26), vMoss);`);
-  };
-  rock.customProgramCacheKey = () => 'strada-rock';
   return {
     leaf, bark: bark('#5a4a3a', '#1e1712', 260, false), birch: bark('#d6d2c6', '#2b2823', 90, true),
-    rock,
+    rock: stradaRockMaterial(),
     depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.4, side: THREE.DoubleSide }),
   };
 }
@@ -206,9 +236,8 @@ function stradaPlant(scene, data) {
   const meshes = stradaMeshes(data.bin), models = [0, 1, 2, 3, 4].map(k => [stradaTree(meshes[k], 0), stradaTree(meshes[k], 1), stradaTree(meshes[k], 2)]);
   const rocks = [5, 6, 7, 8].map(k => stradaRock(meshes[k]));
   const cards = { fern: stradaCard(6, 1.7), grass: stradaCard(7, 1.25), flower: stradaCard(8, 1.1), shrub: stradaCard(9, 1.8), spurge: stradaCard(10, 1.45) };
-  let rockMap = null;
-  for (const ch of CY.chunks) for (const mesh of ch.g.children) if (STRADA.key.get(mesh.geometry.uuid) === 'ps_rock') rockMap = mesh.material.map;
-  const M = stradaMaterials(data.atlas, rockMap);
+  const outcrops = [5, 6, 7, 8].map(k => stradaRock(meshes[k], true));
+  const M = stradaMaterials(data.atlas);
   const crowns = { ps_pineCrown: [3, 3, 3, 4], ps_birchCrown: [2], ps_oakCrown: [0, 1] };
   for (const ch of CY.chunks) {
     for (const mesh of [...ch.g.children]) {
@@ -235,7 +264,8 @@ function stradaPlant(scene, data) {
         });
         ch.g.remove(mesh);
       } else if (key === 'ps_rock') {
-        rocks.forEach((geo, k) => { const out = stradaBatch(ch.g, mesh, geo, M.rock, all.filter(i => i % rocks.length === k), false); if (out) out.castShadow = true; });
+        const big = stradaClearRoad(mesh);
+        [rocks, outcrops].forEach((set, j) => set.forEach((geo, k) => { const out = stradaBatch(ch.g, mesh, geo, M.rock, all.filter(i => i % set.length === k && big[i] === !!j), false); if (out) out.castShadow = true; }));
         stradaCrest(ch.g, mesh, cards, M.leaf);
         ch.g.remove(mesh);
       } else if (key === 'ps_fern') {
@@ -285,6 +315,18 @@ function stradaWoods(models, M) {
       mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.stradaWoods = true;
       chunk.g.add(mesh);
     }
+  });
+}
+
+// boulders are placed by their centre: shrink any that would swell through the rail, and say which are big banks
+function stradaClearRoad(mesh) {
+  const m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), size = new THREE.Vector3(), road = {};
+  return Array.from({ length: mesh.count }, (_, i) => {
+    mesh.getMatrixAt(i, m); m.decompose(at, q, size);
+    roadQuery(at.x, at.z, -1, road);
+    const reach = Math.max(size.x, size.z) * 1.4, room = Math.max(Math.abs(road.lat) - ROAD_HALF - 1.9, 0.5);
+    if (reach > room) { size.multiplyScalar(room / reach); at.y *= room / reach; mesh.setMatrixAt(i, m.compose(at, q, size)); }
+    return size.y > 3;
   });
 }
 
