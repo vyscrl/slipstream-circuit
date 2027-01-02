@@ -456,14 +456,14 @@
         }
 
         // tall mossy uphill rock bank behind the verge
-        if (side === 1 && !gallery && r() < 0.7) {
+        if (side === 1 && !gallery && !(s > 3150 && s < 3280) && r() < 0.7) {
           const lc = ROAD_HALF + R(12.5, 20.5);
           const qc = posAt(s, lc);
           const h = R(6, 15.5);
           b.put(s, 'ps_rock', qc.x, h * 0.32, qc.z, a + R(-0.4, 0.4), R(5.5, 11.5), h * 0.72, R(6.0, 12.0), rockTint[(r() * rockTint.length) | 0]);
         }
 
-        if (openVista) continue;
+        if (openVista || (side === 1 && s > 3180 && s < 3270)) continue; // the lakes, and the view of the waterfall
 
         // 2-3 layered rows of trees (spruce, silver birch, broadleaf oak/beech)
         const rows = side === 1 ? 2 : 3;
