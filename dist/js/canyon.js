@@ -276,7 +276,7 @@ function cityProps(id) { // -> { name: partList }, plus 'glow' lists drawn unlit
     for (const y of [0.55, 0.88]) rail.box(3.1, 0.07, 0.07, 0, y, 0, '#eef1f3');
     const lan = out.lanterns = make(), lg = out.lanternsGlow = make(); // a string of red paper lanterns
     lan.box(3.0, 0.03, 0.03, 0, 3.12, 0, '#141414');
-    for (let i = 0; i < 5; i++) { const x = -1.2 + i * 0.6; lg.ball(0.2, x, 2.85, 0, i % 2 ? '#ff5a2a' : '#ff2418', 1.3, 2.4); for (const y of [2.58, 3.11]) lan.box(0.18, 0.06, 0.18, x, y, 0, '#141414'); }
+    for (let i = 0; i < 5; i++) { const x = -1.2 + i * 0.6; lg.ball(0.2, x, 2.85, 0, i % 2 ? '#ff5a2a' : '#ff2418', 1.3, 1.15); for (const [y, r] of [[2.72, 0.184], [2.85, 0.204], [2.98, 0.184]]) lan.add(new THREE.CylinderGeometry(r, r, 0.016, 8, 1, true).translate(x, y, 0), '#3a0c08');  /* paper ribs; brighter than this the string reads as a red neon bar */ for (const y of [2.58, 3.11]) lan.box(0.18, 0.06, 0.18, x, y, 0, '#141414'); }
     const nb = out.noren = make(); // split shop curtain
     for (let i = 0; i < 4; i++) nb.box(0.42, 0.62, 0.03, -0.69 + i * 0.46, 2.28, 0, i % 2 ? '#173a6a' : '#1c467c');
     nb.box(1.9, 0.05, 0.05, 0, 2.62, 0, '#3a2a1a');
