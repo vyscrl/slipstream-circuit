@@ -83,12 +83,16 @@ updateCockpitLight = (base => function (dt) {
   if (drive && W.map.city && veh.speed > 15 && typeof goldenGate === 'function' && goldenGate(lastS)) { if ((CARFX.joint += veh.speed * dt) > 24) { CARFX.joint = 0; camState.shake = Math.max(camState.shake, 0.16); } }
   const rear = c.spec.zMin || -2.2, hw = c.wheels.length ? Math.abs(c.wheels[0].root.position.x) + 0.12 : 0.95;
   updateTrails(dt, hw, rear);
-  const glow = drive && camMode !== 0 && !c.spec.hover ? CARFX.heat : 0;
+  const rpmF = veh.p && veh.p.redline ? veh.rpm / veh.p.redline : 0;
+  const overrun = drive && !c.spec.hover && rpmF > 0.80 && veh.thr < 0.22 ? 0.55 + 0.45 * Math.sin(performance.now() * 0.045) : 0;
+  const pop = drive && !c.spec.hover && veh.boosting > 0.4 ? 0.7 + 0.3 * Math.sin(performance.now() * 0.06) : 0;
+  const glow = drive && camMode !== 0 && !c.spec.hover ? Math.max(CARFX.heat, overrun * 0.95, pop) : 0;
   CARFX.tips.forEach((s, i) => {
     s.visible = glow > 0.05;
     if (!s.visible) return;
-    c.body.localToWorld(s.position.set((i ? 1 : -1) * hw * 0.42, 0.36, rear - 0.03));
-    s.scale.setScalar(0.12 + glow * 0.13); s.material.color.setRGB(glow * 1.6, glow * 0.9, glow * 0.65);
+    c.body.localToWorld(s.position.set((i ? 1 : -1) * hw * 0.42, 0.36, rear - 0.03 - (pop || overrun) * 0.08));
+    s.scale.setScalar(0.12 + glow * 0.16 + overrun * 0.12);
+    s.material.color.setRGB(glow * 1.9, glow * (pop > overrun ? 0.72 : 1.05), glow * (pop > overrun ? 1.15 : 0.48));
   });
   CARFX.rim.value.setRGB(0.015, 0.11, 0.16).multiplyScalar(drive ? sstep(0.4, 0.9, night) : 0);
   if (drive && CARFX.scanned !== c && (c.ready || (CARFX.scan -= dt) <= 0)) {

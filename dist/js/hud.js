@@ -151,6 +151,11 @@ body.fp #drift{bottom:auto;top:19%}
     // Ultra-slim outer nitro charge rail
     x.lineWidth = 3.2; x.strokeStyle = boostOn ? '#8ff6ff' : 'rgba(255,156,96,.85)';
     x.beginPath(); x.arc(c, c, 128, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
+    // subtle shift-light LED right above the RPM label
+    if (lim) {
+      x.fillStyle = '#ff2d48'; x.beginPath(); x.arc(c, c - 72, 4.2, 0, TAU); x.fill();
+      x.fillStyle = 'rgba(255,45,72,.38)'; x.beginPath(); x.arc(c, c - 72, 9.5, 0, TAU); x.fill();
+    }
     // tapered needle from inside the numerals to the rim, so it never crosses the speed in the middle
     const ca = Math.cos(aNow), sa = Math.sin(aNow), px = -sa, py = ca;
     const needle = (d, color) => { x.fillStyle = color; x.beginPath(); x.moveTo(c + ca * 116 + d, c + sa * 116 + d); x.lineTo(c + ca * 70 + px * 2.6 + d, c + sa * 70 + py * 2.6 + d); x.lineTo(c + ca * 70 - px * 2.6 + d, c + sa * 70 - py * 2.6 + d); x.closePath(); x.fill(); };
@@ -197,10 +202,25 @@ body.fp #drift{bottom:auto;top:19%}
     gaugeDeg = deg; gauge.classList.toggle('on', !!deg);
     if (!deg) return;
     const x = gauge.getContext('2d'); x.clearRect(0, 0, 440, 128); x.lineCap = 'round';
-    const at = d => -Math.PI / 2 + d / 50 * 0.75, cy = 300;
-    x.lineWidth = 8; x.strokeStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.arc(220, cy, 226, at(-50), at(50)); x.stroke();
-    x.strokeStyle = Math.abs(deg) > 35 ? '#ff2f6d' : '#ffb02e'; x.beginPath(); x.arc(220, cy, 226, at(Math.min(0, -deg)), at(Math.max(0, -deg))); x.stroke();
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'italic 900 46px "Avenir Next", sans-serif'; x.fillText(Math.abs(deg) + '\u00b0', 220, 124);
+    const at = d => -Math.PI / 2 + d / 50 * 0.75, cy = 300, r = 226;
+    x.lineWidth = 6; x.strokeStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.arc(220, cy, r, at(-50), at(50)); x.stroke();
+    // Crisp angle tick marks along the drift arc
+    for (let d = -45; d <= 45; d += 15) {
+      const a = at(d), major = d % 30 === 0 || d === 0;
+      x.lineWidth = major ? 2.5 : 1.5; x.strokeStyle = d === 0 ? 'rgba(255,255,255,.72)' : 'rgba(255,255,255,.35)';
+      x.beginPath(); x.moveTo(220 + Math.cos(a) * (r - (major ? 12 : 8)), cy + Math.sin(a) * (r - (major ? 12 : 8)));
+      x.lineTo(220 + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)); x.stroke();
+    }
+    const hot = Math.abs(deg) > 35, col = hot ? '#ff2f6d' : '#ff9838';
+    x.lineWidth = 7; x.strokeStyle = col; x.beginPath(); x.arc(220, cy, r, at(Math.min(0, -deg)), at(Math.max(0, -deg))); x.stroke();
+    const aEnd = at(-deg);
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(220 + Math.cos(aEnd) * r, cy + Math.sin(aEnd) * r, 4.5, 0, TAU); x.fill();
+    x.textAlign = 'center';
+    x.font = '800 42px "Avenir Next", "Helvetica Neue", sans-serif';
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(Math.abs(deg) + '\u00b0', 221.5, 108.5);
+    x.fillStyle = '#fff'; x.fillText(Math.abs(deg) + '\u00b0', 220, 107);
+    x.font = '700 12px "Avenir Next", sans-serif';
+    x.fillStyle = hot ? 'rgba(255,95,130,.9)' : 'rgba(255,220,170,.78)'; x.fillText('DRIFT', 220, 124);
   }
 
   function draw(dt) {
