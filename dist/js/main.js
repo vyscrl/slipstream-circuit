@@ -529,6 +529,7 @@ let calm = 0, backoff = 8, probing = false, warming = true;
 // lean frames redraw shadows, mirror and reflections half as often: that is where a busy frame's time goes, not in pixels
 let lean = OPT.quality === 'smooth', driven = 0;
 let slow = 0, steady = 0, bareWait = 40; // windows of 30 frames, about half a second each
+let tried = null, held = 0; // the frame time and resolution before the last run of resolution drops; windows left with resolution held
 let bare = lean; // the night extras (damp road, lamp streaks, beams): shed before resolution goes under 1x, and not brought back, or they flap
 const _sun = new THREE.Vector3();
 function sunUv() { // screen position and strength of the sun or moon; strength 0 when high or behind
@@ -540,6 +541,8 @@ function sunUv() { // screen position and strength of the sun or moon; strength 
 const _tmpCam = new THREE.Quaternion();
 function frame(now) {
   requestAnimationFrame(frame);
+  // an even 60 on a 120 Hz screen: drawn whenever it can be, frames land unevenly and feel like stutter
+  if (now - last < 12.5 && !ultra()) return;
   const elapsed = (now - last) / 1000;
   last = now;
   if (paused || document.hidden || elapsed <= 0) {
@@ -560,9 +563,13 @@ function frame(now) {
     // vsync pins a comfortable frame at 16.7 ms, so headroom cannot be read off it: try a step up now and then,
     // and wait twice as long after every try that did not hold
     const msaa = post && post.samples > 0, smooth = OPT.quality === 'smooth';
+    // when the processor or the geometry is the limit, fewer pixels buy nothing: after three steps without a gain, take them back
+    if (held > 0) held--;
+    if (tried && ms <= 17.3) tried = null;
+    else if (tried && tried.pr - pr > 0.25) { if (ms > tried.ms * 0.92) { pr = tried.pr; resize(); held = 60; } tried = null; }
     if (ultra()) { calm = 0; } // the player asked for the pixels: hold them
-    else if (ms > 17.3 && (msaa || !lean || !bare || pr > PR_MIN)) { // multisampling goes first, then refresh rates, then resolution down to 1x, the night extras, and the rest of the resolution
-      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && pr <= 1.01 && slow >= 2) bare = true; else if (pr > PR_MIN) { pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
+    else if (ms > 17.3 && (msaa || !lean || !bare || (pr > PR_MIN && !held))) { // multisampling goes first, then refresh rates, then resolution down to 1x, the night extras, and the rest of the resolution
+      if (msaa) post.setSamples(0); else if (!lean) lean = true; else if (!bare && (pr <= 1.01 || held) && slow >= 2) bare = true; else if (pr > PR_MIN && !held) { if (!tried) tried = { ms, pr }; pr = Math.max(PR_MIN, pr - (ms > 25 ? 0.2 : 0.1)); resize(); }
       if (probing) backoff = Math.min(128, backoff * 2);
       probing = false; calm = 0;
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && ++calm >= backoff))) {
