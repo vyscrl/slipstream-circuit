@@ -483,7 +483,29 @@ function buildCanyon(scene) {
   b.def('cable', tube([[-13.4, 0, 0], [-6, -0.75, 0], [0, -1.05, 0], [6, -0.75, 0], [13.4, 0, 0]], 0.028, 20), new THREE.MeshStandardMaterial({ color: C(0x08090a), roughness: 0.7 }), { fx: true });
   b.def('crate', rbox(1, 1, 1), photoMat('rust', { metalness: 0.4 }), { fx: true });
   b.def('bag', new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.75, 1), new THREE.MeshStandardMaterial({ color: C(0x0c0e10), roughness: 0.28, metalness: 0.2, flatShading: true }), { fx: true });
-  b.def('vend', plane, basic({ map: canvasTex(128, 192, (x, w, h) => { x.fillStyle = '#d8f2f0'; x.fillRect(0, 0, w, h); const q = localRand(8); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${q() * 360 | 0},70%,${35 + q() * 25 | 0}%)`; x.fillRect(10 + i * 19, 14 + j * 30, 13, 23); } x.fillStyle = '#17303a'; x.fillRect(8, 166, w - 16, 18); }, { repeat: false }), color: new THREE.Color(1.5, 1.5, 1.5) }));
+  b.def('vend', plane, basic({ map: canvasTex(256, 384, (x, w, h) => { // a lit drinks cabinet: shelves of bottles behind glass, a header, buttons and the flap
+    const q = localRand(8);
+    x.fillStyle = '#1c2a33'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#b8402c'; x.fillRect(8, 8, w - 16, 40);
+    x.fillStyle = '#f2ead8'; x.font = 'bold 22px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('COLD DRINKS', w / 2, 29);
+    const back = x.createLinearGradient(0, 54, 0, 286); back.addColorStop(0, '#dcebe8'); back.addColorStop(1, '#7e9a9c');
+    x.fillStyle = back; x.fillRect(14, 54, w - 28, 232);
+    for (let j = 0; j < 4; j++) {
+      const y = 62 + j * 57;
+      for (let i = 0; i < 7; i++) {
+        const left = 22 + i * 31, hue = q() * 360 | 0, light = 28 + q() * 22 | 0, can = j === 3;
+        x.fillStyle = `hsl(${hue},55%,${light}%)`;
+        if (can) x.fillRect(left, y + 14, 20, 30);
+        else { x.fillRect(left + 6, y, 8, 12); x.fillRect(left + 1, y + 11, 18, 33); x.fillStyle = '#e8e4d8'; x.fillRect(left + 1, y + 22, 18, 9); }
+        x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(left + 4, y + 14, 3, 26);
+      }
+      x.fillStyle = '#31444c'; x.fillRect(14, y + 45, w - 28, 8);
+      x.fillStyle = '#ffd27a'; for (let i = 0; i < 7; i++) x.fillRect(26 + i * 31, y + 47, 10, 3);
+    }
+    x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(40, 54); x.lineTo(92, 54); x.lineTo(44, 286); x.lineTo(14, 286); x.lineTo(14, 160); x.fill(); // glass
+    x.fillStyle = '#0c1216'; x.fillRect(36, 318, 150, 42); x.fillStyle = '#5a6a70'; x.fillRect(36, 318, 150, 6); x.fillRect(206, 302, 30, 52);
+    x.fillStyle = '#8affc0'; x.fillRect(210, 308, 22, 10);
+  }, { repeat: false, aniso: 8 }), color: new THREE.Color(1.15, 1.15, 1.15) }));
   b.def('core', box, std({ color: C(0x14171a), roughness: 0.85 }));
   b.def('ledge', box, weathered(std({ color: C(0xb8b4aa), roughness: 0.78 }), 'concrete'), { recv: true });
   b.def('dentil', box, weathered(std({ color: C(0xbab4a6), roughness: 0.82 }), 'stone', { strength: 0.5 }), { fx: true });
