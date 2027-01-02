@@ -283,7 +283,7 @@
       pick.onclick = e => {
         clearTimeout(pickTimer);
         if (e.detail >= 2) selectCarAt(i, true);
-        else pickTimer = setTimeout(() => selectCarAt(i, false), 280);
+        else pickTimer = setTimeout(() => selectCarAt(i, false), 180);
       };
       fav.setAttribute('aria-label', 'Favourite ' + s.name); fav.classList.toggle('on', favs.has(s.id));
       fav.onclick = e => { e.stopPropagation(); toggleFav(s.id); };

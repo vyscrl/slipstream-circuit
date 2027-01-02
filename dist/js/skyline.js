@@ -140,34 +140,35 @@ void main(){
   float on=mix(onNear,onMid,clamp(max(wx,wy)*1.7-0.5,0.0,1.0));
   on=mix(on,blockLit,clamp(wy*1.6-0.7,0.0,1.0));
   vec3 lampC=mix(vec3(1.0,0.62,0.30),vec3(0.72,0.86,1.0),step(1.0-0.14-0.32*office,h21(vec2(seed,floor(id.y/3.0)+7.0))));
-  float win=step(0.08,uNight)*(0.25+uNight*1.85)*mix(1.0,0.78,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines sparkling
-  vec3 lights=lampC*pane*on*win*(0.65+0.8*h21(id*1.7+seed))*(1.0-roof);
-  float bay=mix(0.25+0.75*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.72,clamp(wx*2.0-0.4,0.0,1.0));
-  lights*=bay*1.32*(1.0-0.35*office)*(1.0-0.65*pulse(cx/PB,0.0,0.14,wx/PB));
+  float win=step(0.08,uNight)*(0.32+uNight*2.15)*mix(1.0,0.88,smoothstep(0.4,1.6,max(wx,wy))); // keep distant bay skylines sparkling & legible
+  vec3 lights=lampC*pane*on*win*(0.72+0.82*h21(id*1.7+seed))*(1.0-roof);
+  float bay=mix(0.28+0.72*h21(floor(vec2(id.x/3.0,cy))+seed*3.0),0.76,clamp(wx*2.0-0.4,0.0,1.0));
+  lights*=bay*1.38*(1.0-0.3*office)*(1.0-0.6*pulse(cx/PB,0.0,0.14,wx/PB));
   // photographed rooms: a share of the picture's windows are on, by the window near and on average far off
   vec2 pc=puv*bays+0.5*(1.0-glassTower), room2=floor(pc);
-  float keep=glassTower>0.5?min(0.15+1.2*share,0.55):share*1.2;
-  float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.4*office));
+  float keep=glassTower>0.5?min(0.22+1.25*share,0.62):share*1.32;
+  float gate=step(1.0-keep,mix(h21(room2+seed*37.0),h21(vec2(room2.y,seed*53.0)),0.38*office));
   gate=mix(gate,keep,clamp(max(fwidth(pc.x),fwidth(pc.y))*1.7-0.5,0.0,1.0));
-  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.72,0.44),vec3(0.84,0.93,1.0),step(1.0-0.12-0.32*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
-  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.0:1.3)*(1.0-roof)*(1.0-mech),uPhoto);
+  vec3 glow=pow(vec3(nm.r,mix(nm.r,nm.g,0.5)*0.94,nm.g),vec3(2.2))*mix(vec3(1.0,0.72,0.44),vec3(0.84,0.93,1.0),step(1.0-0.16-0.32*office,h21(vec2(seed,floor(room2.y/3.0)+7.0))));
+  lights=mix(lights,glow*gate*win*(glassTower>0.5?1.18:1.42)*(1.0-roof)*(1.0-mech),uPhoto);
   // whole floor blocks go dark and no two towers burn alike
-  lights*=mix(0.25,1.15,step(0.35,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.55+0.7*s3);
-  // Subtle contact AO grounding towers solidly onto the waterfront podium & quay apron
-  c*=0.62+0.38*smoothstep(3.0,12.5,y);
-  // illuminated waterfront podium lobby & shopfronts along the quay edge
-  float lobby=(1.0-smoothstep(8.0,12.0,y))*(1.0-roof);
-  vec3 lobbyCol=mix(vec3(1.0,0.74,0.44),uCrown,step(0.68,fract(seed*17.0))*0.42);
-  lights+=lobbyCol*lobby*pulse(u/4.0,0.08,0.92,fwidth(u/4.0))*uNight*0.72*step(0.18,h21(vec2(floor(u/10.0),seed)));
+  lights*=mix(0.32,1.18,step(0.32,h21(vec2(floor(room2.y/4.0),seed*11.0))))*(0.62+0.68*s3);
+  // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
+  c*=0.52+0.48*smoothstep(3.0,16.0,y);
+  // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
+  float lobby=(1.0-smoothstep(4.5,8.2,y))*smoothstep(3.4,4.2,y)*(1.0-roof);
+  float storeOn=step(0.62,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
+  vec3 lobbyCol=mix(vec3(0.95,0.66,0.36),uCrown,step(0.76,fract(seed*17.0))*0.45);
+  lights+=lobbyCol*lobby*storeOn*uNight*0.24;
 
   // ---- crown light, architectural edge fins, and media walls ----
-  float crownH=mix(2.0,9.5,s3);
-  float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.4,y)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.76,0.46),uCrown,0.48)*top*step(0.36,fract(seed*41.0))*pulse(u/3.0,0.2,0.8,fwidth(u/3.0))*uNight*1.32;
+  float crownH=mix(2.6,10.5,s3);
+  float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.8,y)*(1.0-roof);
+  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*1.45;
   // Crisp vertical LED corner accent fins on modern glass towers
-  float fin=step(0.84,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,22.0,y);
-  float finEdge=step(abs(vFace.x),1.3);
-  lights+=uCrown*fin*finEdge*uNight*0.62;
+  float fin=step(0.76,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
+  float finEdge=step(abs(vFace.x),1.5);
+  lights+=uCrown*fin*finEdge*uNight*0.72;
   if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
@@ -312,24 +313,28 @@ function buildSkyline(scene) {
   // Waterfront far-shore skyline clusters queued by cities.js (skylineAcross):
   // real photographed facades, varied architectural silhouettes, podiums, spires & water tanks — ZERO extra draw calls!
   if (W.farShores && W.farShores.length) {
-    const oldMix = { nyc: 0.45, london: 0.45, paris: 0.8, rio: 0.25, miami: 0.2, sf: 0.35 }[W.map.theme] || 0.25;
+    const isMiami = W.map.theme === 'miami';
+    const oldMix = { nyc: 0.42, london: 0.45, paris: 0.8, rio: 0.25, miami: 0.12, sf: 0.35 }[W.map.theme] || 0.25;
     for (const sh of W.farShores) {
       const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = Math.sin(sh.a);
-      // 18 staggered towers across two depth rows (front waterfront + tall background row)
-      for (let k = 0; k < 18; k++) {
-        const back = k >= 10;
-        const uOff = ((back ? k - 10 : k) - (back ? 3.5 : 4.5)) * (back ? 36 : 29) + (sr() - 0.5) * 14;
-        const vOff = back ? -52 - sr() * 42 : -6 - sr() * 26;
+      // 26 staggered towers across 3 depth rows (front mid-rise + midtown high-rise + supertall peak)
+      for (let k = 0; k < 26; k++) {
+        const row = k >= 18 ? 2 : k >= 9 ? 1 : 0;
+        const idx = row === 2 ? k - 18 : row === 1 ? k - 9 : k;
+        const span = row === 2 ? 3.5 : 4.0;
+        const uOff = (idx - span) * (row === 2 ? 42 : row === 1 ? 35 : 32) + (sr() - 0.5) * 14;
+        const vOff = row === 2 ? -76 - sr() * 34 : row === 1 ? -38 - sr() * 28 : -4 - sr() * 22;
         const wx = sh.x + uOff * cc - vOff * ss;
         const wz = sh.z + uOff * ss + vOff * cc;
-        const tall = Math.pow(sr(), back ? 1.1 : 1.7);
-        const h = (back ? 68 : 34) + tall * Math.min(cfg.top * (back ? 0.92 : 0.62), back ? 235 : 140);
-        const w = 16 + sr() * 18, d = 15 + sr() * 16;
-        const style = sr() < oldMix ? 1 : sr() < 0.38 ? 0 : sr() < 0.72 ? 2 : 3;
+        const tall = Math.pow(sr(), row === 2 ? 0.85 : row === 1 ? 1.15 : 1.55);
+        const hMul = isMiami ? 1.3 : 1.12;
+        const h = ((row === 2 ? 115 : row === 1 ? 68 : 34) + tall * Math.min(cfg.top * (row === 2 ? 1.1 : row === 1 ? 0.78 : 0.48), row === 2 ? 240 : row === 1 ? 165 : 105)) * hMul;
+        const w = (18 + sr() * 19) * (isMiami ? 1.1 : 1.0), d = 16 + sr() * 16;
+        const style = sr() < oldMix ? 1 : sr() < 0.42 ? 0 : sr() < 0.76 ? 2 : 3;
         T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
         // Waterfront podium plinth grounding the tower solidly onto the landfill quay deck (y = 3.85)
-        put('box', 0, 3.2, 0, w * 1.18, 7.6, d * 1.18, 0);
+        put('box', 0, 3.2, 0, w * 1.12, 6.8, d * 1.12, 0);
         if (h > 125 && style === 0 && form < 0.24) {
           put('taper', 0, 8, 0, round, h - 8, round);
           put('cone', 0, h, 0, round * 0.34, 14 + sr() * 18, round * 0.34, 1);

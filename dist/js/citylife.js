@@ -141,8 +141,11 @@ function buildBirds(scene) {
 // the sea and rivers: the flat slab the cities lay down is swapped for moving water that mirrors the sky
 function seaMaterial() {
   const sky = W.sky.mat.uniforms;
+  const city = W.map.city || '';
+  const rc1 = city === 'miami' ? new THREE.Color(0.22, 0.96, 0.92) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(0.18, 0.88, 1.0) : new THREE.Color(1.0, 0.72, 0.36);
+  const rc2 = city === 'miami' ? new THREE.Color(1.0, 0.28, 0.68) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(1.0, 0.22, 0.62) : new THREE.Color(0.48, 0.74, 1.0);
   const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
-  Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') } });
+  Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') }, uRC1: { value: rc1 }, uRC2: { value: rc2 } });
   Object.assign(uniforms, PHOTO_SKY);
   return new THREE.ShaderMaterial({ fog: true, uniforms,
     vertexShader: `varying vec3 vW;
@@ -153,16 +156,18 @@ function seaMaterial() {
     fragmentShader: `${SKY_PHOTO_SAMPLE}
     uniform sampler2D uPicA,uPicB;
     uniform float uOffA,uOffB,uFade,uPic,uGain,uTintK;
-    uniform vec3 uTint,uGlow;
+    uniform vec3 uTint,uGlow,uRC1,uRC2;
     uniform vec3 uTop,uMid,uHor,uSun,uSunDir; uniform float uTime,uNight; uniform sampler2D uWave; varying vec3 vW;
     #include <fog_pars_fragment>
+    float sh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+    float sn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(sh(i),sh(i+vec2(1,0)),f.x),mix(sh(i+vec2(0,1)),sh(i+vec2(1,1)),f.x),f.y); }
     void main(){
       vec3 V=cameraPosition-vW; float dist=max(length(V),0.001); V/=dist;
       vec2 w1=texture2D(uWave,vW.xz*0.042+vec2(0.011,0.005)*uTime).rg*2.0-1.0;
       vec2 w2=texture2D(uWave,vW.zx*0.115-vec2(0.016,0.021)*uTime).gr*2.0-1.0;
       vec2 w3=texture2D(uWave,vW.xz*0.28+vec2(-0.024,0.018)*uTime).rg*2.0-1.0;
-      float atten=1.0/(1.0+dist*0.0024);
-      vec2 slope=(w1*0.16+w2*0.095+w3*0.042)*atten;
+      float atten=1.0/(1.0+dist*0.0020);
+      vec2 slope=(w1*0.18+w2*0.11+w3*0.048)*atten;
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
       vec3 R=reflect(-V,n); R.y=max(abs(R.y),0.002);
       vec3 sky=mix(uHor,uMid,smoothstep(0.0,0.28,R.y)); sky=mix(sky,uTop,smoothstep(0.2,0.85,R.y));
@@ -171,17 +176,29 @@ function seaMaterial() {
         float light=dot(reflected,vec3(0.2126,0.7152,0.0722));
         sky=mix(sky,mix(reflected,light*uTint,uTintK)*uGain,uPic*0.82);
       }
-      sky+=uGlow*exp(-R.y*5.5)*0.58;
+      sky+=uGlow*exp(-R.y*4.6)*0.78;
       float ndv=max(dot(n,V),0.0);
-      float f=0.03+0.97*pow(1.0-ndv,4.6);
-      float crest=smoothstep(0.45,0.95,w1.x+w2.y)*atten;
-      vec3 shallow=mix(vec3(0.022,0.125,0.145),vec3(0.006,0.024,0.044),uNight);
-      vec3 deep=mix(vec3(0.008,0.048,0.078),vec3(0.003,0.010,0.026),uNight)+uTop*0.05;
+      float f=0.06+0.94*pow(1.0-ndv,3.8);
+      float crest=smoothstep(0.42,0.92,w1.x+w2.y)*atten;
+      vec3 shallow=mix(vec3(0.024,0.13,0.15),vec3(0.012,0.032,0.064),uNight);
+      vec3 deep=mix(vec3(0.008,0.052,0.082),vec3(0.006,0.014,0.038),uNight)+uMid*0.08+uHor*0.05;
       vec3 body=mix(deep,shallow,0.32+0.42*ndv+0.26*crest);
-      vec3 c=mix(body,sky*0.92,clamp(f,0.0,0.92));
-      c+=mix(vec3(0.18,0.24,0.26),vec3(0.04,0.06,0.08),uNight)*smoothstep(0.72,1.15,w2.x+w3.y)*atten*0.28;
+      vec3 c=mix(body,sky*1.08,clamp(f,0.0,0.94));
+      c+=mix(vec3(0.20,0.26,0.28),vec3(0.08,0.10,0.16),uNight)*smoothstep(0.65,1.12,w2.x+w3.y)*atten*0.36;
       float sd=max(dot(R,uSunDir),0.0);
-      c+=uSun*(pow(sd,460.0)*4.2+pow(sd,54.0)*0.22+pow(sd,14.0)*0.04)*(1.0-uNight*0.72);
+      c+=uSun*(pow(sd,420.0)*4.2+pow(sd,48.0)*0.28+pow(sd,12.0)*0.06)*(1.0-uNight*0.58);
+      // Shimmering vertical reflection columns under distant skyscrapers, coloured crowns & quay lamps
+      vec3 vDir=normalize(vW-cameraPosition);
+      float az=atan(vDir.x,vDir.z);
+      float wave=w1.x*0.55+w2.y*0.45;
+      float rip=0.45+0.55*sin(dist*0.34-uTime*2.6+wave*8.0);
+      float ripFine=0.35+0.65*smoothstep(0.18,0.86,sn(vec2(az*110.0+wave*1.8,dist*0.16-uTime*1.4)));
+      float s1=smoothstep(0.36,0.90,sn(vec2(az*24.0,1.7)));
+      float s2=smoothstep(0.48,0.92,sn(vec2(az*42.0+13.4,4.2)));
+      float s3=smoothstep(0.66,0.96,sn(vec2(az*72.0+7.1,9.5)));
+      float band=smoothstep(14.0,78.0,dist)*exp(-max(dist-140.0,0.0)*0.0018);
+      vec3 cols=uRC1*s1*0.62+uRC2*s2*0.46+vec3(1.0,0.84,0.62)*s3*0.68;
+      c+=cols*rip*ripFine*band*(0.3+uNight*0.95)*(0.45+0.55*f);
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <encodings_fragment>

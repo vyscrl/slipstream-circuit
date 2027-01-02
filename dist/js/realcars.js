@@ -186,7 +186,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
 (() => {
   const base = specOf('artura');
   CAR_SPECS.push(Object.assign({}, base, {
-    id: 'f458', name: 'Ferrari 458 Spider', tag: '4.5L V8  |  RWD  |  562 hp  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.325,
+    id: 'f458', name: 'Ferrari 458 Spider', brand: 'ferrari', hub: 'FERRA', tag: '4.5L V8  |  RWD  |  562 hp  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.325,
     paints: [paint('Rosso Corsa', 0xb00610), paint('Giallo Modena', 0xf2c200), paint('Blu Tour de France', 0x0a2a6a), paint('Nero', 0x0a0a0c), paint('Bianco Avus', 0xe8e9ea)],
     phys: phys(base, { mass: 1485, kw: 419, tq: 540, redline: 9000, mu: 1.64, topKmh: 325, g1: 82, cyl: 4, turbo: 0 }),
     model: { id: 'f458', artist: true, draco: true, wb: 2.65, paint: ['Body_Color'], wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], steer: ['steering_wheel'], own: true, credit: 'Ferrari 458 by vicent091036 (CC BY)' },
@@ -194,7 +194,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
   }));
   const concept = { id: 'concept', artist: true, draco: false, wb: 2.75, eye: [0.37, -0.46], paint: ['Paint_1_Carmine', 'Paint 1 Carmine'], wheels: ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'], steer: ['InteriorSteeringCylinder'], own: true, credit: 'Car Concept by Eric Chadwick / DGG (CC BY 4.0)' };
   CAR_SPECS.push(Object.assign({}, base, {
-    id: 'concept', name: 'Concept GT', tag: 'Twin-turbo V8  |  RWD  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.375,
+    id: 'concept', name: 'Concept GT', brand: 'other', hub: 'GT', tag: 'Twin-turbo V8  |  RWD  |  artist-made model', eye: base.eye.slice(), hood: base.hood.slice(), wbHalf: 1.375,
     paints: [paint('Carmine', 0x8c0a12), paint('Graphite', 0x2b2e33), paint('Pearl', 0xd8d6d0), paint('Lagoon', 0x0d6a70)],
     phys: phys(base, { mass: 1520, kw: 520, tq: 760, mu: 1.66, topKmh: 335 }), model: concept, credit: 'Model by Eric Chadwick / DGG (CC BY 4.0)',
   }));
@@ -210,7 +210,7 @@ const specOf = id => CAR_SPECS.find(s => s.id === id);
     const half = (m.wb || 2.65) / 2, roof = m.size[2];
     CAR_SPECS.push(Object.assign({}, base, {
       id: m.id, name: m.name, tag: m.tag, credit: m.credit, wbHalf: half,
-      brand: /BMW M/.test(m.name) ? 'm' : /AMG/.test(m.name) ? 'amg' : /Corvette/.test(m.name) ? 'vette' : /McLaren/.test(m.name) ? 'mclaren' : /Lamborghini/.test(m.name) ? 'lambo' : /Toyota/.test(m.name) ? 'gr' : 'other',
+      brand: /BMW M/.test(m.name) ? 'm' : /AMG/.test(m.name) ? 'amg' : /Corvette/.test(m.name) ? 'vette' : /McLaren/.test(m.name) ? 'mclaren' : /Lamborghini/.test(m.name) ? 'lambo' : /Ferrari/.test(m.name) ? 'ferrari' : /Porsche/.test(m.name) ? 'porsche' : /Nissan/.test(m.name) ? 'nissan' : /Audi/.test(m.name) ? 'audi' : /Mazda/.test(m.name) ? 'mazda' : /Toyota/.test(m.name) ? 'gr' : /Ford/.test(m.name) ? 'ford' : /Dodge/.test(m.name) ? 'dodge' : /Chevrolet/.test(m.name) ? 'chevy' : /Aston/.test(m.name) ? 'aston' : 'other',
       hub: m.name.split(' ')[0].toUpperCase().slice(0, 5),
       eye: m.id === 'c8' ? [0.36, roof - 0.16, -0.22] : base.eye.slice(), hood: [0, roof * 0.7, half * 0.55],
       paints: [paint('Factory', hex(m.paint || [0.8, 0.8, 0.8]))].concat(m.textured || !m.paint ? [] : EXTRA),

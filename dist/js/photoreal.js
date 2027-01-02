@@ -29,8 +29,9 @@ const LOOKS = {
   'Neon Night': { sky: 'rain', level: 0.016, tint: '#9c9ce0', tintK: 0.5, glow: '#ff9a84', glowI: 0.07 },
   'Tokyo Rain': { sky: 'rain', level: 0.018, tint: '#94a4dc', tintK: 0.5, glow: '#ff9c94', glowI: 0.08 },
   'New York Night': { sky: 'evening', level: 0.014, tint: '#8c9ccc', tintK: 0.65, glow: '#ffa468', glowI: 0.07, stars: 0.25 },
-  'Miami Twilight': { sky: 'miami', level: 0.05, tint: '#7c84e8', tintK: 0.5, glow: '#ff6c9c', glowI: 0.12, stars: 0.4 },
-  'Miami Night': { sky: 'miami', level: 0.026, tint: '#6c7ce8', tintK: 0.6, glow: '#ff5c9c', glowI: 0.1, stars: 0.6 },
+  'Miami Twilight': { sky: 'miami', level: 0.068, tint: '#9c52ee', tintK: 0.68, glow: '#ff4ca8', glowI: 0.22, stars: 0.28 },
+  'Miami Evening': { sky: 'miami', level: 0.072, tint: '#a454f0', tintK: 0.74, glow: '#ff48a4', glowI: 0.26, stars: 0.25 },
+  'Miami Night': { sky: 'miami', level: 0.048, tint: '#904ce8', tintK: 0.72, glow: '#ff4c9c', glowI: 0.2, stars: 0.4 },
 };
 // where each picture's sun stands (share of its width, and height), its horizon and mid-sky colours against a mean of 1,
 // and how bright its sun is. Printed by tools/bake-skies.py.
