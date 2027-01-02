@@ -250,7 +250,8 @@ class Traffic {
       // car following: keep a time gap, brake harder the faster the gap is closing
       let gap = 1e4, ahead = c.v;
       if (c.lead) { gap = c.lead.rel - c.rel - (c.type.len + c.lead.type.len) / 2; ahead = c.lead.v; }
-      if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.2 + c.type.wid / 2) { const g = -c.rel - c.type.len / 2 - 2.3; if (g < gap) { gap = g; ahead = player.v || 0; } }
+      // hold further back from a slow or stopped player, or the queue parks inside the chase camera
+      if (c.rel < 0 && Math.abs(player.lat - c.lat) < 1.2 + c.type.wid / 2) { const room = 2.3 + 10 * clamp((20 - (player.v || 0)) / 20, 0, 1), g = -c.rel - c.type.len / 2 - room; if (g < gap) { gap = g; ahead = player.v || 0; } }
       c.nudgeT = Math.max(0, c.nudgeT - dt);
       const goal = Math.max(8, c.want + (c.nudgeT > 0 ? c.nudge : 0));
       const safe = 3 + Math.max(0, c.v * 0.9 + c.v * (c.v - ahead) / 8.5);
