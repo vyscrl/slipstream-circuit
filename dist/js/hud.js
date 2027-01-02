@@ -30,6 +30,7 @@ const HUD = (() => {
 body.fp #dial{transform:scale(.62);transform-origin:bottom right;opacity:.9}
 body.dashread #dial{display:none}
 body.fp #trip,body.fp #mapName,body.fp #hudState{display:none}
+@media (max-height:600px){#toast{top:96px;font-size:11px}} /* on a short screen the message sat across the road */
 #fps{left:20px;bottom:88px}
 @media (pointer:coarse){#dial{width:170px;height:170px;bottom:138px;right:8px}#hudState{right:14px;bottom:312px}#mapName,#trip{display:none}#fps{left:12px;bottom:auto;top:56px}}
 @media (max-width:760px),(max-height:600px){#dial{width:190px;height:190px}#mapName{display:none}#trip{top:56px;gap:6px 14px;padding:8px 12px}#trip b{font-size:14px}#hudState{display:none}}
