@@ -22,8 +22,9 @@ const FAR_CITY = {
 // share of glass curtain, art-deco stone, concrete residential and dark corporate towers
 const FAR_MIX = { nyc: [.25, .45, .1, .2], tokyo: [.25, .05, .45, .25], hongkong: [.2, .02, .6, .18], dubai: [.7, .1, .05, .15], london: [.35, .4, .1, .15], paris: [.05, .8, .1, .05], miami: [.4, .35, .2, .05], rio: [.2, .2, .55, .05], sf: [.35, .3, .15, .2], sydney: [.5, .2, .15, .15], rain: [.35, .15, .2, .3] };
 
-const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW;
+const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW; varying vec3 vLoc;
 void main(){
+  vLoc = position;
   // atan(0,0) on roofs and undersides is NaN on some GPUs
   vSide = abs(normal.x)+abs(normal.z) > 0.01 ? floor(fract(atan(normal.x, normal.z)/6.28318 + 1.001)*20.0 + 0.5) : 0.0;
   mat4 m = modelMatrix*instanceMatrix;
@@ -37,9 +38,9 @@ void main(){
   vFW = abs(normal.x) > abs(normal.z) ? size.z : size.x;
   gl_Position = projectionMatrix*viewMatrix*w;
 }`;
-const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto,uNyc;
+const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto,uNyc,uMi;
 uniform sampler2D uC0,uC1,uC2,uC3,uN0,uN1,uN2,uN3;
-varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW;
+varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW; varying vec3 vLoc;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 // box-filtered pulse train: 1 inside [a,b] of each period, settling to its coverage far away
@@ -56,8 +57,8 @@ vec2 panes(float u,float y,vec2 cell,vec2 glass,float share,float seed){
 }
 void main(){
   vec3 n=normalize(vN), v=normalize(cameraPosition-vW);
-  float seed=vInfo.x, style=vInfo.y, kind=vInfo.z, towerH=vInfo.w;
-  float landmark=vInfo.z >= 3.0 ? vInfo.z-2.0 : 0.0;
+  float seed=vInfo.x, style=vInfo.y, kind=floor(vInfo.z+0.5), towerH=vInfo.w;
+  float landmark=kind >= 3.0 ? kind-2.0 : 0.0; // rounded: an interpolated 3.0 can arrive as 2.9999
   kind=landmark>0.0 ? 0.0 : kind;
   float nyNight=uNyc*smoothstep(0.45,0.95,uNight);
   float roof=step(0.6,n.y);
@@ -219,7 +220,8 @@ void main(){
 
   // ---- New York landmarks: each one drawn on its own, so it reads by shape, rhythm and crown light ----
   float cut=0.0;
-  if(landmark>0.0){
+  float miNight=uMi*smoothstep(0.2,0.6,uNight);
+  if(landmark>0.0 && landmark<8.5){
     float hy=vFace.y/0.70, hh=vFace.z/0.70, on=smoothstep(0.1,0.6,uNight), fullY=y, fullH=towerH, fw=vFW/0.86;
     float u=vFace.x/0.86, y=fullY/0.70, towerH=fullH/0.70, au=abs(u);
     vec3 stone=vec3(0.16,0.15,0.14); vec3 L=vec3(0.0); float glassy=0.0;
@@ -306,37 +308,90 @@ void main(){
     c*=0.6+0.4*smoothstep(3.0,16.0,fullY);
   }
 
+  // ---- Miami: condo towers of balcony slabs and glass, sail crowns, LED light on chosen towers, Brickell landmarks ----
+  if(landmark>8.5){
+    float on=smoothstep(0.1,0.6,uNight), acc=floor(vInfo.y+0.5), rise=vFace.y, au=abs(vLoc.x);
+    vec3 led=acc<0.5?vec3(0.0):acc<1.5?vec3(1.0,0.05,0.46):acc<2.5?vec3(0.02,0.78,0.86):vec3(0.36,0.10,1.0);
+    float lod=exp2(ceil(log2(max(1.0,fwidth(y)*0.9))));
+    float pick=fract(seed*91.7), share=0.05+0.36*pow(fract(seed*57.1),1.7);
+    vec3 lamp=pick<0.48?vec3(1.0,0.62,0.30):pick<0.68?vec3(1.0,0.86,0.66):vec3(0.52,0.74,1.0);
+    float treat=floor(fract(seed*41.0)*3.0);
+    float face=0.55+0.75*pow(abs(dot(n.xz,vec2(0.80,0.60))),2.0);
+    vec3 stone=vec3(0.030,0.040,0.075), L=vec3(0.0), add=vec3(0.0); float glassy=1.0;
+    vec3 sheen=(uMid*0.20+uHor*0.07)*(0.25+0.75*smoothstep(0.0,towerH,y))*(0.35+0.65*fres)*face;
+    float corner=max(step(0.43,au)*step(0.43,abs(vLoc.z)), step(0.502,au));
+    float capB=smoothstep(towerH-5.5,towerH-4.0,y);
+    if(landmark<9.5 || (landmark>10.5 && landmark<11.5)){ // glass between pale slab edges
+      vec2 g=panes(u,y,vec2(3.2*lod,3.4*lod),vec2(0.80,0.58),share,seed);
+      float fy=y/(3.4*lod), slab=pulse(fy,0.0,0.22,fwidth(fy));
+      float fin=pulse(u/11.0+seed,0.0,0.07,fwidth(u/11.0));
+      L=lamp*g.x*g.y*1.35*(1.0-slab)*(1.0-fin);
+      add=vec3(0.070,0.062,0.105)*slab*face;
+      if(landmark<9.5){
+        if(treat<0.5 || treat>1.5) L+=led*corner*1.35;
+        if(treat>0.5) L+=led*capB*1.5;
+      }else{ // the sail: one long curve from the high edge down to the low
+        float sx=vLoc.x*(fract(seed*3.7)<0.5?1.0:-1.0)+0.5, top_=1.0-0.30*sx*sx;
+        if(vLoc.y>top_) cut=1.0;
+        float under=(top_-vLoc.y)*vFace.z;
+        vec3 edge=acc<0.5?vec3(0.75,0.82,0.95)*0.8:led*1.7;
+        L=mix(L,edge,1.0-smoothstep(2.0,3.2,under));
+        if(acc>0.5) L+=led*smoothstep(0.43,0.47,au)*step(0.43,abs(vLoc.z))*0.9;
+      }
+    }else if(landmark<10.5){ // a balcony slab standing proud of the tower
+      stone=vec3(0.16,0.15,0.18); glassy=0.0; sheen*=0.4;
+      add=vec3(0.026,0.019,0.046)*face;
+      L=lamp*0.16*step(0.62,h21(vec2(floor(u/7.0),floor(y)+seed*31.0)));
+      if(acc>0.5){
+        L+=led*step(towerH-12.0,y)*1.25;
+        if(treat<0.5) L+=led*corner*1.2;
+      }
+    }else if(landmark<12.5){ // Freedom Tower: floodlit cream stone, arched bays, a lit lantern
+      stone=vec3(0.40,0.30,0.20); glassy=0.0; sheen*=0.0;
+      vec2 g=panes(u,y,vec2(4.2,6.4),vec2(0.36,0.60),0.2,seed);
+      float pil=pulse(u/4.2,0.93,1.07,fwidth(u/4.2));
+      float wash=0.26+0.55*exp(-max(rise,0.0)/10.0);
+      L=vec3(1.0,0.70,0.40)*wash*(0.75+0.6*pil)*(1.0-0.85*g.x*(1.0-0.0))*face+vec3(1.0,0.62,0.28)*g.x*g.y*1.1;
+      L+=vec3(1.0,0.82,0.55)*step(vFace.z-1.4,rise)*0.75;
+      if(y>96.0) L=vec3(1.0,0.86,0.58)*(0.75+0.6*pulse(u/1.6,0.2,0.65,fwidth(u/1.6)));
+    }else if(landmark<13.5){ // Miami Tower: three curved tiers washed whole in one colour
+      float fy=y/(3.8*lod), band=pulse(fy,0.30,0.80,fwidth(fy));
+      L=led*(0.09+0.62*band)*(0.55+0.65*smoothstep(0.0,vFace.z,rise))*face;
+      L+=mix(led,vec3(1.0),0.45)*step(vFace.z-2.4,rise)*1.3;
+    }else{ // One Thousand Museum: a white exoskeleton bending up dark glass
+      vec2 g=panes(u,y,vec2(3.2*lod,3.6*lod),vec2(0.8,0.6),0.12,seed);
+      float a=au/0.52, bend=0.30+0.52*abs(sin(y*0.030)), fa=max(fwidth(a),0.02);
+      float rib=max(1.0-smoothstep(0.05,0.05+fa*1.5,abs(a-bend)), step(0.94,a));
+      L=lamp*g.x*g.y*1.2*(1.0-rib)+vec3(0.62,0.68,0.86)*rib*0.62;
+      L+=led*capB*1.2;
+    }
+    L*=1.0+0.9*smoothstep(420.0,950.0,length(cameraPosition-vW)); // the far bank keeps its sparkle
+    c=stone*(sunL*diff+amb*0.8)*ao*mix(1.0,0.55,glassy)+sheen*(0.25+0.75*glassy)+add*on;
+    L*=on*(1.0-roof);
+    lights=L;
+    if(roof>0.5){ c=stone*0.3*(sunL*diff+amb); lights=vec3(0.0); }
+    c*=0.6+0.4*smoothstep(3.0,16.0,y);
+  }
+
   // ---- atmospheric scattering: rich urban skyglow base, crisp silhouette contrast, height-thinned haze ----
   float d=length(cameraPosition-vW);
-  float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y))*mix(1.0,0.72,nyNight);
+  float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y))*mix(1.0,0.72,nyNight)*mix(1.0,0.72,miNight);
   vec3 T=max(exp(-d*dens*vec3(0.84,1.0,1.16)),vec3(0.18));
   float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
   vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72)+uSun*mie*0.26*day;
   air=mix(air,vec3(0.030,0.046,0.092),0.75*nyNight);
-  c=c*T*mix(0.94,0.88,nyNight)+air*(1.0-T);
+  air=mix(air,mix(vec3(0.13,0.045,0.16),vec3(0.035,0.022,0.10),smoothstep(10.0,190.0,y)),0.7*miNight); // violet night air, rose at the water
+  c=c*T*mix(mix(0.94,0.88,nyNight),0.88,miNight)+air*(1.0-T);
   // New York in three depths: black-crisp near, blue behind it, and a dim flat silhouette at the back
   float far=smoothstep(380.0,1100.0,d)*nyNight*(landmark>0.0?0.35:1.0);
   c=mix(c,vec3(0.016,0.027,0.058)*(1.25-0.5*smoothstep(0.0,220.0,y)),far*0.72);
   // Subtle warm/city-tinted horizon mist rising off the streets around the base of distant towers
   float baseMist=exp(-max(y,0.0)*0.028)*smoothstep(220.0,780.0,d)*uNight;
-  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52*mix(1.0,0.3,nyNight);
-  if(landmark>0.0){
-    float above=smoothstep(towerH-42.0,towerH-5.0,y);
-    float facing=0.58+0.42*abs(n.z);
-    vec3 crown=landmark<1.5 ? vec3(0.42,0.64,0.94)
-      : landmark<2.5 ? vec3(0.92,0.61,0.31) : vec3(0.78,0.83,0.91);
-    float uplight=above*facing*(1.0-roof);
-    if(landmark<1.5){
-      // Blue-white parapet and a softer wash below the top of the glass shaft.
-      uplight=uplight*0.25+smoothstep(towerH-4.0,towerH-1.0,y)*0.72;
-    }else{
-      // Read the masonry ribs in the light falling over the stepped crowns.
-      uplight*=0.39+0.27*pulse(u/2.9,0.15,0.46,fwidth(u/2.9));
-    }
-    lights+=crown*uplight*nyNight;
-  }
-  c+=lights*mix(vec3(1.0),T,0.52)*(1.0-0.34*far);
+  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52*mix(1.0,0.3,nyNight)*mix(1.0,0.35,miNight);
+  c+=lights*mix(vec3(1.0),T,mix(0.52,0.18,miNight))*(1.0-0.34*far);
+  #ifdef FAR_CUT
   if(cut>0.5) discard;
+  #endif
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
@@ -523,13 +578,113 @@ function buildSkyline(scene) {
     }
   };
 
+  // ---- Miami's own towers. T.style carries the LED colour (0 none, 1 magenta, 2 cyan, 3 violet). kind 11..16 ----
+  const isMiami = W.map.theme === 'miami';
+  const slabsUp = (shape, u, w, d, from, to, gap, over) => {
+    for (let y = from; y < to; y += gap) put(shape, u, y, 0, w + over, 0.8, d + over * 1.6, 12);
+  };
+  const beaconAt = (y, len) => spires.push([T.x, y, T.z, 0.65, len]);
+  // form: 0 slab condo, 1 oval, 2 sail, 3 twin sails, 4 slim setback crown
+  const condo = (form, base, h, w, d, detail) => {
+    const gap = Math.max(detail ? 6.6 : 10.5, h / 24), over = detail ? 2.6 : 2.2;
+    const round = detail ? 'round' : 'oct';
+    if (form === 0) {
+      put('box', 0, base, 0, w, h - base, d, 11);
+      slabsUp('box', 0, w, d, base + gap, h - 6, gap, over);
+      put('box', 0, h, 0, w * 0.5, 5, d * 0.6, 11);
+      for (const sg of [-1, 1]) put('box', sg * w * 0.48, h, 0, 0.8, 7, d * 0.9, 12); // open frame on the roof
+      put('box', 0, h + 6.4, 0, w * 0.98, 0.8, d * 0.9, 12);
+    } else if (form === 1) {
+      put(round, 0, base, 0, w * 1.08, h - base, d * 0.82, 11);
+      slabsUp(round, 0, w * 1.08, d * 0.82, base + gap, h - 3, gap, over);
+      put(round, 0, h, 0, w * 0.72, 5.5, d * 0.52, 11);
+      put(round, 0, h + 5.5, 0, w * 0.84, 0.9, d * 0.62, 12);
+    } else if (form === 2) {
+      put('box', 0, base, 0, w * 1.12, h - base, d * 0.72, 13);
+      slabsUp('box', 0, w * 1.12, d * 0.72, base + gap, base + (h - base) * 0.68, gap, over);
+    } else if (form === 3) {
+      const seed = T.seed, tall = T.h;
+      for (const sg of [-1, 1]) {
+        T.seed = sg < 0 ? 0.81 : 0.04; T.h = sg < 0 ? tall : tall * 0.82; // high edges meet in the middle
+        put('box', sg * w * 0.44, base, sg * 2, w * 0.74, T.h - base, d * 0.62, 13);
+        slabsUp('box', sg * w * 0.44, w * 0.74, d * 0.62, base + gap, base + (T.h - base) * 0.68, gap, over);
+      }
+      T.seed = seed; T.h = tall;
+    } else {
+      const a = base + (h - base) * 0.72, b = base + (h - base) * 0.9;
+      put('box', 0, base, 0, w, a - base, d, 11); put('box', -w * 0.1, a, 0, w * 0.78, b - a, d * 0.86, 11); put(round, -w * 0.18, b, 0, w * 0.54, h - b, d * 0.7, 11);
+      slabsUp('box', 0, w, d, base + gap, a, gap, over);
+      beaconAt(h, 16);
+    }
+  };
+  const MIAMI_LANDMARKS = {
+    freedom() {
+      T.h = 112; T.style = 0;
+      put('box', 0, 3.2, 0, 54, 20, 30, 14);
+      for (const sg of [-1, 1]) put('box', sg * 19, 23.2, 0, 13, 9, 26, 14);
+      put('box', 0, 23.2, 0, 22, 43, 22, 14);
+      put('box', 0, 66.2, 0, 25, 2.2, 25, 14);
+      put('box', 0, 68.4, 0, 15, 16, 15, 14);
+      for (const du of [-9.5, 9.5]) for (const dv of [-9.5, 9.5]) put('cone', du, 68.4, dv, 4.5, 9, 4.5, 14);
+      put('oct', 0, 84.4, 0, 12.5, 12, 12.5, 14);
+      put('taper', 0, 96.4, 0, 12, 8, 12, 14);
+      put('oct', 0, 104.4, 0, 5, 7, 5, 14);
+      put('cone', 0, 111.4, 0, 5.4, 9, 5.4, 14);
+    },
+    miamiTower(acc) {
+      T.h = 168; T.style = acc;
+      put('box', 0, 3.2, 0, 50, 13, 34, 11);
+      put('round', 0, 16, 0, 44, 70, 30, 15);
+      put('round', -6, 86, 0, 34, 44, 26, 15);
+      put('round', -11, 130, 0, 24, 38, 22, 15);
+    },
+    museum() {
+      T.h = 186; T.style = 2; T.seed = 0.37;
+      put('box', 0, 3.2, 0, 34, 12, 30, 11);
+      put('round', 0, 15, 0, 26, 171, 23, 16);
+      put('round', 0, 186, 0, 17, 6, 15, 16);
+      beaconAt(192, 12);
+    },
+  };
+  // [u along the quay, v, form | landmark, height, width, LED]. Gaps between them are left as sky.
+  const MIAMI_QUAYS = [
+    [[-150, -30, 0, 104, 20, 0], [-116, -86, 1, 150, 24, 3], [-82, -14, 'freedom'], [-40, -92, 2, 176, 24, 0], [-8, -46, 0, 88, 19, 0], [26, -78, 'museum'], [62, -20, 1, 78, 22, 2], [96, -84, 3, 148, 30, 1], [138, -34, 4, 116, 20, 0]],
+    [[-148, -74, 2, 138, 22, 2], [-112, -18, 0, 72, 22, 0], [-74, -80, 4, 170, 22, 0], [-42, -30, 1, 112, 21, 0], [4, -72, 'miamiTower', 2], [50, -16, 0, 66, 18, 0], [76, -88, 0, 182, 18, 1], [108, -40, 2, 122, 24, 0], [146, -80, 1, 146, 23, 0]],
+    [[-146, -24, 1, 90, 24, 0], [-108, -80, 3, 166, 30, 3], [-62, -28, 0, 98, 18, 0], [-24, -86, 4, 188, 24, 2], [12, -20, 2, 94, 24, 1], [48, -76, 0, 136, 19, 0], [86, -36, 1, 124, 22, 0], [124, -84, 2, 172, 22, 0], [154, -14, 0, 62, 20, 0]],
+  ];
+  const buildMiamiWaterfront = (sh, i) => {
+    const sr = localRand(sh.seed);
+    for (const [u, v, form, h, w, led] of MIAMI_QUAYS[i % 3]) {
+      const [x, z] = onQuay(sh, u, v);
+      const named = typeof form === 'string';
+      T = { x, z, a: -sh.a + (named ? 0 : (sr() - 0.5) * 0.5), h: named ? 100 : h, style: named ? 0 : led, seed: sr() };
+      if (named) { MIAMI_LANDMARKS[form](h); continue; }
+      put('box', 0, 3.2, 0, w * 1.45, 9, 24, 11); // garage podium on the quay deck
+      condo(form, 12, h, w, 13 + sr() * 7, true);
+    }
+    // low waterfront blocks between the towers, so every base meets the quay in a lit street
+    for (let k = 0; k < 11; k++) {
+      const [x, z] = onQuay(sh, (k - 5) * 30 + (sr() - 0.5) * 12, -2 - (k % 3) * 22);
+      const h = 14 + sr() * 16;
+      T = { x, z, a: -sh.a, h, style: 0, seed: sr() };
+      put('box', 0, 3.2, 0, 17 + sr() * 9, h - 3.2, 14, 11);
+    }
+  };
   for (let tries = 0, made = 0; made < cfg.n && tries < cfg.n * 8; tries++) {
     // two thirds gather into downtowns, the rest fill the ring
     const hot = r() < 0.66, core = downtown[r() * downtown.length | 0];
     let x, z;
     if (hot) { x = cx + Math.cos(core.a) * core.d + (r() - 0.5) * 420; z = cz + Math.sin(core.a) * core.d + (r() - 0.5) * 420; }
     else { const a = r() * TAU, d = r() < 0.2 ? r() * reach * 0.7 : reach + 250 + r() * 800; x = cx + Math.cos(a) * d; z = cz + Math.sin(a) * d; }
-    if (roadClearance(x, z) < (hot ? 330 : 270)) continue;
+    if (roadClearance(x, z) < (isMiami ? 450 : hot ? 330 : 270)) continue; // Miami's bay reaches 420 m: build beyond it, on land
+    if (isMiami) {
+      if (W.farShores?.some(sh => Math.hypot(sh.x - x, sh.z - z) < 260)) continue;
+      made++;
+      const tall = Math.pow(r(), hot ? 1.5 : 2.4), h = 46 + tall * (hot ? 150 : 96), pick = r(), w = 16 + r() * 12;
+      T = { x, z, a: r() * TAU, h, seed: r(), style: r() < 0.17 ? 1 + (r() * 3 | 0) : 0 };
+      condo(pick < 0.38 ? 0 : pick < 0.6 ? 1 : pick < 0.75 ? 2 : pick < 0.83 ? 3 : 4, 0, h, w, 13 + r() * 9, false);
+      continue;
+    }
     if (isNyc && nearNycWaterfront(x, z)) continue;
     made++;
     const tall = Math.pow(r(), isNyc ? (hot ? 2.6 : 3.2) : hot ? 1.15 : 2.1), h = (isNyc ? 30 : 44) + tall * (cfg.top - 30) * (hot ? (isNyc ? 0.86 : 1.12) : (isNyc ? 0.4 : 0.72));
@@ -579,11 +734,12 @@ function buildSkyline(scene) {
     const core = downtown[r() * downtown.length | 0], ring = r() < 0.55;
     const a = r() * TAU, d = ring ? reach + 290 + r() * 620 : 0;
     const x = ring ? cx + Math.cos(a) * d : cx + Math.cos(core.a) * core.d + (r() - 0.5) * 760, z = ring ? cz + Math.sin(a) * d : cz + Math.sin(core.a) * core.d + (r() - 0.5) * 760;
-    if (roadClearance(x, z) < 290 || (isNyc && nearNycWaterfront(x, z))) continue;
+    if (roadClearance(x, z) < (isMiami ? 445 : 290) || (isNyc && nearNycWaterfront(x, z))) continue;
     made++;
     const h = 9 + r() * r() * 30, w = 18 + r() * 28, dp = 16 + r() * 22, old = W.map.theme === 'paris' || W.map.theme === 'london';
     T = { x, z, a: (ring ? a : core.a) + (r() < 0.8 ? 0 : r()), h, seed: r(), style: old || r() < 0.4 ? 1 : 2 };
-    put('box', 0, 0, 0, w, h, dp);
+    if (isMiami) T.style = 0; // dim warm rooms between slab edges, like the towers above them
+    put('box', 0, 0, 0, w, h, dp, isMiami ? 11 : 0);
     if (old) { put('mansard', 0, h, 0, w, 3.5 + r() * 3, dp, 1); put('box', w * 0.28, h + 2, 0, 2, 4.5, 3, 1); }
     else if (r() < 0.4) put('box', (r() - 0.5) * w * 0.5, h, 0, w * 0.3, 3, dp * 0.4, 1);
   }
@@ -595,13 +751,13 @@ function buildSkyline(scene) {
   // Waterfront far-shore skyline clusters queued by cities.js (skylineAcross):
   // real photographed facades, varied architectural silhouettes, podiums, spires & water tanks — ZERO extra draw calls!
   if (W.farShores && W.farShores.length) {
-    const isMiami = W.map.theme === 'miami';
     const oldMix = { london: 0.45, paris: 0.8, rio: 0.25, miami: 0.12, sf: 0.35 }[W.map.theme] || 0.25;
     for (const sh of W.farShores) {
       if (isNyc) {
         buildNycWaterfront(sh);
         continue;
       }
+      if (isMiami) { buildMiamiWaterfront(sh, W.farShores.indexOf(sh)); continue; }
       const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = -Math.sin(sh.a);
       // 26 staggered towers across 3 depth rows (front mid-rise + midtown high-rise + supertall peak)
       for (let k = 0; k < 26; k++) {
@@ -612,9 +768,9 @@ function buildSkyline(scene) {
         const vOff = row === 2 ? -76 - sr() * 34 : row === 1 ? -38 - sr() * 28 : -4 - sr() * 22;
         const [wx, wz] = onQuay(sh, uOff, vOff);
         const tall = Math.pow(sr(), row === 2 ? 0.85 : row === 1 ? 1.15 : 1.55);
-        const hMul = isMiami ? 1.38 : 1.16;
+        const hMul = 1.16;
         const h = ((row === 2 ? 120 : row === 1 ? 74 : 40) + tall * Math.min(cfg.top * (row === 2 ? 1.12 : row === 1 ? 0.82 : 0.54), row === 2 ? 255 : row === 1 ? 175 : 115)) * hMul;
-        const w = (20 + sr() * 20) * (isMiami ? 1.16 : 1.0), d = 17 + sr() * 17;
+        const w = 20 + sr() * 20, d = 17 + sr() * 17;
         const style = sr() < oldMix ? 1 : sr() < 0.42 ? 0 : sr() < 0.76 ? 2 : 3;
         T = { x: wx, z: wz, a: -sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
@@ -657,8 +813,9 @@ function buildSkyline(scene) {
     }
   }
 
-  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) }, uNyc: { value: isNyc ? 1 : 0 } }, FAR_U);
-  const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true } });
+  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) }, uNyc: { value: isNyc ? 1 : 0 }, uMi: { value: isMiami ? 1 : 0 } }, FAR_U);
+  const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true },
+    defines: isNyc || isMiami ? { FAR_CUT: 1 } : {} }); // discard costs early depth rejection, so only the maps that cut shapes get it
   const o = new THREE.Object3D();
   const towers = new THREE.Group(); towers.count = 0;
   for (const k in shapes) {

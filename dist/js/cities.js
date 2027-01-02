@@ -139,7 +139,8 @@ const CITIES = {
       for (let s = L * 0.02; s < L * 0.225; s += 27, k++) { const t = landmark(scene, M, s + 13, WALK + 9); decoHotel(t, k); t.done(); }
       beach(scene, M, L * 0.015, L * 0.23, -1);
       for (let s = L * 0.04; s < L * 0.22; s += 130) put(lifeguard, s / L, -27);
-      skylineAcross(put, [0.49, 0.54, 0.59], 1, 210); skylineAcross(put, [0.12], -1, 520);
+      skylineAcross(put, [0.49, 0.54, 0.59], 1, 300); skylineAcross(put, [0.12], -1, 520);
+      skylineAcross(put, [0.47, 0.61], -1, 390); // Brickell across the other side of the causeway
     },
   },
 };

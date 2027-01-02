@@ -144,7 +144,7 @@ function seaMaterial() {
   const city = W.map.city || '';
   const rc1 = city === 'miami' ? new THREE.Color(0.22, 0.96, 0.92) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(0.18, 0.88, 1.0) : new THREE.Color(1.0, 0.72, 0.36);
   const rc2 = city === 'miami' ? new THREE.Color(1.0, 0.28, 0.68) : (city === 'tokyo' || city === 'hongkong') ? new THREE.Color(1.0, 0.22, 0.62) : new THREE.Color(0.48, 0.74, 1.0);
-  const nycQuays = city === 'nyc' ? W.farShores : null;
+  const nycQuays = city === 'nyc' || city === 'miami' ? W.farShores : null; // lit shores the water mirrors
   const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
   if (nycQuays?.length) {
     uniforms.uQuays = { value: nycQuays.map(sh => new THREE.Vector2(
@@ -154,7 +154,7 @@ function seaMaterial() {
   Object.assign(uniforms, { uTime: LIFE.u.uTime, uTop: sky.uTop, uMid: sky.uMid, uHor: sky.uHor, uSun: sky.uSun, uSunDir: sky.uSunDir, uNight: sky.uNight, uWave: { value: coastTexture('wave') }, uRC1: { value: rc1 }, uRC2: { value: rc2 } });
   Object.assign(uniforms, PHOTO_SKY);
   return new THREE.ShaderMaterial({ fog: true, uniforms,
-    defines: nycQuays?.length ? { NYC_QUAYS: nycQuays.length } : {},
+    defines: nycQuays?.length ? Object.assign({ NYC_QUAYS: nycQuays.length }, city === 'miami' ? { MIAMI_BAY: 1 } : {}) : {},
     vertexShader: `varying vec3 vW;
     #include <fog_pars_vertex>
     void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
@@ -215,11 +215,28 @@ function seaMaterial() {
         float wide=smoothstep(0.52,0.84,sn(vec2(across*0.085,float(i)*4.2)));
         float thin=smoothstep(0.66,0.90,sn(vec2(across*0.27,float(i)*9.1+3.0)));
         float hue=sn(vec2(across*0.047+float(i)*13.0,2.5));
+        #ifdef MIAMI_BAY
+        vec3 neon=mix(vec3(0.85,0.06,0.42),vec3(0.30,0.08,0.80),smoothstep(0.34,0.46,hue));
+        neon=mix(neon,vec3(0.02,0.58,0.66),smoothstep(0.52,0.62,hue));
+        neon=mix(neon,vec3(0.80,0.48,0.24),smoothstep(0.70,0.80,hue));
+        quayLight+=neon*quay*(wide*1.25+thin*1.1);
+        #else
         vec3 tint=mix(vec3(0.62,0.31,0.09),vec3(0.62,0.56,0.44),smoothstep(0.40,0.52,hue));
         tint=mix(tint,vec3(0.16,0.34,0.70),smoothstep(0.60,0.70,hue));
         quayLight+=tint*quay*(wide+thin*0.9+0.05);
+        #endif
       }
+      #ifdef MIAMI_BAY
+      // dusk water holds the violet sky; the towers break up in it as short bright dashes
+      float dash=smoothstep(0.30,0.72,sn(vec2(atan(eyeRay.y,eyeRay.x)*90.0+ripple*3.0,dist*0.16+ripple*2.2-uTime*0.7)));
+      // the rest of the far bank leaves a fainter scatter of the same colours
+      float az=atan(eyeRay.y,eyeRay.x)+ripple*0.018;
+      vec3 bank=mix(vec3(0.80,0.06,0.40),vec3(0.05,0.50,0.70),smoothstep(0.42,0.60,sn(vec2(az*11.0,8.3))));
+      quayLight+=bank*smoothstep(0.62,0.90,sn(vec2(az*46.0,5.1)))*0.42*smoothstep(40.0,120.0,dist);
+      c=c*mix(vec3(1.0),vec3(0.46,0.34,0.62),uNight)+quayLight*(0.12+1.25*dash)*(0.35+0.65*f)*uNight;
+      #else
       c=c*mix(1.0,0.60,uNight)+quayLight*(0.18+0.82*broken)*(0.2+0.8*f)*uNight;
+      #endif
       #else
       // Shimmering organic vertical reflection columns under distant skyscrapers, neon crowns & quay lamps
       // (separated by dark water troughs with a soft shoulder so grazing angles never blow out milky white)
