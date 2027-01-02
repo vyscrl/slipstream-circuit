@@ -23,7 +23,17 @@ const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (i
 let prKept = 1.1; try { prKept = clamp(+localStorage.getItem('visceralPr') || 1.1, 1, 2); } catch (e) {}
 let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, prKept, window.devicePixelRatio || 1) : prMax;
 let post = null;
-function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+const viewportSize = new THREE.Vector2();
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.getSize(viewportSize);
+  if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+  if (viewportSize.x !== w || viewportSize.y !== h) renderer.setSize(w, h, false);
+  if (post) post.size(w * pr, h * pr);
+  if (W.map && W.map.canyon && CY.refl) CY.refl.size(w * Math.min(pr, 1.5), h * Math.min(pr, 1.5));
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
 addEventListener('resize', () => { probeRatio = 0; tried = null; held = 0; prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
 // ask for the chosen car and its cabin before the street asks for its own files, so the menu is not kept waiting behind them

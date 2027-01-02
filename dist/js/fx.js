@@ -371,7 +371,7 @@ class Post {
   size(w, h) {
     if (!this.ok) return; w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
     const gl2 = this.r.capabilities.isWebGL2;
-    ['rt', 'bA', 'bB', 'stA', 'stB', 'atm', 'rays'].forEach(k => { if (this[k]) (Array.isArray(this[k]) ? this[k] : [this[k]]).forEach(x => x.dispose()); });
+    if (this.rt) this.rt.dispose();
     // the stencil bit is unused: asking for it is how r128 gives 24-bit depth instead of 16, which z-fought anything a few cm apart past 20 m
     const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: true };
     // the same 24 bits, readable: the contact shade works from them
@@ -379,10 +379,22 @@ class Post {
     this.rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, opt) : new THREE.WebGLRenderTarget(w, h, opt);
     if (this.rt.samples !== undefined && gl2) this.rt.samples = this.samples;
     const scale = softEffectScale(w, h), effectW = w * scale | 0, effectH = h * scale | 0;
-    this.bA = []; this.bB = [];
+    if (effectW === this.effectW && effectH === this.effectH) return;
+    this.effectW = effectW; this.effectH = effectH;
     const o2 = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
-    for (let i = 0; i < BLOOM_LEVELS.length; i++) { const bw = Math.max(2, effectW >> (i + 1)), bh = Math.max(2, effectH >> (i + 1)); this.bA.push(new THREE.WebGLRenderTarget(bw, bh, o2)); this.bB.push(new THREE.WebGLRenderTarget(bw, bh, o2)); }
-    for (const k of ['stA', 'stB', 'atm', 'rays']) this[k] = new THREE.WebGLRenderTarget(Math.max(2, effectW >> 2), Math.max(2, effectH >> 2), o2);
+    // Above the effects budget, changes to scene resolution often leave these dimensions alone.
+    const target = (buffer, w, h) => {
+      if (!buffer) return new THREE.WebGLRenderTarget(w, h, o2);
+      buffer.setSize(w, h);
+      return buffer;
+    };
+    this.bA = this.bA || []; this.bB = this.bB || [];
+    for (let i = 0; i < BLOOM_LEVELS.length; i++) {
+      const bw = Math.max(2, effectW >> (i + 1)), bh = Math.max(2, effectH >> (i + 1));
+      this.bA[i] = target(this.bA[i], bw, bh);
+      this.bB[i] = target(this.bB[i], bw, bh);
+    }
+    for (const k of ['stA', 'stB', 'atm', 'rays']) this[k] = target(this[k], Math.max(2, effectW >> 2), Math.max(2, effectH >> 2));
   }
   occlusion(scene, camera, layer) {
     const r = this.r, w = Math.max(2, Math.min(960, this.w >> 1)), h = Math.max(2, Math.round(w * this.h / this.w));
