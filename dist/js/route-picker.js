@@ -7,7 +7,7 @@ let pendingRoute = null; // a route picked in the menu and not yet loaded
 
 // what each map is known for, matching what its builder actually puts on the road
 const ROUTE_SIGHTS = {
-  passosera: ['Golden forest mist', 'W-beam mountain guardrails', 'Stone rock-shelter galleries', 'Alpine ridges'],
+  passosera: ['Golden forest mist', 'W-beam mountain guardrails', 'Stone rock-shelter galleries', 'Lakeside villages'],
   rio: ['Christ the Redeemer', 'Sugarloaf', 'Lapa Arches', 'Copacabana beach'],
   tokyo: ['Tokyo Tower', 'Shibuya scramble', 'Kabukicho gate', 'Stacked expressways'],
   nyc: ['Times Square', 'Empire State', 'Chrysler Building', 'Brooklyn Bridge'],
