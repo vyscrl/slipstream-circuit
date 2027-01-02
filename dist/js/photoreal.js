@@ -184,28 +184,35 @@ void main(){
     c=mix(p, cloud*uTint, uTintK)*uGain;
   }
   if(uEnv<0.5){
-    // sun, or a cratered moon once it is dark
+    // sun, or a cratered moon with soft atmospheric corona once it is dark
     float moon=smoothstep(0.7,0.95,uNight), disc=smoothstep(mix(0.99988,0.99982,moon),mix(0.99994,0.99986,moon),sd);
     vec3 side=normalize(cross(uSunDir,vec3(0.0,1.0,0.0))); vec2 face=vec2(dot(d,side),dot(d,cross(side,uSunDir)))*55.0;
     float sea=texture2D(uNoise,face*0.11+0.3).r;
     c+=mix(uSun*24.0*uDisc*disc, vec3(0.95,0.97,1.0)*disc*(0.35+1.3*smoothstep(0.3,0.62,sea))*uStars, moon);
-    c+=mix(uSun*0.5*uDisc*(pow(sd,900.0)*1.5+pow(sd,60.0)*0.12), vec3(0.45,0.52,0.7)*uStars*(pow(sd,2600.0)*0.16+pow(sd,300.0)*0.035), moon);
-    if(h>0.03 && uStars>0.0){ // stars, hidden by anything bright
-      vec2 sg=d.xz/(h+0.4)*210.0; float sr=h21(floor(sg)), big=h21(floor(sg)+7.0);
-      float star=step(0.991,sr)*smoothstep(0.32,0.0,length(fract(sg)-0.5))*(0.25+1.1*big*big*big)*(0.75+0.25*sin(uTime*2.3+sr*90.0));
-      c+=vec3(0.85,0.92,1.0)*star*uStars*smoothstep(0.05,0.4,h)*(1.0-smoothstep(0.5,1.5,cloud))*0.55;
+    c+=mix(uSun*0.5*uDisc*(pow(sd,900.0)*1.5+pow(sd,60.0)*0.12), vec3(0.45,0.56,0.82)*uStars*(pow(sd,2400.0)*0.22+pow(sd,280.0)*0.048+pow(sd,48.0)*0.014*(1.0-smoothstep(0.6,1.6,cloud))), moon);
+    if(h>0.03 && uStars>0.0){ // pinpoint stars with subtle color-temp tint, hidden by bright clouds
+      vec2 sg=d.xz/(h+0.4)*210.0; vec2 sc=floor(sg); float sr=h21(sc), big=h21(sc+7.0), temp=h21(sc+19.0);
+      vec3 scol=mix(vec3(1.0,0.88,0.74),vec3(0.76,0.88,1.0),temp);
+      float star=step(0.990,sr)*smoothstep(0.28,0.0,length(fract(sg)-0.5))*(0.25+1.25*big*big*big)*(0.78+0.22*sin(uTime*2.3+sr*90.0));
+      c+=scol*star*uStars*smoothstep(0.05,0.38,h)*(1.0-smoothstep(0.45,1.4,cloud))*0.62;
     }
   } else c=min(c,vec3(uGain*7.0+0.02)); // the sun itself is the directional light
   float up=max(h,0.0);
+  // Subtle zenith Rayleigh richness at dusk/night without shifting horizon fog seam
+  float zenith=smoothstep(0.18,0.88,up);
+  c=mix(c, c*mix(vec3(1.0),vec3(0.86,0.92,1.12),uNight*0.42), zenith);
   // Long paths through humid air lose cloud contrast. The warm forward lobe stays close to the sun.
   float horizon = exp(-up * mix(15.0, 23.0, uNight));
   float forward = pow(max(sd, 0.0), 5.0) * (1.0 - uNight);
   vec3 haze = uHor + uSun * (0.014 * forward);
   c = mix(c, haze, horizon * mix(0.78, 0.54, uNight));
-  c+=uGlow*(exp(-up*9.0)*0.6+exp(-up*2.6)*0.4)*(0.55+0.45*min(cloud,2.0)); // the city lights the air and the undersides
+  // Cloud undersides catch warm city bounce; thinner sky above keeps darker blue-hour contrast
+  float cMask=smoothstep(0.12,0.85,cloud);
+  c+=uGlow*(exp(-up*9.0)*0.6+exp(-up*2.6)*0.4)*(0.44+0.56*mix(0.35,min(cloud,2.0),cMask));
   c+=vec3(0.5,0.55,0.75)*uFlash*(0.25+0.5*cloud);
   if(h<0.0) c=mix(uHor,uHor*0.35,smoothstep(0.0,0.3,-h));
-  c+=c*(h21(gl_FragCoord.xy)-0.5)*0.02;
+  // Triangular-like dither removes subtle 8-bit sky gradient banding
+  c+=(h21(gl_FragCoord.xy)+h21(gl_FragCoord.xy+17.13)-1.0)*(0.0022+max(c.r,max(c.g,c.b))*0.012);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>

@@ -235,6 +235,33 @@ function buildRoadFurniture(scene) {
   buildLanePaint(scene);
   buildCurveChevrons(scene);
   buildDelineators(scene);
+  buildRoadStuds(scene);
+}
+
+// Raised retroreflective cat's-eye road studs (white lane dividers, amber edges) inspired by Strada/src/road-detail.js (1 InstancedMesh draw)
+function buildRoadStuds(scene) {
+  if (!W || !W.L) return;
+  const lanes = [-3.5, 0, 3.5], edges = [-(ROAD_HALF - 0.18), ROAD_HALF - 0.18];
+  const white = C(0xc2cde6), amber = C(0xd98422);
+  const items = [];
+  for (let s = 12; s < W.L - 12; s += 16) {
+    if (goldenGate(s, 6)) continue;
+    for (const l of lanes) { const q = posAt(s, l); items.push([q.x, q.z, Math.atan2(-q.tx, -q.tz), white]); }
+    for (const l of edges) { const q = posAt(s, l); items.push([q.x, q.z, Math.atan2(-q.tx, -q.tz), amber]); }
+  }
+  if (!items.length) return;
+  const geo = new THREE.BoxGeometry(0.11, 0.022, 0.13);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
+  const im = new THREE.InstancedMesh(geo, mat, items.length);
+  const o = new THREE.Object3D();
+  items.forEach(([x, z, yaw, col], i) => {
+    o.position.set(x, 0.014, z); o.rotation.set(0, yaw, 0); o.updateMatrix();
+    im.setMatrixAt(i, o.matrix); im.setColorAt(i, col);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  im.frustumCulled = false;
+  scene.add(im);
 }
 
 // High-speed optical flow: reflective yellow/black chevron curve boards along the outer shoulder of bends (2 InstancedMesh draws total)
