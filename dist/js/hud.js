@@ -151,14 +151,10 @@ body.fp #drift{bottom:auto;top:19%}
     // Ultra-slim outer nitro charge rail
     x.lineWidth = 3.2; x.strokeStyle = boostOn ? '#8ff6ff' : 'rgba(255,156,96,.85)';
     x.beginPath(); x.arc(c, c, 128, A0, A0 + SWEEP * clamp(v.nitro, 0.002, 1)); x.stroke();
-    // Crisp tapered analog needle (matches v2_3.jpg / v1_1.jpg translucent motorsport cluster)
+    // tapered needle from inside the numerals to the rim, so it never crosses the speed in the middle
     const ca = Math.cos(aNow), sa = Math.sin(aNow), px = -sa, py = ca;
-    x.fillStyle = 'rgba(0,0,0,.5)';
-    x.beginPath(); x.moveTo(c + ca * 116 + 2, c + sa * 116 + 2); x.lineTo(c + px * 2.8 + 2, c + py * 2.8 + 2); x.lineTo(c - ca * 16 + 2, c - sa * 16 + 2); x.lineTo(c - px * 2.8 + 2, c - py * 2.8 + 2); x.closePath(); x.fill();
-    x.fillStyle = lim ? '#ff3a54' : '#ffffff';
-    x.beginPath(); x.moveTo(c + ca * 116, c + sa * 116); x.lineTo(c + px * 2.6, c + py * 2.6); x.lineTo(c - ca * 16, c - sa * 16); x.lineTo(c - px * 2.6, c - py * 2.6); x.closePath(); x.fill();
-    x.fillStyle = lim ? '#ff3a54' : '#ff684a';
-    x.beginPath(); x.arc(c, c, 5.2, 0, TAU); x.fill();
+    const needle = (d, color) => { x.fillStyle = color; x.beginPath(); x.moveTo(c + ca * 116 + d, c + sa * 116 + d); x.lineTo(c + ca * 70 + px * 2.6 + d, c + sa * 70 + py * 2.6 + d); x.lineTo(c + ca * 70 - px * 2.6 + d, c + sa * 70 - py * 2.6 + d); x.closePath(); x.fill(); };
+    needle(2, 'rgba(0,0,0,.5)'); needle(0, lim ? '#ff3a54' : '#ffffff');
     // Clean bare digital speed & gear numerals (zero boxy gear border)
     x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     const put = (t, y, color) => { x.fillStyle = 'rgba(0,0,0,.68)'; x.fillText(t, c + 1.8, y + 2); x.fillStyle = color; x.fillText(t, c, y); };
