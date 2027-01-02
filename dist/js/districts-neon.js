@@ -7,7 +7,7 @@ const NEON = (() => {
   const rot = (x, y, z) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
   const wrapD = d => d - Math.round(d / W.L) * W.L;
 
-  function atlas(w, h, draw) { return canvasTex(w, h, draw, { repeat: false, aniso: 8 }); }
+  function atlas(w, h, draw) { return canvasTex(w, h, draw, { repeat: false, aniso: 16 }); }
   // remap a plane's 0..1 uv into a cell [u0, v0, du, dv] measured in canvas space (v0 from the top)
   function uvCell(g, [u, v, du, dv]) {
     const a = g.attributes.uv;
@@ -500,7 +500,7 @@ defineDistrict('canyon', api => {
 defineDistrict('miami', api => {
   const { lin, flat, plane, busy } = NEON, L = W.L, r = localRand(30505), col = NEON.collector(api);
   const halo = NEON.haloMat(NEON.spotTex());
-  const CORAL = flat(1.85, 0.28, 0.62), AQUA = flat(0.18, 1.65, 1.48), GOLD = flat(1.75, 1.15, 0.32), IRON = lin('#202630');
+  const CORAL = flat(1.48, 0.24, 0.56), AQUA = flat(0.16, 1.38, 1.28), GOLD = flat(1.45, 0.96, 0.28), IRON = lin('#202630');
   const PAL = [CORAL, AQUA, GOLD], sites = NEON.sites();
   // MacArthur Causeway coastal bollards & alternating coral/aqua edge light strips
   for (let s = L * 0.452; s < L * 0.628; s += 16) {
@@ -508,8 +508,20 @@ defineDistrict('miami', api => {
     for (const sg of [-1, 1]) {
       p.box('solid', IRON, 0.22, 1.15, 0.22, sg * 11.4, 0.58, 0);
       p.box('glow', c, 0.28, 0.24, 0.28, sg * 11.4, 1.18, 0);
-      p.put('halo', p.place(plane(1.8, 1.8), sg * 11.4, 1.18, -0.05, 0, Math.PI, 0), c.clone().multiplyScalar(0.11));
+      p.put('halo', p.place(plane(1.6, 1.6), sg * 11.4, 1.18, -0.05, 0, Math.PI, 0), c.clone().multiplyScalar(0.095));
     }
+  }
+  // Brickell & Collins Ave sleek Art Deco neon portal arches (zero extra draw calls via col)
+  for (const [idx, f] of [0.28, 0.36, 0.70, 0.80].entries()) {
+    const p = col.at(L * f), c = PAL[idx % 2], c2 = PAL[(idx + 1) % 2];
+    for (const sg of [-1, 1]) {
+      p.box('solid', IRON, 0.46, 10.6, 0.52, sg * 12.6, 5.3, 0);
+      p.box('glow', c, 0.14, 9.2, 0.16, sg * 12.32, 5.4, -0.22);
+    }
+    p.box('solid', IRON, 25.8, 0.68, 0.62, 0, 10.6, 0);
+    p.box('glow', c, 24.8, 0.14, 0.14, 0, 10.22, -0.32);
+    p.box('glow', c2, 24.8, 0.14, 0.14, 0, 10.98, -0.32);
+    p.put('halo', p.place(plane(24.0, 2.2), 0, 10.6, -0.45, 0, Math.PI, 0), c.clone().multiplyScalar(0.075));
   }
   // Brickell & Collins Ave vertical Art Deco neon fin blades bolted cleanly to facades
   let n = 0;
@@ -524,7 +536,7 @@ defineDistrict('miami', api => {
     p.box('solid', IRON, 0.55, h + 0.4, 0.34, x, y, 0);
     p.box('glow', c, 0.14, h, 0.42, x - sg * 0.18, y, 0);
     for (const dy of [h * 0.36, -h * 0.36]) p.box('solid', IRON, 1.8, 0.12, 0.12, x + sg * 0.9, y + dy, 0);
-    p.put('halo', p.place(plane(3.2, h * 1.25), x - sg * 0.3, y, -0.22, 0, Math.PI, 0), c.clone().multiplyScalar(0.08));
+    p.put('halo', p.place(plane(3.0, h * 1.2), x - sg * 0.3, y, -0.22, 0, Math.PI, 0), c.clone().multiplyScalar(0.07));
   }
   col.finish({ halo });
 });

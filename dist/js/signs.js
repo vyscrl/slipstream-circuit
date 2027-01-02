@@ -171,9 +171,17 @@ streetSigns = function (scene, M) {
 
 // ---------- kerbside plates and lane paint ----------
 const PLATES = [
-  (x, w) => { // speed limit
-    x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 4, 0, TAU); x.fill(); x.strokeStyle = '#c8102e'; x.lineWidth = 30; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 22, 0, TAU); x.stroke();
-    x.fillStyle = '#111'; x.font = `900 112px ${ROAD_FONT}`; x.fillText('65', w / 2, w / 2 + 6);
+  (x, w, city) => { // speed limit (authentic US MUTCD plate in NYC/Miami/SF, circular elsewhere)
+    if (city === 'nyc' || city === 'miami' || city === 'sf') {
+      const lim = city === 'nyc' ? '45' : '55';
+      x.fillStyle = '#f4f4ee'; roundRect(x, 22, 6, w - 44, w - 12, 16); x.fill();
+      x.strokeStyle = '#141414'; x.lineWidth = 8; roundRect(x, 30, 14, w - 60, w - 28, 12); x.stroke();
+      x.fillStyle = '#141414'; x.font = `800 38px ${ROAD_FONT}`; x.fillText('SPEED', w / 2, 58); x.fillText('LIMIT', w / 2, 98);
+      x.font = `900 118px ${ROAD_FONT}`; x.fillText(lim, w / 2, 182);
+    } else {
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 4, 0, TAU); x.fill(); x.strokeStyle = '#c8102e'; x.lineWidth = 30; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 22, 0, TAU); x.stroke();
+      x.fillStyle = '#111'; x.font = `900 112px ${ROAD_FONT}`; x.fillText('65', w / 2, w / 2 + 6);
+    }
   },
   (x, w) => { // speed camera
     x.fillStyle = '#f7c81e'; roundRect(x, 6, 6, w - 12, w - 12, 20); x.fill(); plateFrame(x, w, w, 14, 14, '#14120c', 8);
@@ -184,16 +192,24 @@ const PLATES = [
     x.save(); x.translate(w / 2, w / 2); x.rotate(Math.PI / 4); x.fillStyle = '#f7c81e'; roundRect(x, -84, -84, 168, 168, 14); x.fill(); x.strokeStyle = '#14120c'; x.lineWidth = 8; roundRect(x, -72, -72, 144, 144, 8); x.stroke(); x.restore();
     arrow(x, 112, 128, 52, 0, '#14120c'); x.strokeStyle = '#14120c'; x.lineWidth = 20; x.beginPath(); x.moveTo(176, 180); x.quadraticCurveTo(160, 130, 116, 112); x.stroke();
   },
-  (x, w) => { // no stopping
-    x.fillStyle = '#1b4f9c'; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 6, 0, TAU); x.fill(); x.strokeStyle = '#c8102e'; x.lineWidth = 24; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 18, 0, TAU); x.stroke();
-    x.beginPath(); x.moveTo(56, 56); x.lineTo(200, 200); x.moveTo(200, 56); x.lineTo(56, 200); x.stroke();
+  (x, w, city) => { // no stopping (authentic white/red US plate in NYC/Miami/SF, blue circle elsewhere)
+    if (city === 'nyc' || city === 'miami' || city === 'sf') {
+      x.fillStyle = '#f4f4ee'; roundRect(x, 22, 6, w - 44, w - 12, 16); x.fill();
+      x.strokeStyle = '#c8102e'; x.lineWidth = 9; roundRect(x, 30, 14, w - 60, w - 28, 12); x.stroke();
+      x.fillStyle = '#c8102e'; x.fillRect(36, 20, w - 72, 58);
+      x.fillStyle = '#fff'; x.font = `900 44px ${ROAD_FONT}`; x.fillText('NO', w / 2, 52);
+      x.fillStyle = '#c8102e'; x.font = `900 34px ${ROAD_FONT}`; x.fillText('STOPPING', w / 2, 126); x.fillText('ANY', w / 2, 170); x.fillText('TIME', w / 2, 210);
+    } else {
+      x.fillStyle = '#1b4f9c'; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 6, 0, TAU); x.fill(); x.strokeStyle = '#c8102e'; x.lineWidth = 24; x.beginPath(); x.arc(w / 2, w / 2, w / 2 - 18, 0, TAU); x.stroke();
+      x.beginPath(); x.moveTo(56, 56); x.lineTo(200, 200); x.moveTo(200, 56); x.lineTo(56, 200); x.stroke();
+    }
   },
 ];
 
 function buildRoadFurniture(scene) {
-  const o = new THREE.Object3D(), r = localRand(3131);
+  const o = new THREE.Object3D(), r = localRand(3131), city = W.map.city;
   const faces = PLATES.map(draw => roadSheet(canvasTex(512, 512, (x, w, h) => {
-    x.save(); x.scale(2, 2); x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, 256, 256); x.restore();
+    x.save(); x.scale(2, 2); x.textAlign = 'center'; x.textBaseline = 'middle'; draw(x, 256, city); x.restore();
     x.globalCompositeOperation = 'source-atop';
     signWear(x, 0, 0, w, h, 61);
   }, { repeat: false, aniso: 16 }), { alphaTest: 0.5 }));

@@ -292,7 +292,7 @@ const MODEL_LAMPS = {
   gt86: ['part_2', ''], supra: ['part_16 glass_54_29 glass_58_46', 'head_55_32'], m2: ['part_0', 'head_14_1'],
   m3e30: ['glass_12_7', 'glass_8_14 glass_12_19'], m3e36: ['tail_10_7', 'head_10_0 part_1'], m340i: ['glass_11_6', ''], m3f80: ['glass_7_14', ''],
   c63: ['glass_7_28 part_30', 'part_26'], a45: ['part_0 part_6', 'part_2'], e63: ['tail_15_16', 'head_16_12'], amggt: ['part_9 part_28', 'part_12 part_15'],
-  amggtr: ['part_4 part_5', 'part_10'], amgbs: ['part_6', ''], c8: ['tail_10_16 tail_12_18 part_17', 'head_10_13 part_12'], c8dh: ['glass_51_8', ''],
+  amggtr: ['part_4 part_5', 'part_10'], amgbs: ['part_6', 'part_5'], c8: ['tail_10_16 tail_12_18 part_17', 'head_10_13 part_12'], c8dh: ['glass_51_8', ''],
   p1: ['part_20', ''], m570: ['part_18', 'part_21'], huracanf: ['part_25 part_37', 'head_8_32 part_34'], aventador: ['part_8 part_9 part_10', 'glass_11_32 part_30'],
   countach: ['part_14', 'part_12'], gallardo: ['glass_9_8 part_17', 'head_17_10 part_13'], sian: ['tail_12_20 tail_15_21 tail_16_25', 'head_10_23 part_22'],
   p911: ['', 'glass_6_7 glass_5_8'], p930: ['glass_12_5 glass_12_6', ''], gt3: ['glass_23_44', 'part_46 head_26_47'], r34: ['part_2', 'glass_8_1'],
@@ -427,7 +427,8 @@ function attachModel(car, S) {
           m.emissiveMap = m.emissiveMap || m.map; m.emissive = C(tail ? 0xff0a04 : 0xdfeaff); m.emissiveIntensity = tail ? 0.6 : 0.25; // while driving, the brake lights set their own
           (tail ? car.modelTail : car.modelHead).push(m);
         }
-        else if (M_.id === 'amgbs' && name === 'part_5') m = new THREE.MeshPhysicalMaterial({ name, color: C(0x070a0f), metalness: 0, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.85, emissive: C(0x000000), emissiveIntensity: 0 });
+        else if (M_.id === 'amgbs' && name === 'part_2') m = new THREE.MeshPhysicalMaterial({ name, color: C(0x06090e), metalness: 0.08, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.85, emissive: C(0x000000), emissiveIntensity: 0 });
+        else if (M_.id === 'amgbs' && name === 'part_14') m = new THREE.MeshStandardMaterial({ name, color: C(0x161a20), metalness: 0.1, roughness: 0.65, envMapIntensity: 0.35, emissive: C(0x000000), emissiveIntensity: 0 });
         else if (role === 'tyre') { if (!m.map) m.color = C(0x0a0a0b); m.metalness = 0; m.roughness = 0.86; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0.22; }
         else if (/glass|windshield|window/i.test(name)) m = new THREE.MeshPhysicalMaterial({ name, color: C(m.map ? 0x4a5660 : 0x05080b), map: m.map, normalMap: m.normalMap, alphaTest: m.alphaTest, metalness: 0, roughness: 0.01, reflectivity: 0.55, clearcoat: 1, clearcoatRoughness: 0, transparent: true, opacity: M_.own ? 0.34 : 0.72, depthWrite: false, envMapIntensity: 1.5, side: THREE.DoubleSide });
         else if (/tire|tyre|rubber|pneu/i.test(name)) { m.color = m.map ? m.color : C(0x0b0b0c); m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.3; }

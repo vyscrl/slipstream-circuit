@@ -17,7 +17,9 @@ const PR_MIN = 0.65;
 const ultra = () => QS.get('q') === 'ultra' || OPT.quality === 'ultra';
 const pixelCap = () => { if (ultra()) return Math.min(3.5, Math.sqrt(12.3e6 / (innerWidth * innerHeight))); // 7x the pixels of AUTO, drawn above screen size and scaled down
   const [budget, top] = QS.get('q') === 'low' || OPT.quality === 'smooth' ? [1.1e6, 1] : OPT.quality === 'sharp' ? [5.6e6, 2] : [3.2e6, 1.5]; return Math.max(PR_MIN, Math.min(window.devicePixelRatio || 1, top, Math.sqrt(budget / (innerWidth * innerHeight)))); };
-let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, 1.1) : prMax; // Auto climbs from here: dropping from the top stutters the first seconds
+// Auto starts where it last held 60, or at 1.1 the first time: dropping from the top stutters the first seconds
+let prKept = 1.1; try { prKept = clamp(+localStorage.getItem('visceralPr') || 1.1, 1, 2); } catch (e) {}
+let prMax = pixelCap(), pr = OPT.quality === 'auto' ? Math.min(prMax, prKept) : prMax;
 let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
@@ -575,7 +577,11 @@ function frame(now) {
     } else if ((pr < prMax || (!smooth && (lean || (post && !msaa)))) && (ms < 11.5 || (ms < 17.0 && ++calm >= backoff))) {
       if (pr < prMax) { pr = Math.min(prMax, pr + 0.1); resize(); } else if (lean) lean = false; else post.setSamples(2);
       probing = true; calm = 0;
-    } else probing = false;
+    } else {
+      probing = false;
+      // a window that held 60 without a change is a resolution worth starting from next time
+      if (OPT.quality === 'auto' && ms <= 17.3 && Math.abs(pr - prKept) > 0.05) { prKept = pr; try { localStorage.setItem('visceralPr', pr.toFixed(2)); } catch (e) {} }
+    }
     // and after a long stretch without a slow one, the extras come back, waiting twice as long each time
     if (ms > 17.3) { slow++; steady = 0; } else { slow = Math.max(0, slow - 0.25); if (bare && !smooth && ++steady >= bareWait) { bare = false; steady = 0; bareWait *= 2; } }
   }

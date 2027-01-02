@@ -35,6 +35,9 @@ function roadBodyMaterial(cabin, art) {
     shader.fragmentShader = varyings + shader.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float isGlass = step(vFinish.x, 0.1) * step(0.8, vFinish.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.018, 0.026), isGlass);`)
       .replace('#include <emissivemap_fragment>', art
         ? 'float lampArt = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); totalEmissiveRadiance += vLamps * (0.1 + 1.6 * lampArt * lampArt);'
         : 'totalEmissiveRadiance += vLamps;');
@@ -197,6 +200,8 @@ class RoadFleet {
     } else if (name === 'van') {
       paint.envMapIntensity = 0.92;
       paint.color.setRGB(0.90, 0.91, 0.93);
+    } else if (name === 'urus') {
+      paint.envMapIntensity = 2.05;
     }
     if (map) paint.map = map;
     paint.side = THREE.DoubleSide; // the source panels are single sheets with either winding
