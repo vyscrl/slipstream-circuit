@@ -2,6 +2,8 @@
 // ---------- damp night asphalt: a wet baseline after dark, and lamps drawn out into long streaks ----------
 // Loaded after canyon.js and before main.js, which builds the road materials. Off in Performance quality.
 const DAMP = { value: 0 }; // 0 by day or in Performance, 1 at full night
+// where the player's car is (xy) and faces (zw), and how hard it is throwing water
+const TRAIL = { uTrailCar: { value: new THREE.Vector4(0, 0, 0, 1) }, uTrailK: { value: 0 } };
 
 // A few surfaces shade to NaN. The mirror's small mips spread one such pixel into a block, and min(NaN, cap)
 // comes out as the cap: a blocky white sheet across the road. Every read of the mirror goes through this.
@@ -36,7 +38,8 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
   mat.onBeforeCompile = sh => {
     compile(sh);
     sh.uniforms.uDamp = DAMP;
-    sh.fragmentShader = 'uniform float uDamp;\n' + sh.fragmentShader
+    Object.assign(sh.uniforms, TRAIL);
+    sh.fragmentShader = 'uniform float uDamp, uTrailK;\nuniform vec4 uTrailCar;\n' + sh.fragmentShader
       // water darkens asphalt a little, so the lights on it stand out; lane paint is lifted instead, or it drowns in the black
       .replace('#include <lights_physical_fragment>', 'float lane = smoothstep(0.1, 0.28, diffuseColor.r / (mix(1.0, 0.68, uSurfaceWet) * mix(1.0, 0.7, water)));\nfloat soak = vnz(vRW.xz * vec2(0.55, 0.12) + 3.1);\ndiffuseColor.rgb *= 1.0 + mix(-0.18 - 0.3 * soak, 0.35, lane) * uDamp;\n#include <lights_physical_fragment>')
       // the sky and street caught by the rough surface read as a grey veil: a water film throws that light down the road instead
@@ -65,7 +68,12 @@ PlanarMirror.prototype.apply = (base => function (mat, strength, grain) {
     float dcos = clamp(normalize(cameraPosition - vRW).y, 0.0, 1.0);
     float sheen = 0.16 + 0.84 * pow(1.0 - dcos, 3.0);
     float side = smoothstep(0.0, 0.06, min(duv.x, 1.0 - duv.x));
-    gl_FragColor.rgb += streak / total * 1.3 * (0.7 + 0.6 * ripple) * sheen * film * side * uDamp * (0.93 + 0.15 * stone * grainy) * (1.0 - 0.65 * lane);
+    // the rear tyres squeeze the water out: two drier tracks follow the car and close again behind it
+    vec2 rel = vRW.xz - uTrailCar.xy;
+    float back = -dot(rel, uTrailCar.zw), off = abs(abs(rel.x * uTrailCar.w - rel.y * uTrailCar.z) - 0.82);
+    float trail = uTrailK * (1.0 - smoothstep(0.09, 0.24, off)) * smoothstep(1.4, 2.4, back) * (1.0 - smoothstep(5.0, 15.0, back));
+    gl_FragColor.rgb *= 1.0 - 0.25 * trail * uDamp;
+    gl_FragColor.rgb += streak / total * 1.3 * (0.7 + 0.6 * ripple) * sheen * film * side * uDamp * (0.93 + 0.15 * stone * grainy) * (1.0 - 0.65 * lane) * (1.0 - 0.75 * trail);
   }
   gl_FragColor.rgb += diffuseColor.rgb * lane * 0.09 * uDamp; // road paint is retroreflective: it must read on a black wet road
 #include <tonemapping_fragment>`);
@@ -77,5 +85,6 @@ updateCanyon = (base => function (dt, view, ps) {
   base(dt, view, ps);
   const want = OPT.quality === 'smooth' || bare || !W.tod ? 0 : sstep(0.35, 0.85, W.tod.night); // bare: main.js is short of frame time
   DAMP.value += (want - DAMP.value) * Math.min(1, dt * 0.8); // fades, so the road never visibly switches
+  if (veh) { TRAIL.uTrailCar.value.set(veh.x, veh.z, Math.sin(veh.yaw), Math.cos(veh.yaw)); TRAIL.uTrailK.value = clamp((veh.speed - 6) / 20, 0, 1); }
   if (W.tod) CY.refl.wet.value = Math.max(W.tod.wet, 0.55 * DAMP.value);
 })(updateCanyon);

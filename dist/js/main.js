@@ -42,13 +42,33 @@ const skids = new Skids(scene), fx = new Particles(scene), snd = new Sound();
 const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const cubeCam = new THREE.CubeCamera(0.6, 130, cubeRT);
 let cubeFace = 0, cubeReady = 0;
+// the evening sky laid over whatever paint faces up or turns away from the eye: roof, deck lid and haunches
+const SKY_SHEEN = { uSkyLow: { value: new THREE.Color() }, uSkyHigh: { value: new THREE.Color() } };
+// after dark the sky on screen is a photograph the hour's colours do not describe: horizon and zenith by city
+const NIGHT_SKY = ({ miami: [[0.34, 0.08, 0.24], [0.11, 0.06, 0.26]], tokyo: [[0.22, 0.07, 0.25], [0.05, 0.05, 0.18]], hongkong: [[0.08, 0.17, 0.22], [0.06, 0.05, 0.18]] }[W.map.city] || [[0.17, 0.11, 0.17], [0.05, 0.08, 0.2]]).map(c => new THREE.Color(...c));
+function skySheen(m) {
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, SKY_SHEEN);
+    sh.fragmentShader = 'uniform vec3 uSkyLow, uSkyHigh;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', `{
+      vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), eye = normalize(vViewPosition);
+      float rise = dot(reflect(-eye, normal), up), graze = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 3.0);
+      gl_FragColor.rgb += mix(uSkyLow, uSkyHigh, smoothstep(0.05, 0.7, rise)) * smoothstep(-0.02, 0.3, rise) * (0.16 + 1.3 * graze);
+    }
+    #include <tonemapping_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'sky-sheen';
+  m.needsUpdate = true; m.userData.sheen = true;
+}
 const showFarCity = on => { if (W.far) W.far.towers.visible = W.far.masts.visible = W.far.pts.visible = on; };
 function renderPaintReflection() {
   cubeCam.position.set(veh.x, 1.0, veh.z); cubeCam.updateMatrixWorld();
   const view = cubeCam.children[cubeFace]; cullChunks(view, 90, 30);
   cur.root.visible = false; showFarCity(false); const old = renderer.getRenderTarget(); renderer.setRenderTarget(cubeRT, cubeFace); renderer.render(scene, view); renderer.setRenderTarget(old); cur.root.visible = true; showFarCity(true);
   if (W.map.canyon) cullChunks(camera, 310, 130); // give the main view its street back
-  cubeFace = (cubeFace + 1) % 6; if (++cubeReady < 6) return;
+  cubeFace = (cubeFace + 1) % 6;
+  if (W.tod) { SKY_SHEEN.uSkyLow.value.copy(W.tod.glow).multiplyScalar(0.8).lerp(NIGHT_SKY[0], W.night); SKY_SHEEN.uSkyHigh.value.copy(W.tod.mid).multiplyScalar(1.1).lerp(NIGHT_SKY[1], W.night); }
+  if (++cubeReady < 6) return;
+  for (const m of cur.modelPaint || []) if (!m.userData.sheen) skySheen(m);
   for (const m of cur.modelPaint || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = 1.8; m.needsUpdate = true; }
   for (const m of cur.cabinMats || []) if (m.envMap !== cubeRT.texture) { m.envMap = cubeRT.texture; m.envMapIntensity = m.userData.street; m.needsUpdate = true; }
 }
