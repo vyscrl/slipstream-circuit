@@ -736,7 +736,7 @@ function whenArrived(withStreet, done) {
   const wait = () => {
     const spec = cur.spec, late = performance.now() - began;
     const car = !spec.model || (cur.ready && (spec.id === 'concept' || cur.donor));
-    const street = !withStreet || !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS));
+    const street = !withStreet || !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS) && !window.streetPending?.());
     if (!(car && street) && late < 4500) return setTimeout(wait, withStreet ? 60 : 16);
     // one more beat for the textures that came with the last script, and to paint the screen; the menu has only its car, so two frames do
     if (withStreet) setTimeout(done, 120); else requestAnimationFrame(() => requestAnimationFrame(done));

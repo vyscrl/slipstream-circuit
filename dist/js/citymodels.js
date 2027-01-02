@@ -385,10 +385,18 @@ buildCanyon = (base => function (scene) {
   setTimeout(() => cmLoad().catch(e => { console.warn('city models', e); CM.done(); }), 0);
 })(buildCanyon);
 // the loading screen on RACE waits for the buildings too (main.js decides everything else)
+window.streetPending = () => CM.lots.length > 0 && !CM.ready; // asked by main.js, which can start a race before this file's load hook runs
 addEventListener('load', () => {
   if (typeof whenArrived !== 'function') return;
   whenArrived = (base => (withStreet, done) => base(withStreet, () => {
     if (!withStreet || !CM.lots.length || CM.ready) return done();
     Promise.race([CM.promise, new Promise(r => setTimeout(r, 6000))]).then(done);
   }))(whenArrived);
+  // the buildings are not in the scene until they are first seen: lend the warm-up one block, or their shader links mid-drive
+  compileBoth = (base => () => {
+    const block = CM.ready && CM.chunks.size && CM.chunks.values().next().value;
+    if (!block || block.live) return base();
+    scene.add(block.g);
+    try { base(); } finally { scene.remove(block.g); }
+  })(compileBoth);
 });
