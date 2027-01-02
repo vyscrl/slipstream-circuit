@@ -246,7 +246,12 @@ function stradaPlant(scene, data) {
     banked.set(mesh, big);
     big.forEach((b, i) => { if (!b) return; mesh.getMatrixAt(i, m); m.decompose(at, q, size); banks.push([at.x, at.z, (Math.min(size.x, size.z) * 0.95) ** 2]); });
   }
-  const inBank = (x, z) => banks.some(([bx, bz, r2]) => (x - bx) ** 2 + (z - bz) ** 2 < r2);
+  const behindWall = (x, z) => { // the gallery spans of passo-sera.js: a tree this close would grow through the masonry
+    const q = {};
+    roadQuery(x, z, -1, q);
+    return q.lat > 0 && q.lat < ROAD_HALF + 11 && [[280, 430], [2680, 2850]].some(([a, b]) => q.s > a - 7 && q.s < b + 7);
+  };
+  const inBank = (x, z) => behindWall(x, z) || banks.some(([bx, bz, r2]) => (x - bx) ** 2 + (z - bz) ** 2 < r2);
   for (const ch of CY.chunks) {
     for (const mesh of [...ch.g.children]) {
       const key = STRADA.key.get(mesh.geometry.uuid);
@@ -334,6 +339,8 @@ function stradaClearRoad(mesh) {
     roadQuery(at.x, at.z, -1, road);
     const reach = Math.max(size.x, size.z) * 1.4, room = Math.max(Math.abs(road.lat) - ROAD_HALF - 1.9, 0.5);
     if (at.y < 5 && reach > room) { size.multiplyScalar(room / reach); at.y *= room / reach; mesh.setMatrixAt(i, m.compose(at, q, size)); }
+    // on a gallery roof the rougher stone must sit wholly above the slab, or it shows through the ceiling
+    if (at.y >= 5 && Math.abs(road.lat) < ROAD_HALF + 8) { at.y = Math.max(at.y, 7.5 + size.y); mesh.setMatrixAt(i, m.compose(at, q, size)); }
     return size.y > 3;
   });
 }
