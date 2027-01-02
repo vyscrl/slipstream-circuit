@@ -191,14 +191,17 @@ void main(){
 
   c+=uGlow*uNight*0.25*step(vFace.z-0.8,vFace.y)*(1.0-roof); // faint roofline rim
 
-  // ---- atmospheric scattering: height-thinned, blue extinguished first, warm toward the sun ----
+  // ---- atmospheric scattering: rich urban skyglow base, crisp silhouette contrast, height-thinned haze ----
   float d=length(cameraPosition-vW);
-  float dens=uHaze*(1.0-0.6*smoothstep(10.0,280.0,y));
-  vec3 T=max(exp(-d*dens*vec3(0.86,1.0,1.18)),vec3(0.3));
+  float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y));
+  vec3 T=max(exp(-d*dens*vec3(0.84,1.0,1.16)),vec3(0.18));
   float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
-  vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,y)*0.7)+uSun*mie*0.24*day;
-  c=c*T+air*(1.0-T);
-  c+=lights*mix(vec3(1.0),T,0.25);
+  vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72)+uSun*mie*0.26*day;
+  c=c*T*0.88+air*(1.0-T);
+  // Subtle warm/city-tinted horizon mist rising off the streets around the base of distant towers
+  float baseMist=exp(-max(y,0.0)*0.028)*smoothstep(220.0,780.0,d)*uNight;
+  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.65;
+  c+=lights*mix(vec3(1.0),T,0.18);
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
@@ -214,7 +217,7 @@ function buildSkyline(scene) {
   const cfg = FAR_CITY[W.map.theme] || FAR_CITY.rain, mixW = FAR_MIX[W.map.theme] || FAR_MIX.rain, r = localRand(2718);
   let cx = 0, cz = 0; for (const p of W.P) { cx += p[0]; cz += p[1]; } cx /= W.P.length; cz /= W.P.length;
   let reach = 0; for (const p of W.P) reach = Math.max(reach, Math.hypot(p[0] - cx, p[1] - cz));
-  const downtown = Array.from({ length: 5 }, (_, i) => ({ a: i / 5 * TAU + r(), d: reach + 420 + r() * 420 }));
+  const downtown = Array.from({ length: 5 }, (_, i) => ({ a: i / 5 * TAU + r(), d: reach + 360 + r() * 340 }));
 
   // flat-shaded unit solids, one instanced draw each
   const flat = g => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f.translate(0, 0.5, 0); };
@@ -324,9 +327,9 @@ function buildSkyline(scene) {
     if (roadClearance(x, z) < (hot ? 330 : 270)) continue;
     if (isNyc && nearNycWaterfront(x, z)) continue;
     made++;
-    const tall = Math.pow(r(), hot ? 1.7 : 3.2), h = 26 + tall * (cfg.top - 26) * (hot ? 1 : 0.6);
-    const needle = h > 110 && r() < (cfg.needle || 0.16);
-    const w = needle ? 18 + r() * 10 : 22 + r() * 30, d = needle ? w : 20 + r() * 26, a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
+    const tall = Math.pow(r(), hot ? 1.15 : 2.1), h = 44 + tall * (cfg.top - 30) * (hot ? 1.12 : 0.72);
+    const needle = h > 110 && r() < (cfg.needle || 0.22);
+    const w = needle ? 20 + r() * 11 : 24 + r() * 32, d = needle ? w : 22 + r() * 28, a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
     let pick = r(), style = 0; while (style < 3 && pick > mixW[style]) pick -= mixW[style++];
     T = { x, z, a, h, seed: r(), style };
     const form = r(), round = Math.min(w, d);
@@ -516,15 +519,15 @@ function buildRidge(scene, cfg, cx, cz, reach, r) {
       vec3 granite=vec3(0.28,0.25,0.22)*(0.75+0.4*tex);
       vec3 c=mix(canopy,granite,rockMask*0.55)*(0.58+tex*0.92);
       float ndl=max(dot(n,uSunDir),0.0);
-      c*=uMid*1.55+uHor*0.68+uSun*ndl*2.0*(1.0-uNight*0.84)+0.05;
+      c*=uMid*1.15+uHor*0.52+uSun*ndl*1.85*(1.0-uNight*0.86)+0.035;
       // Clustered terraced hillside neighbourhood lights (Rio favelas / HK Mid-Levels)
       float hood=smoothstep(0.46,0.74,vn(vec2(az*18.0,vW.y*0.018)));
       vec2 cell=floor(vec2(az*620.0,vW.y/4.2));
       float lamp=step(mix(0.985,0.88,hood),h21(cell))*smoothstep(165.0,8.0,vW.y);
       vec3 lampCol=mix(vec3(1.0,0.68,0.34),vec3(0.85,0.92,1.0),step(0.86,h21(cell+9.1)));
       float d=length(cameraPosition-vW);
-      vec3 T=max(exp(-d*uHaze*(1.0-0.6*smoothstep(10.0,280.0,vW.y))*vec3(0.86,1.0,1.18)),vec3(0.22));
-      vec3 air=mix(uHor*0.88,uMid,smoothstep(20.0,380.0,vW.y)*0.7)+uSun*pow(max(dot(normalize(vW-cameraPosition),uSunDir),0.0),6.0)*0.24*(1.0-uNight*0.92);
+      vec3 T=max(exp(-d*uHaze*(1.0-0.55*smoothstep(10.0,280.0,vW.y))*vec3(0.84,1.0,1.16)),vec3(0.16));
+      vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,vW.y)*0.72)+uSun*pow(max(dot(normalize(vW-cameraPosition),uSunDir),0.0),6.0)*0.24*(1.0-uNight*0.92);
       c=c*T+air*(1.0-T);
       // Warm urban skyglow climbing softly up lower mountain slopes at night
       c+=vec3(0.26,0.16,0.09)*smoothstep(95.0,0.0,vW.y)*hood*uNight*0.45*T;
@@ -590,7 +593,16 @@ sugarloaf = function (t) {
   cable(t, 'dark', V3(8, 149, 0), V3(82, 66, 0), 7, 0.3); cable(t, 'dark', V3(82, 66, 0), V3(150, 4, 10), 5, 0.3);
   for (const [x, y] of [[44, 100.5], [118, 30]]) { t.box('lit', 4, 3, 3, x, y); t.box('dark', 0.3, 3, 0.3, x, y + 3); }
   for (let k = 0; k < 40; k++) t.add('lit', new THREE.SphereGeometry(0.6, 4, 3).translate(-60 + k * 5, 2.5, 62 + Math.sin(k * 1.7) * 6));
-  for (const [x, z] of [[-70, 100], [30, 125], [105, 85]]) { t.box('white', 9, 2, 3, x, 0.8, z); t.box('lit', 4, 1.4, 2, x, 2.4, z); t.cyl('steel', 0.12, 0.12, 9, x + 2, 6, z, 5); }
+  if (typeof loadPropModels === 'function') loadPropModels(p => {
+    const s = p.sailboat; if (!s) return;
+    const im = new THREE.InstancedMesh(s.geo, s.mat, 3), o = new THREE.Object3D();
+    t.group.updateMatrixWorld(true);
+    [[-70, 100, 0.35], [30, 125, -0.45], [105, 85, 0.9]].forEach(([x, z, ry], i) => {
+      o.position.set(x, -0.35, z); o.rotation.set(0, ry, 0); o.scale.setScalar(1.3); o.updateMatrix();
+      im.setMatrixAt(i, o.matrix.clone().premultiply(t.group.matrixWorld));
+    });
+    im.frustumCulled = false; W.scene.add(im);
+  });
 };
 
 applyTod = (base => function () {

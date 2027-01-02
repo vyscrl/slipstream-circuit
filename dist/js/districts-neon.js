@@ -348,20 +348,28 @@ defineDistrict('nyc', api => {
     for (const [x, k] of [[-10.5, 1], [-4.5, 0.55], [1.5, 0.8], [10.5, 0.4]]) p.box('glow', flat(0.42 * k, 0.27 * k, 0.12 * k), 2.1, 1.7, 0.08, x, y + 1.65, 0);
     for (let x = -12; x <= 12.1; x += 3) for (const z of [-2.35, 2.35]) p.box('solid', lin('#aab6c4'), 0.09, 3.0, 0.09, x, y + 1.85, z);
     p.box('glow', flat(0.9, 0.72, 0.45), 26.4, 0.1, 0.1, 0, y + 3.2, 0);
-    // Attach live scrolling LED market/news ticker ribbons on BOTH faces of every NYC glass skybridge (isotropic 16:1 aspect!)
+    // Attach live scrolling LED market/news ticker ribbons cleanly proud of the gold edge bar (no z-fighting!)
     const tkGeo = () => { const g = plane(25.2, 0.92), u = g.attributes.uv, rep = (25.2 / 0.92) / 16; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * rep); return g; };
-    p.put('ticker', p.place(tkGeo(), 0, y + 0.02, -2.68, 0, Math.PI, 0), flat(0.85, 0.85, 0.85));
-    p.put('ticker', p.place(tkGeo(), 0, y + 0.02,  2.68, 0, 0, 0), flat(0.85, 0.85, 0.85));
+    p.put('ticker', p.place(tkGeo(), 0, y + 0.04, -2.75, 0, Math.PI, 0), flat(0.85, 0.85, 0.85));
+    p.put('ticker', p.place(tkGeo(), 0, y + 0.04,  2.75, 0, 0, 0), flat(0.85, 0.85, 0.85));
     for (const f of [-1, 1]) p.box('solid', STEEL, 1.2, 5.4, 6.2, f * 13.6, y + 1.7, 0);
   }
   col.finish({ ads, ticker });
-  NEON.maglev(api, { lat: 10.4, y: 19.6, accent: GOLD, window: flat(2.4, 1.8, 0.75), dir: -1, speed: 36 });
-  // searchlights on the rooftops with physical steel housing pedestals & glowing emitter lenses
+  const inBridge = s => { const f = (((s / L) % 1) + 1) % 1; return f > 0.52 && f < 0.65; };
+  NEON.maglev(api, { lat: 10.4, y: 19.6, accent: GOLD, window: flat(2.4, 1.8, 0.75), dir: -1, speed: 36, skip: inBridge });
+  // searchlights on Manhattan rooftops (never floating over East River water or Central Park trees)
   const geo = new THREE.CylinderGeometry(5.5, 0.5, 130, 18, 1, true).translate(0, 65, 0);
   { const a = geo.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, 1 - a.getY(i) * 0.75); }
   const mat = new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: flat(1.0, 0.86, 0.58) }, uInt: { value: 0.5 } } });
   const spots = [];
-  for (let s = 90, i = 0; s < L; s += 135, i++) { const q = posAt(s, (i % 2 ? 1 : -1) * (27 + r() * 12)); spots.push({ x: q.x, z: q.z, p: r() * TAU, v: 0.25 + r() * 0.35 }); }
+  for (let s = 90, i = 0; s < L; s += 135, i++) {
+    const f = s / L;
+    let side = i % 2 ? 1 : -1;
+    if (f > 0.39 && f < 0.77 && side > 0) side = -1; // keep off East River & DUMBO bay water
+    if (f > 0.89 && side < 0) side = 1;              // keep off Central Park canopy
+    const q = posAt(s, side * (27 + r() * 12));
+    spots.push({ x: q.x, z: q.z, p: r() * TAU, v: 0.25 + r() * 0.35 });
+  }
   const beams = new THREE.InstancedMesh(geo, mat, spots.length); beams.frustumCulled = false; beams.renderOrder = 7; beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage); api.scene.add(beams);
   const baseGeo = new THREE.CylinderGeometry(0.95, 1.35, 1.4, 8).translate(0, -0.7, 0);
   const bases = new THREE.InstancedMesh(baseGeo, new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.55, metalness: 0.7 }), spots.length);
