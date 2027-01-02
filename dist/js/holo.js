@@ -375,8 +375,8 @@ buildBillboards = function (scene) {
   let k = 0;
   const nyc = W.map.city === 'nyc', tokyo = W.map.city === 'tokyo', hk = W.map.city === 'hongkong', miami = W.map.city === 'miami';
   if (nyc) {
-    // Dramatic overhead Times Square LED media gantries (clear of One Times Square 0.07 & Flatiron 0.335)
-    for (const f of [0.048, 0.088, 0.116, 0.312]) {
+    // Dramatic overhead Times Square LED media gantries (clear of zone sign gantries at 0.04/0.12/0.22/0.31, One Times Square 0.07 & Flatiron 0.335)
+    for (const f of [0.056, 0.088, 0.104, 0.285]) {
       const gs = f * W.L;
       if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++, batch);
     }

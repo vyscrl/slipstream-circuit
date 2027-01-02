@@ -20,7 +20,7 @@ const FAR_CITY = {
 };
 
 // share of glass curtain, art-deco stone, concrete residential and dark corporate towers
-const FAR_MIX = { nyc: [.25, .45, .1, .2], tokyo: [.25, .05, .45, .25], hongkong: [.2, .02, .6, .18], dubai: [.7, .1, .05, .15], london: [.35, .4, .1, .15], paris: [.05, .8, .1, .05], miami: [.4, .35, .2, .05], rio: [.2, .2, .55, .05], sf: [.35, .3, .15, .2], sydney: [.5, .2, .15, .15], rain: [.35, .15, .2, .3] };
+const FAR_MIX = { nyc: [.48, .28, .08, .16], tokyo: [.25, .05, .45, .25], hongkong: [.2, .02, .6, .18], dubai: [.7, .1, .05, .15], london: [.35, .4, .1, .15], paris: [.05, .8, .1, .05], miami: [.4, .35, .2, .05], rio: [.2, .2, .55, .05], sf: [.35, .3, .15, .2], sydney: [.5, .2, .15, .15], rain: [.35, .15, .2, .3] };
 
 const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW; varying vec3 vLoc;
 void main(){
@@ -187,16 +187,18 @@ void main(){
   // Dark office wings and warm residential rooms break up the rows of lights.
   float occupancy=mix(0.28,0.94,smoothstep(0.18,0.72,wing*0.42+flr*0.58));
   lights*=mix(1.0,occupancy,nyNight);
-  // New York: every tower has its own lamps and its own share of rooms left on
-  float pick=fract(seed*91.7), used=mix(0.10,1.45,pow(fract(seed*57.1),1.5));
-  vec3 lamp=pick<0.34?vec3(1.0,0.60,0.27):pick<0.56?vec3(1.0,0.83,0.58):pick<0.84?vec3(0.58,0.77,1.0):pick<0.93?vec3(0.70,1.0,0.86):vec3(1.0,0.46,0.16);
-  lights=mix(lights,dot(lights,vec3(0.3,0.55,0.15))*lamp*1.2*used,nyNight);
-  c*=mix(1.0,0.74,nyNight);
+  // New York: Canyon-of-Glass contrast — vivid warm amber offices & cool cyan glass curtain towers
+  float pick=fract(seed*91.7), used=mix(0.18,1.65,pow(fract(seed*57.1),1.35));
+  vec3 lamp=pick<0.32?vec3(1.0,0.62,0.28):pick<0.52?vec3(1.0,0.85,0.60):pick<0.82?vec3(0.50,0.82,1.0):pick<0.93?vec3(0.62,1.0,0.92):vec3(1.0,0.48,0.18);
+  lights=mix(lights,dot(lights,vec3(0.3,0.55,0.15))*lamp*1.52*used,nyNight);
+  c*=mix(1.0,0.82,nyNight);
+  // Crisp reflective sky sheen along Manhattan glass curtain towers at night
+  c+=refl*nyNight*glassTower*pane*0.42;
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
   c*=0.48+0.52*smoothstep(3.0,18.0,y);
   // City-tinted street bounce washing the lower facade so every skyline seats into its own quay/avenue light
   vec3 streetBounce=uGlow*0.28+mix(vec3(0.16,0.12,0.08),uHor*0.24,0.35);
-  c+=alb*(1.0-pane)*streetBounce*uNight*exp(-max(y-3.0,0.0)/16.0)*0.42*(1.0-roof);
+  c+=alb*(1.0-pane)*streetBounce*uNight*exp(-max(y-3.0,0.0)/16.0)*mix(0.42,0.65,nyNight)*(1.0-roof);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
   float lobby=(1.0-smoothstep(4.5,8.2,y))*smoothstep(3.4,4.2,y)*(1.0-roof);
   float storeOn=step(0.66,h21(vec2(floor(u/9.0),seed*19.0)))*pulse(u/9.0,0.22,0.68,fwidth(u/9.0));
