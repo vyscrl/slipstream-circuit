@@ -184,6 +184,7 @@ float cmGlass, cmLevel, cmDistance, cmNear, cmReveal = 1.0; vec3 cmTx;
       room *= lamp;
       room *= mix(0.46, 0.86, ch(vec2(pane, storey + 3.0))); // distinct levels even along a row of identical panes
       room *= 0.35 + 0.9 * sqrt(dot(cmTx, vec3(0.333))); // retain blinds, bars and frames in the original texture
+      room *= mix(1.0, 0.85 / (1.0 + 0.65 * max(room.r, max(room.g, room.b))), shop); // a lit shop front glows; it is not a white hole in the wall
       totalEmissiveRadiance += room * mix(0.035, 1.0, on) * uWin * cmGlass * mix(1.0, cmReveal, 0.8);
     }
   }`);
