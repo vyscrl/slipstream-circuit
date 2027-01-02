@@ -223,8 +223,9 @@ function flatiron(t) { // triangular wedge with its rounded prow toward the road
   t.add('limestone', prism(70, 0, 1)); t.add('stone', prism(1.4, 8, 1.05)); t.add('stone', prism(1.0, 54, 1.04)); t.add('stone', prism(2.6, 70, 1.1));
   t.cyl('limestone', 2.5, 2.5, 70, 0, 35, 15, 14);
 }
-function centralPark(scene, M, from, to) { // stone wall, lawn and a deep tree line on the park side of 59th Street
+function centralPark(scene, M, from, to) { // stone wall, lawn, deep tree line and warm fairy-light bokeh on 59th Street
   const r = localRand(5959);
+  const bulbs = [];
   for (let s = from; s < to; s += 44) {
     const t = landmark(scene, M, s + 22, -34);
     t.box('grass', 45, 0.3, 40, 0, 0.1);
@@ -235,13 +236,43 @@ function centralPark(scene, M, from, to) { // stone wall, lawn and a deep tree l
       t.box('stone', 1.2, 1.65, 1.2, px, 0.825, 19.6);
       t.box('limestone', 1.4, 0.22, 1.4, px, 1.76, 19.6);
     }
+    t.group.updateMatrixWorld(true);
+    const mw = t.group.matrixWorld, tmp = new THREE.Vector3();
     for (let i = 0; i < 16; i++) {
       const x = r() * 42 - 21, z = r() * 36 - 18, k = 0.8 + r() * 0.8;
       t.cyl('trunk', 0.25 * k, 0.4 * k, 4 * k, x, 2 * k, z, 6);
       t.add('leaf', new THREE.IcosahedronGeometry(3.1 * k, 1).scale(1, 0.85, 1).translate(x, 5.6 * k, z));
       t.add('leaf', new THREE.IcosahedronGeometry(2.0 * k, 1).translate(x + r() * 2.4 - 1.2, 7.6 * k, z));
+      // Warm pinpoint fairy-lights strung through front-row park trees (1 batched Points draw call total)
+      if (z > 4) {
+        const count = 8;
+        for (let b = 0; b < count; b++) {
+          const ang = r() * TAU, rad = (1.6 + r() * 1.45) * k, py = (4.2 + r() * 3.8) * k;
+          tmp.set(x + Math.cos(ang) * rad, py, z + Math.sin(ang) * rad).applyMatrix4(mw);
+          bulbs.push(tmp.x, tmp.y, tmp.z);
+        }
+      }
     }
     t.done();
+  }
+  if (bulbs.length) {
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(bulbs, 3));
+    const dotTex = canvasTex(32, 32, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(255,244,210,1)');
+      g.addColorStop(0.32, 'rgba(255,198,118,0.85)');
+      g.addColorStop(1, 'rgba(255,150,55,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }, { repeat: false });
+    const pm = new THREE.PointsMaterial({
+      map: dotTex, color: new THREE.Color(1.25, 0.92, 0.52),
+      size: 0.92, sizeAttenuation: true, transparent: true, opacity: 0.82,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pts = new THREE.Points(pg, pm);
+    pts.frustumCulled = false;
+    scene.add(pts);
   }
 }
 

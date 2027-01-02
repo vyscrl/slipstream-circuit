@@ -8,7 +8,7 @@ const FAR_U = { uHor: { value: new THREE.Color() }, uMid: { value: new THREE.Col
 const FAR_CITY = {
   rio: { n: 260, top: 110, crown: 0xff9d55, ridge: 330, rough: 1.0, hill: 0x1d3324 },
   tokyo: { n: 620, top: 230, crown: 0xff3fa0, ridge: 60, rough: 0.4, hill: 0x141428 },
-  nyc: { n: 620, top: 330, crown: 0xffd08a, ridge: 30, rough: 0.2, hill: 0x151a22 },
+  nyc: { n: 620, top: 300, crown: 0xffd08a, ridge: 0, rough: 0.2, hill: 0x151a22 },
   sf: { n: 360, top: 200, crown: 0xffb070, ridge: 230, rough: 0.6, hill: 0x3a3a28 },
   miami: { n: 340, top: 180, crown: 0x35e6d0, ridge: 0, rough: 0, hill: 0x1a2030 },
   london: { n: 380, top: 170, crown: 0x9fc8ff, ridge: 45, rough: 0.3, hill: 0x222a26 },
@@ -22,7 +22,7 @@ const FAR_CITY = {
 // share of glass curtain, art-deco stone, concrete residential and dark corporate towers
 const FAR_MIX = { nyc: [.25, .45, .1, .2], tokyo: [.25, .05, .45, .25], hongkong: [.2, .02, .6, .18], dubai: [.7, .1, .05, .15], london: [.35, .4, .1, .15], paris: [.05, .8, .1, .05], miami: [.4, .35, .2, .05], rio: [.2, .2, .55, .05], sf: [.35, .3, .15, .2], sydney: [.5, .2, .15, .15], rain: [.35, .15, .2, .3] };
 
-const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
+const FAR_VS = `attribute vec4 info; varying vec3 vW, vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW;
 void main(){
   // atan(0,0) on roofs and undersides is NaN on some GPUs
   vSide = abs(normal.x)+abs(normal.z) > 0.01 ? floor(fract(atan(normal.x, normal.z)/6.28318 + 1.001)*20.0 + 0.5) : 0.0;
@@ -34,19 +34,32 @@ void main(){
   // distance along this face, its height above the tier's base, and the tier's height
   vFace = vec3(dot(w.xz - m[3].xz, t.xz), w.y - m[3].y, size.y);
   vInfo = info;
+  vFW = abs(normal.x) > abs(normal.z) ? size.z : size.x;
   gl_Position = projectionMatrix*viewMatrix*w;
 }`;
-const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto;
+const FAR_FS = `uniform vec3 uHor,uMid,uSun,uSunDir,uCrown,uGlow; uniform float uNight,uHaze,uSunI,uTime,uPhoto,uNyc;
 uniform sampler2D uC0,uC1,uC2,uC3,uN0,uN1,uN2,uN3;
-varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide;
+varying vec3 vW,vN; varying vec4 vInfo; varying vec3 vFace; varying float vSide, vFW;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 // box-filtered pulse train: 1 inside [a,b] of each period, settling to its coverage far away
 float pint(float x,float d){return floor(x)*d+min(fract(x),d);}
 float pulse(float x,float a,float b,float w){w=max(w,1e-4);return (pint(x+w*0.5-a,b-a)-pint(x-w*0.5-a,b-a))/w;}
+// a window grid: x = glass coverage, y = lit share of it (single rooms near, the average far off)
+vec2 panes(float u,float y,vec2 cell,vec2 glass,float share,float seed){
+  vec2 q=vec2(u/cell.x+0.5,y/cell.y), w=max(fwidth(q),vec2(1e-4));
+  float cover=pulse(q.x,0.5-glass.x*0.5,0.5+glass.x*0.5,w.x)*pulse(q.y,0.5-glass.y*0.5,0.5+glass.y*0.5,w.y);
+  vec2 id=floor(q);
+  float room=h21(id+vec2(seed*157.0,vSide*61.0)), wing=h21(vec2(floor(id.x/4.0)+vSide*7.0,id.y)+seed*71.0);
+  float on=step(1.0-share,room*0.6+wing*0.4);
+  return vec2(cover,mix(on,share,clamp(max(w.x,w.y)*1.6-0.6,0.0,1.0)));
+}
 void main(){
   vec3 n=normalize(vN), v=normalize(cameraPosition-vW);
   float seed=vInfo.x, style=vInfo.y, kind=vInfo.z, towerH=vInfo.w;
+  float landmark=vInfo.z >= 3.0 ? vInfo.z-2.0 : 0.0;
+  kind=landmark>0.0 ? 0.0 : kind;
+  float nyNight=uNyc*smoothstep(0.45,0.95,uNight);
   float roof=step(0.6,n.y);
   float u=vFace.x, y=vW.y;
   float s2=fract(seed*7.31), s3=fract(seed*13.77), s4=fract(seed*29.3);
@@ -156,6 +169,14 @@ void main(){
   // Strong dark structural spandrel bands + subtle floor-by-floor tonal relief so facades read as textured architecture
   float spandrel=1.0-0.42*pulse(y/3.8,0.0,0.22,fwidth(y/3.8));
   c*=spandrel;
+  // Dark office wings and warm residential rooms break up the rows of lights.
+  float occupancy=mix(0.28,0.94,smoothstep(0.18,0.72,wing*0.42+flr*0.58));
+  lights*=mix(1.0,occupancy,nyNight);
+  // New York: every tower has its own lamps and its own share of rooms left on
+  float pick=fract(seed*91.7), used=mix(0.10,1.45,pow(fract(seed*57.1),1.5));
+  vec3 lamp=pick<0.34?vec3(1.0,0.60,0.27):pick<0.56?vec3(1.0,0.83,0.58):pick<0.84?vec3(0.58,0.77,1.0):pick<0.93?vec3(0.70,1.0,0.86):vec3(1.0,0.46,0.16);
+  lights=mix(lights,dot(lights,vec3(0.3,0.55,0.15))*lamp*1.2*used,nyNight);
+  c*=mix(1.0,0.74,nyNight);
   // Grounding contact AO along the base of every tower; NO bright striped lobby barcode!
   c*=0.48+0.52*smoothstep(3.0,18.0,y);
   // Subtle, sporadic dark-framed storefront glass on a few bases (no glowing pillars)
@@ -167,11 +188,13 @@ void main(){
   // ---- crown light, architectural edge fins, and media walls ----
   float crownH=mix(2.6,10.5,s3);
   float top=step(vFace.z-crownH,vFace.y)*step(towerH-crownH-4.8,y)*(1.0-roof);
-  lights+=mix(vec3(1.0,0.78,0.48),uCrown,0.58)*top*step(0.28,fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*0.72;
+  vec3 nyCrown=fract(seed*63.0)<0.5?vec3(0.95,0.93,0.86):fract(seed*63.0)<0.78?vec3(1.0,0.66,0.26):fract(seed*63.0)<0.9?vec3(0.25,0.55,1.0):vec3(1.0,0.16,0.14);
+  vec3 crownC=mix(mix(vec3(1.0,0.78,0.48),uCrown,0.58),nyCrown,uNyc);
+  lights+=crownC*top*step(mix(0.28,0.72,uNyc),fract(seed*41.0))*pulse(u/3.2,0.18,0.82,fwidth(u/3.2))*uNight*mix(0.72,0.9,nyNight)*step(mix(0.0,75.0,uNyc),towerH);
   // Crisp vertical LED corner accent fins on modern glass towers
   float fin=step(0.78,fract(seed*79.0))*glassTower*(1.0-roof)*smoothstep(10.0,24.0,y);
   float finEdge=step(abs(vFace.x),1.5);
-  lights+=uCrown*fin*finEdge*uNight*0.36;
+  lights+=uCrown*fin*finEdge*uNight*0.36*(1.0-uNyc);
   if(kind<0.5 && vSide<0.5 && fract(seed*53.0)>0.975 && towerH>70.0){
     vec2 q=vec2(u/9.0,(y-towerH*0.42)/(towerH*0.11+6.0));
     float screen=step(abs(q.x),1.0)*step(abs(q.y),1.0)*(1.0-roof);
@@ -194,17 +217,126 @@ void main(){
 
   c+=uGlow*uNight*0.25*step(vFace.z-0.8,vFace.y)*(1.0-roof); // faint roofline rim
 
+  // ---- New York landmarks: each one drawn on its own, so it reads by shape, rhythm and crown light ----
+  float cut=0.0;
+  if(landmark>0.0){
+    float hy=vFace.y/0.70, hh=vFace.z/0.70, on=smoothstep(0.1,0.6,uNight), fullY=y, fullH=towerH, fw=vFW/0.86;
+    float u=vFace.x/0.86, y=fullY/0.70, towerH=fullH/0.70, au=abs(u);
+    vec3 stone=vec3(0.16,0.15,0.14); vec3 L=vec3(0.0); float glassy=0.0;
+    vec3 sheen=mix(uHor*0.22,vec3(0.06,0.10,0.19),nyNight)*(0.25+0.75*smoothstep(0.0,towerH,y))*(0.35+0.65*fres);
+    if(landmark<1.5){ // One World Trade: dark blue glass, chamfers catching different light, lit parapet and mast
+      vec2 g=panes(u,y,vec2(2.6,4.2),vec2(0.82,0.62),0.13,seed);
+      stone=vec3(0.07,0.11,0.17); glassy=1.0;
+      float face=0.55+0.9*pow(abs(sin(atan(n.z,n.x)*2.0)),2.0);
+      sheen*=1.9*face;
+      L=vec3(0.62,0.80,1.0)*g.x*g.y*1.1 + vec3(0.06,0.11,0.2)*pulse(y/4.2,0.0,0.16,fwidth(y/4.2))*face;
+      L+=vec3(0.75,0.88,1.0)*smoothstep(towerH-6.0,towerH-3.0,y)*1.5;
+      if(hh>40.0 && hh<60.0) L=vec3(0.55,0.72,1.0)*(0.25+1.6*pulse(hy/7.0,0.0,0.18,fwidth(hy/7.0)));
+      if(hh<30.0 && y<32.0){ L=vec3(0.45,0.62,0.9)*pulse(u/3.4,0.35,0.65,fwidth(u/3.4))*0.35; glassy=0.0; }
+    }else if(landmark<2.5){ // Woolworth: floodlit cream terracotta and a green copper crown
+      vec2 g=panes(u,y,vec2(3.4,3.8),vec2(0.42,0.6),0.12,seed);
+      stone=vec3(0.42,0.36,0.27);
+      float rib=pulse(u/3.4,0.40,0.60,fwidth(u/3.4));
+      float wash=hy<60.0&&y>45.0?exp(-hy/20.0):0.0;
+      L=vec3(1.0,0.78,0.48)*(wash*(0.5+0.7*rib)+g.x*g.y*0.9);
+      if(y>124.0 || kind>0.5) L=vec3(0.16,0.46,0.37)*(0.25+0.45*rib)+vec3(1.0,0.8,0.5)*pulse(y/5.0,0.0,0.2,fwidth(y/5.0))*0.5;
+    }else if(landmark<3.5){ // 70 Pine: slender limestone, white lantern
+      vec2 g=panes(u,y,vec2(2.8,3.7),vec2(0.46,0.62),0.16,seed);
+      stone=vec3(0.24,0.2,0.16);
+      L=vec3(1.0,0.72,0.42)*g.x*g.y;
+      L+=vec3(1.0,0.9,0.72)*step(0.5*towerH,y-hy)*exp(-hy/14.0)*(0.5+0.8*pulse(u/2.9,0.25,0.6,fwidth(u/2.9)));
+      if(y>153.0) L=vec3(1.0,0.93,0.78)*1.4;
+    }else if(landmark<4.5){ // Empire State: limestone piers, every upper setback washed, a solid lit crown and mast
+      vec2 g=panes(u,y,vec2(3.6,3.9),vec2(0.44,0.74),0.17,seed);
+      stone=vec3(0.25,0.22,0.19);
+      float pier=pulse(u/3.6,0.40,0.60,fwidth(u/3.6));
+      L=vec3(1.0,0.76,0.48)*g.x*g.y*1.05*(1.0-pier);
+      float base=y-hy;
+      vec3 white=vec3(1.0,0.88,0.66);
+      if(base>45.0) L+=white*exp(-hy/13.0)*(0.45+1.0*pier);
+      if(base>138.0) L=white*(0.28+1.25*pulse(u/3.1,0.28,0.72,fwidth(u/3.1)))*(0.65+0.55*exp(-hy/9.0))*(1.0-0.75*pulse(y/3.9,0.0,0.18,fwidth(y/3.9)));
+      if(base>178.0) L=white*(0.5+0.9*pulse(y/4.0,0.0,0.55,fwidth(y/4.0)));
+      if(base>208.0) L=vec3(1.0,0.34,0.22)*(0.35+1.4*pulse(y/6.0,0.0,0.3,fwidth(y/6.0)));
+    }else if(landmark<5.5){ // Chrysler: steel shaft, the sunburst of stacked arches, and the needle
+      vec2 g=panes(u,y,vec2(3.0,3.8),vec2(0.46,0.62),0.15,seed);
+      stone=vec3(0.22,0.23,0.25);
+      L=vec3(1.0,0.80,0.55)*g.x*g.y;
+      if(y-hy>100.0 && y-hy<138.0){ // the crown box, cut to its arches
+        float found=0.0; vec3 art=vec3(0.0);
+        for(int i=0;i<5;i++){
+          float f=float(i), half_=12.0-f*2.25, sill=f<0.5?0.0:f*7.4, rise=half_*1.18;
+          float k=au/half_, dome=sill+rise*sqrt(max(1.0-k*k,0.0));
+          if(found<0.5 && au<half_ && hy<dome){
+            found=1.0;
+            vec2 q=vec2(u/half_,(hy-sill)/rise); float rad=length(q), ang=atan(q.x,max(q.y,0.0001));
+            float ray=fract(ang*3.4+0.5), spoke=step(abs(ray-0.5),0.40*(1.0-smoothstep(0.52,0.86,rad)));
+            spoke=mix(spoke,0.4,clamp(fwidth(ang*3.4)*1.5-0.5,0.0,1.0));
+            float win=spoke*step(0.50,rad)*step(rad,0.86)*step(0.0,q.y);
+            float rim=1.0-smoothstep(0.0,1.3,dome-hy);
+            art=vec3(1.0,0.94,0.80)*win*1.8+vec3(0.72,0.80,0.92)*rim*0.95+vec3(0.10,0.12,0.16);
+          }
+        }
+        cut=1.0-found; L=art; stone=vec3(0.3,0.31,0.33);
+      }else if(y-hy>160.0){ L=vec3(0.86,0.92,1.0)*(0.7+0.5*pulse(y/5.0,0.0,0.5,fwidth(y/5.0))); }
+      else if(y>122.0 && y<133.0) L+=vec3(0.9,0.92,1.0)*pulse(y/4.0,0.0,0.3,fwidth(y/4.0))*0.5;
+    }else if(landmark<6.5){ // 432 Park: a white concrete grid of square windows, open plant floors every twelfth
+      vec2 g=panes(u,y,vec2(fw/4.0,8.4),vec2(0.64,0.68),0.11,seed);
+      float gap=pulse(y/(8.4*8.0),0.0,0.13,fwidth(y/(8.4*8.0)));
+      stone=vec3(0.62,0.64,0.68);
+      float frame=(1.0-g.x)*(1.0-gap*0.9);
+      L=vec3(0.22,0.245,0.30)*frame*(0.6+0.55*n.x*n.x)+vec3(1.0,0.78,0.5)*g.x*g.y*1.2*(1.0-gap);
+      glassy=g.x; sheen*=0.6;
+    }else if(landmark<7.5){ // Central Park Tower: thin blue glass, bright edges and cap
+      vec2 g=panes(u,y,vec2(2.2,4.3),vec2(0.86,0.6),0.11,seed);
+      stone=vec3(0.05,0.075,0.12); glassy=1.0; sheen*=1.1;
+      L=vec3(0.70,0.84,1.0)*g.x*g.y*1.1+vec3(0.05,0.09,0.17)*pulse(u/2.2,0.0,0.18,fwidth(u/2.2));
+      L+=vec3(0.65,0.82,1.0)*smoothstep(fw*0.5-1.4,fw*0.5-0.4,au)*0.55;
+      L+=vec3(0.85,0.93,1.0)*smoothstep(towerH-6.0,towerH-3.0,y)*1.4;
+    }else{ // Steinway: a needle of bronze and terracotta fins, feathered at the top
+      vec2 g=panes(u,y,vec2(3.0,4.4),vec2(0.6,0.62),0.09,seed);
+      stone=vec3(0.28,0.18,0.11);
+      float fin=pulse(u/2.6,0.30,0.62,fwidth(u/2.6));
+      L=vec3(1.0,0.62,0.30)*fin*(0.10+0.55*smoothstep(90.0,towerH,y))+vec3(1.0,0.8,0.55)*g.x*g.y*(1.0-fin);
+      if(y-hy>140.0) L+=vec3(1.0,0.76,0.46)*smoothstep(hh-2.5,hh-1.0,hy)*1.2;
+    }
+    c=stone*(sunL*diff+amb*0.75)*ao*mix(1.0,0.7,glassy)+sheen*(0.4+0.6*glassy);
+    L*=on*(1.0-roof);
+    lights=L;
+    if(roof>0.5){ c=stone*0.25*(sunL*diff+amb); lights=vec3(0.0); }
+    c*=0.6+0.4*smoothstep(3.0,16.0,fullY);
+  }
+
   // ---- atmospheric scattering: rich urban skyglow base, crisp silhouette contrast, height-thinned haze ----
   float d=length(cameraPosition-vW);
-  float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y));
+  float dens=uHaze*(1.0-0.55*smoothstep(10.0,300.0,y))*mix(1.0,0.72,nyNight);
   vec3 T=max(exp(-d*dens*vec3(0.84,1.0,1.16)),vec3(0.18));
   float mie=pow(max(dot(-v,uSunDir),0.0),6.0);
   vec3 air=mix(uHor*0.82,uMid,smoothstep(18.0,360.0,y)*0.72)+uSun*mie*0.26*day;
-  c=c*T*0.94+air*(1.0-T);
+  air=mix(air,vec3(0.030,0.046,0.092),0.75*nyNight);
+  c=c*T*mix(0.94,0.88,nyNight)+air*(1.0-T);
+  // New York in three depths: black-crisp near, blue behind it, and a dim flat silhouette at the back
+  float far=smoothstep(380.0,1100.0,d)*nyNight*(landmark>0.0?0.35:1.0);
+  c=mix(c,vec3(0.016,0.027,0.058)*(1.25-0.5*smoothstep(0.0,220.0,y)),far*0.72);
   // Subtle warm/city-tinted horizon mist rising off the streets around the base of distant towers
   float baseMist=exp(-max(y,0.0)*0.028)*smoothstep(220.0,780.0,d)*uNight;
-  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52;
-  c+=lights*mix(vec3(1.0),T,0.52);
+  c+=mix(vec3(0.22,0.12,0.08),uCrown*0.24,0.45)*baseMist*0.52*mix(1.0,0.3,nyNight);
+  if(landmark>0.0){
+    float above=smoothstep(towerH-42.0,towerH-5.0,y);
+    float facing=0.58+0.42*abs(n.z);
+    vec3 crown=landmark<1.5 ? vec3(0.42,0.64,0.94)
+      : landmark<2.5 ? vec3(0.92,0.61,0.31) : vec3(0.78,0.83,0.91);
+    float uplight=above*facing*(1.0-roof);
+    if(landmark<1.5){
+      // Blue-white parapet and a softer wash below the top of the glass shaft.
+      uplight=uplight*0.25+smoothstep(towerH-4.0,towerH-1.0,y)*0.72;
+    }else{
+      // Read the masonry ribs in the light falling over the stepped crowns.
+      uplight*=0.39+0.27*pulse(u/2.9,0.15,0.46,fwidth(u/2.9));
+    }
+    lights+=crown*uplight*nyNight;
+  }
+  c+=lights*mix(vec3(1.0),T,0.52)*(1.0-0.34*far);
+  if(cut>0.5) discard;
   gl_FragColor=vec4(c,1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
@@ -258,62 +390,132 @@ function buildSkyline(scene) {
     if (T.h > 90) { put('box', 0, y, 0, w * 0.56, 4.5, d * 0.56, 1); return; }
     for (let i = 0; i < n; i++) put('box', (r() - 0.5) * w * 0.7, y, (r() - 0.5) * d * 0.7, 2 + r() * 5, 1.2 + r() * 2.6, 2 + r() * 4, 1);
   };
-  const tier = (shape, y, w, h, d) => {
-    put(shape, 0, y, 0, w, h, d);
+  const tier = (shape, y, w, h, d, lighting = 0) => {
+    put(shape, 0, y, 0, w, h, d, lighting);
     if (shape !== 'taper') put(shape === 'box' ? 'box' : shape, 0, y + h - 0.7, 0, w * 1.045, 1.3, d * 1.045, 1); // cornice
   };
 
   const isNyc = W.map.theme === 'nyc';
-  const nearNycWaterfront = (x, z) => W.farShores?.some(sh => Math.hypot(sh.x - x, sh.z - z) < 290);
+  // Billionaires' Row stands on dry ground beyond Central Park, as far back as the loop of the road allows
+  let row = null;
+  for (let d = 340; isNyc && d <= 500 && !row; d += 40) for (const f of [0.06, 0.04, 0.08]) {
+    const q = posAt(f * W.L, -d);
+    if (roadClearance(q.x, q.z) > 300) { row = { f: 'park', x: q.x, z: q.z, a: Math.atan2(q.tz, -q.tx), seed: 911 }; break; } // the nearest clear spot, so it shows over the trees
+  }
+  const nearNycWaterfront = (x, z) => W.farShores?.some(sh => Math.hypot(sh.x - x, sh.z - z) < 290) || (row && Math.hypot(row.x - x, row.z - z) < 230);
   const spires = [];
   // Route-compressed views of the Lower Manhattan skyline. Preserve the rooflines
   // and the height hierarchy as the camera moves along the East River.
+  // A quay's own frame, matching the one cities.js lays the seawall in: u along it, v toward the road.
+  const LW = 0.86, LH = 0.70; // landmark width and height; FAR_FS divides them back out
+  const onQuay = (sh, u, v) => [sh.x + u * Math.cos(sh.a) + v * Math.sin(sh.a), sh.z - u * Math.sin(sh.a) + v * Math.cos(sh.a)];
   const nycWaterfront = (sh, u, v, style, h, seed) => {
-    const c = Math.cos(sh.a), s = Math.sin(sh.a);
-    T = { x: sh.x + u * c - v * s, z: sh.z + u * s + v * c, a: sh.a, h, style, seed };
+    const [x, z] = onQuay(sh, u, v);
+    T = { x, z, a: -sh.a, h, style, seed };
+  };
+  const mast = (h, len, w = 0.8, u = 0) => spires.push([T.x + u * LW * Math.cos(T.a), h * LH, T.z + u * LW * Math.sin(T.a), w, len * LH]);
+  // Each landmark keeps its own roofline; kind 3..10 picks its facade in FAR_FS.
+  const LANDMARKS = {
+    wtc(sh, u, v) {
+      nycWaterfront(sh, u, v, 0, 214, 0.31);
+      put('box', 0, 4, 0, 34, 27, 34, 3);
+      put('wtc', 0, 31, 0, 34, 183, 34, 3);
+      put('box', 0, 213, 0, 15, 2, 15, 3, Math.PI / 4);
+      put('cone', 0, 215, 0, 3.6, 46, 3.6, 3);
+      mast(258, 12, 0.7);
+    },
+    woolworth(sh, u, v) {
+      nycWaterfront(sh, u, v, 1, 145, 0.44);
+      put('box', 0, 4, 0, 40, 44, 27, 4);
+      put('box', 0, 48, 0, 23, 76, 23, 4);
+      put('box', 0, 124, 0, 17, 13, 16, 4);
+      for (const du of [-8, 8]) for (const dv of [-7.5, 7.5]) put('cone', du, 124, dv, 4, 16, 4, 4);
+      put('cone', 0, 137, 0, 16, 24, 16, 4);
+      mast(159, 9, 0.5);
+    },
+    pine(sh, u, v) {
+      nycWaterfront(sh, u, v, 1, 162, 0.67);
+      put('box', 0, 4, 0, 32, 66, 28, 5); put('box', 0, 70, 0, 25, 50, 23, 5);
+      put('box', 0, 120, 0, 16, 34, 16, 5); put('box', 0, 154, 0, 9, 9, 9, 5);
+      mast(163, 24, 0.8);
+    },
+    empire(sh, u, v) {
+      nycWaterfront(sh, u, v, 1, 182, 0.52);
+      put('box', 0, 4, 0, 60, 20, 42, 6);
+      put('box', 0, 24, 0, 46, 30, 34, 6);
+      put('box', 0, 54, 0, 30, 92, 27, 6);
+      for (const sg of [-1, 1]) put('box', sg * 18, 54, 0, 7, 62, 22, 6);
+      put('box', 0, 146, 0, 24, 14, 22, 6);
+      put('box', 0, 160, 0, 18, 12, 17, 6);
+      put('box', 0, 172, 0, 13, 10, 13, 6);
+      put('round', 0, 182, 0, 9, 18, 9, 6);
+      put('round', 0, 200, 0, 6, 8, 6, 6);
+      put('cone', 0, 208, 0, 7, 7, 7, 6);
+      put('taper', 0, 214, 0, 3.4, 30, 3.4, 6);
+      mast(244, 10, 0.8);
+    },
+    chrysler(sh, u, v) {
+      nycWaterfront(sh, u, v, 1, 168, 0.83);
+      put('box', 0, 4, 0, 40, 40, 34, 7);
+      put('box', 0, 44, 0, 30, 46, 27, 7);
+      put('box', 0, 90, 0, 24, 44, 24, 7);
+      put('box', 0, 134, 0, 24, 35, 24, 7);
+      put('cone', 0, 166, 0, 5, 44, 5, 7);
+      mast(208, 12, 0.5);
+    },
+    park432(sh, u, v) {
+      nycWaterfront(sh, u, v, 2, 216, 0.19);
+      put('box', 0, 4, 0, 23, 212, 23, 8);
+      mast(216, 5, 0.7);
+    },
+    cpt(sh, u, v) {
+      nycWaterfront(sh, u, v, 0, 228, 0.73);
+      put('box', 0, 4, 0, 27, 142, 22, 9);
+      put('box', 2.5, 146, 0, 20, 68, 20, 9);
+      put('box', 4, 214, 0, 14, 14, 16, 9);
+      mast(228, 18, 0.8, 4);
+    },
+    steinway(sh, u, v) {
+      nycWaterfront(sh, u, v, 1, 220, 0.91);
+      put('box', 0, 4, 0, 17, 150, 22, 10);
+      for (let i = 0; i < 6; i++) put('box', -i * 1.2, 154 + i * 11, 0, 17 - i * 2.4, 11, 20 - i, 10);
+      mast(220, 14, 0.6, -6);
+    },
+  };
+  // Midtown, then downtown, then Midtown again as seen from DUMBO. [name, u along the quay, v]
+  const SKYLINE_AT = {
+    0.44: [['steinway', -132, -62], ['park432', -84, -74], ['empire', -6, -70], ['cpt', 92, -66]],
+    0.50: [['woolworth', -96, -55], ['wtc', -18, -78], ['pine', 88, -66]],
+    0.70: [['chrysler', -92, -60], ['empire', 16, -74], ['park432', 104, -66]],
+    park: [['park432', -118, -20], ['steinway', -52, 10], ['chrysler', 30, -10], ['cpt', 108, -30]],
   };
   const buildNycWaterfront = sh => {
-    if (sh.f === 0.50) {
-      // One World Trade Center: square plinth, alternating chamfered facets and mast.
-      nycWaterfront(sh, -28, -78, 0, 214, 0.31);
-      put('box', 0, 4, 0, 34, 27, 34);
-      put('wtc', 0, 31, 0, 34, 183, 34);
-      put('box', 0, 213, 0, 15, 2, 15, 1, Math.PI / 4);
-      spires.push([T.x, 214, T.z, 1.35, 57]);
-
-      // Woolworth Building: pale shaft, stepped Gothic shoulders and copper pinnacle.
-      nycWaterfront(sh, 54, -55, 1, 145, 0.44);
-      tier('box', 4, 42, 43, 29);
-      tier('box', 47, 24, 76, 23);
-      tier('box', 123, 17, 13, 16);
-      for (const u of [-8, 8]) put('cone', u, 125, 0, 5, 15, 6);
-      put('cone', 0, 136, 0, 15, 18, 15);
-
-      // 70 Pine Street: narrow Art Deco tower with a lit lantern and needle.
-      nycWaterfront(sh, 113, -76, 1, 162, 0.67);
-      tier('box', 4, 34, 67, 29);
-      tier('box', 71, 25, 49, 23);
-      tier('box', 120, 16, 34, 16);
-      tier('box', 154, 9, 8, 9);
-      spires.push([T.x, 162, T.z, 0.8, 19]);
-
+    const marks = SKYLINE_AT[sh.f] || [];
+    for (const [name, u, v] of marks) {
+      if (sh === row) { nycWaterfront(sh, u, v, 1, 8, 0.4); put('box', 0, 0, 0, 44, 6, 40); } // plinth from the street up
+      const from = {}; for (const k in lists) from[k] = lists[k].length;
+      LANDMARKS[name](sh, u, v);
+      for (const k in lists) for (const it of lists[k].slice(from[k])) { // scale about the tower's own axis
+        it[0] = T.x + (it[0] - T.x) * LW; it[2] = T.z + (it[2] - T.z) * LW;
+        it[1] *= LH; it[3] *= LW; it[4] *= LH; it[5] *= LW; it[10] *= LH;
+      }
     }
 
-    // Build from the quay inward: masonry lofts, glass slabs and recessed penthouses.
+    // Low masonry lofts and a few glass slabs, from the quay inward: dark shoulders that leave sky between the towers.
     const sr = localRand(sh.seed);
-    for (let row = 0; row < 3; row++) {
+    for (let row = 0; sh.f !== 'park' && row < 3; row++) {
       for (let i = 0; i < 9; i++) {
         const u = (i - 4) * 34 + (sr() - 0.5) * 8;
         const v = 25 - row * 40 + (sr() - 0.5) * 9;
-        if (sh.f === 0.50 && row === 2 && [-28, 54, 113].some(x => Math.abs(x - u) < 29)) continue;
-        if (sh.f === 0.50 && row === 1 && Math.abs(u - 54) < 23) continue;
         const width = 17 + sr() * 11, depth = 17 + sr() * 8;
-        const height = 21 + row * 18 + sr() * (20 + row * 13);
-        const style = row === 0 || sr() < 0.48 ? 1 : sr() < 0.65 ? 0 : 3;
-        nycWaterfront(sh, u, v, style, height, sr());
+        const tall = Math.pow(sr(), 2.6), style = row === 0 || sr() < 0.48 ? 1 : sr() < 0.65 ? 0 : 3;
+        const penthouse = sr(), seed = sr(), near = marks.some(([, lu]) => Math.abs(lu - u) < 30);
+        if (near && row === 2) continue;
+        const height = near ? 13 + tall * 12 : 13 + row * 7 + tall * (18 + row * 24);
+        nycWaterfront(sh, u, v, style, height, seed);
         tier('box', 4, width, height - 4, depth);
-        if (row > 0 || sr() < 0.45) tier('box', height, width * 0.67, 4 + sr() * 15, depth * 0.72);
-        else {
+        if (penthouse < 0.4) tier('box', height, width * 0.6, 3 + penthouse * 20, depth * 0.72);
+        else if (row < 2) {
           put('round', width * 0.25, height, 0, 4.3, 4.6, 4.3, 2);
           put('cone', width * 0.25, height + 4.6, 0, 4.3, 1.7, 4.3, 2);
         }
@@ -330,9 +532,9 @@ function buildSkyline(scene) {
     if (roadClearance(x, z) < (hot ? 330 : 270)) continue;
     if (isNyc && nearNycWaterfront(x, z)) continue;
     made++;
-    const tall = Math.pow(r(), hot ? 1.15 : 2.1), h = 44 + tall * (cfg.top - 30) * (hot ? 1.12 : 0.72);
+    const tall = Math.pow(r(), isNyc ? (hot ? 2.6 : 3.2) : hot ? 1.15 : 2.1), h = (isNyc ? 30 : 44) + tall * (cfg.top - 30) * (hot ? (isNyc ? 0.86 : 1.12) : (isNyc ? 0.4 : 0.72));
     const needle = h > 110 && r() < (cfg.needle || 0.22);
-    const w = needle ? 20 + r() * 11 : 24 + r() * 32, d = needle ? w : 22 + r() * 28, a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
+    const w = needle ? 20 + r() * 11 : (isNyc ? 18 + r() * 24 : 24 + r() * 32), d = needle ? w : (isNyc ? 17 + r() * 22 : 22 + r() * 28), a = (r() < 0.7 ? 0 : r() * 1.5) + (hot ? core.a : 0);
     let pick = r(), style = 0; while (style < 3 && pick > mixW[style]) pick -= mixW[style++];
     T = { x, z, a, h, seed: r(), style };
     const form = r(), round = Math.min(w, d);
@@ -389,6 +591,7 @@ function buildSkyline(scene) {
     T = { x: cx + reach + 620, z: cz - reach - 180, a: 0.4, h: cfg.tower, seed: 0.31, style: 3 };
     tier('box', 0, 34, cfg.tower, 46); roofKit(cfg.tower, 34, 46, 5);
   }
+  if (row) buildNycWaterfront(row);
   // Waterfront far-shore skyline clusters queued by cities.js (skylineAcross):
   // real photographed facades, varied architectural silhouettes, podiums, spires & water tanks — ZERO extra draw calls!
   if (W.farShores && W.farShores.length) {
@@ -399,7 +602,7 @@ function buildSkyline(scene) {
         buildNycWaterfront(sh);
         continue;
       }
-      const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = Math.sin(sh.a);
+      const sr = localRand(sh.seed), cc = Math.cos(sh.a), ss = -Math.sin(sh.a);
       // 26 staggered towers across 3 depth rows (front mid-rise + midtown high-rise + supertall peak)
       for (let k = 0; k < 26; k++) {
         const row = k >= 18 ? 2 : k >= 9 ? 1 : 0;
@@ -407,14 +610,13 @@ function buildSkyline(scene) {
         const span = row === 2 ? 3.5 : 4.0;
         const uOff = (idx - span) * (row === 2 ? 42 : row === 1 ? 35 : 32) + (sr() - 0.5) * 14;
         const vOff = row === 2 ? -76 - sr() * 34 : row === 1 ? -38 - sr() * 28 : -4 - sr() * 22;
-        const wx = sh.x + uOff * cc - vOff * ss;
-        const wz = sh.z + uOff * ss + vOff * cc;
+        const [wx, wz] = onQuay(sh, uOff, vOff);
         const tall = Math.pow(sr(), row === 2 ? 0.85 : row === 1 ? 1.15 : 1.55);
         const hMul = isMiami ? 1.38 : 1.16;
         const h = ((row === 2 ? 120 : row === 1 ? 74 : 40) + tall * Math.min(cfg.top * (row === 2 ? 1.12 : row === 1 ? 0.82 : 0.54), row === 2 ? 255 : row === 1 ? 175 : 115)) * hMul;
         const w = (20 + sr() * 20) * (isMiami ? 1.16 : 1.0), d = 17 + sr() * 17;
         const style = sr() < oldMix ? 1 : sr() < 0.42 ? 0 : sr() < 0.76 ? 2 : 3;
-        T = { x: wx, z: wz, a: sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
+        T = { x: wx, z: wz, a: -sh.a + (sr() < 0.82 ? 0 : (sr() - 0.5) * 0.28), h, seed: sr(), style };
         const form = sr(), round = Math.min(w, d);
         // Waterfront podium plinth grounding the tower solidly onto the landfill quay deck (y = 3.85)
         put('box', 0, 3.2, 0, w * 1.12, 6.8, d * 1.12, 0);
@@ -455,7 +657,7 @@ function buildSkyline(scene) {
     }
   }
 
-  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) } }, FAR_U);
+  const uniforms = Object.assign({ uCrown: { value: C(cfg.crown) }, uNyc: { value: isNyc ? 1 : 0 } }, FAR_U);
   const mat = new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, uniforms, extensions: { derivatives: true } });
   const o = new THREE.Object3D();
   const towers = new THREE.Group(); towers.count = 0;
