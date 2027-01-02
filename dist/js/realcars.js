@@ -1,15 +1,19 @@
 'use strict';
 // ---------- artist-made models: loaded on demand from dist/models/<id>.js ----------
 const MODEL_JOBS = {};
+let dracoSrc, dracoLoader; // one decoder and one set of workers for every car
 function loadScript(src) { return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('could not load ' + src)); document.head.appendChild(s); }); }
 function loadModel(id, draco) {
   return MODEL_JOBS[id] || (MODEL_JOBS[id] = (async () => {
-    if (draco && !window.DRACO_SRC) await loadScript('models/draco.js');
-    await loadScript(`models/${id}.js`);
+    // both asked for at once, so neither queues behind the street's scripts
+    await Promise.all([draco && (dracoSrc = dracoSrc || loadScript('models/draco.js')), loadScript(`models/${id}.js`)]);
     const bin = atob(window.MODEL_DATA[id]), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     delete window.MODEL_DATA[id];
     const loader = new THREE.GLTFLoader();
-    if (draco) { const d = new THREE.DRACOLoader(); d.setDecoderConfig({ type: 'js' }); d._loadLibrary = () => Promise.resolve(window.DRACO_SRC); loader.setDRACOLoader(d); }
+    if (draco) {
+      if (!dracoLoader) { dracoLoader = new THREE.DRACOLoader(); dracoLoader.setDecoderConfig({ type: 'js' }); dracoLoader._loadLibrary = () => Promise.resolve(window.DRACO_SRC); }
+      loader.setDRACOLoader(dracoLoader);
+    }
     return new Promise((ok, fail) => loader.parse(buf.buffer, '', g => ok(g.scene), fail));
   })());
 }
@@ -136,7 +140,8 @@ function prepModel(M_) {
       for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) { const t = o.material[key]; if (t) t.anisotropy = aniso; }
       if (M_.artist || done.has(o.geometry) || o.isSkinnedMesh || Object.keys(o.geometry.morphAttributes).length) continue;
       done.add(o.geometry);
-      for (const _ of smoothNormals(o.geometry, o.material.name === 'PAINT')) if (performance.now() - began > 8) { await new Promise(r => setTimeout(r, 0)); began = performance.now(); }
+      // behind the loading screen nothing is there to hitch, so take long slices and finish sooner
+      for (const _ of smoothNormals(o.geometry, o.material.name === 'PAINT')) if (performance.now() - began > (warming ? 40 : 8)) { await new Promise(r => setTimeout(r, 0)); began = performance.now(); }
     }
     return scene;
     };

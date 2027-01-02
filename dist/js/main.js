@@ -24,6 +24,9 @@ let post = null;
 function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); if (post) post.size(innerWidth * pr, innerHeight * pr); if (W.map && W.map.canyon && CY.refl) CY.refl.size(innerWidth * Math.min(pr, 1.5), innerHeight * Math.min(pr, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', () => { tried = null; held = 0; prMax = pixelCap(); pr = Math.min(pr, prMax); resize(); });
 
+// ask for the chosen car and its cabin before the street asks for its own files, so the menu is not kept waiting behind them
+{ const m = (CAR_SPECS[QS.has('car') ? +QS.get('car') : CAR_SPECS.findIndex(s => s.id === 'enzo')] || {}).model;
+  if (m) for (const [id, draco] of [[m.id, m.draco], ['cockpit', true]]) loadModel(id, draco).catch(() => {}); }
 initMats();
 buildWorld(scene, renderer, QUALITY);
 buildDistricts(scene);
@@ -87,6 +90,7 @@ const neonL = new THREE.PointLight(0xff3d9a, 0, 2.6, 1.4), neonR = new THREE.Poi
 // So the cockpit's two lamps are only in the scene in first person. warmScene builds the shaders both ways.
 function cockpitLights(on) { if (on !== !!lampL.parent) { if (on) scene.add(lampL, lampL.target, cabinL); else scene.remove(lampL, lampL.target, cabinL); } }
 function compileBoth() { // and draws once with each, so neither is first used mid-drive
+  for (const on of [true, false]) { cockpitLights(on); renderer.compile(scene, camera); } // ask for both sets first, so all the shaders link side by side
   for (const on of [true, false]) { cockpitLights(on); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); }
 }
 function updateCockpitLight(dt) {
@@ -701,9 +705,27 @@ function warmScene() {
     renderMirror();
   }
 }
-function uploadTextures() { // otherwise each one uploads the first time it comes into view, mid-drive
+function streetTextures() {
   const seen = new Set();
-  scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k] && m[k].image && !m[k].isRenderTargetTexture && !seen.has(m[k])) { seen.add(m[k]); renderer.initTexture(m[k]); } });
+  scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k] && m[k].image && !m[k].isRenderTargetTexture) seen.add(m[k]); });
+  return [...seen];
+}
+function uploadTextures() { for (const t of streetTextures()) renderer.initTexture(t); } // otherwise each one uploads the first time it comes into view, mid-drive
+// While the menu idles, do the slow half of that ahead of RACE: textures a few per frame, then ask for the street's
+// shaders, which the driver links in the background. RACE pressed early just does the rest itself.
+function prewarmStreet() {
+  const textures = streetTextures(), lamps = [false, true]; // out of the cockpit last, as a race starts
+  const step = () => {
+    if (streetWarm || streetBuilding || state !== 'menu') return;
+    for (const began = performance.now(); textures.length && performance.now() - began < 4;) renderer.initTexture(textures.pop());
+    if (textures.length) return requestAnimationFrame(step);
+    const root = cur.root, home = root.parent, fp = !!lampL.parent;
+    scene.add(root, headL, headT); // the headlight changes the light count, which every lit shader is built for
+    cockpitLights(lamps.pop()); renderer.setRenderTarget(post ? post.rt : null); renderer.compile(scene, camera); renderer.setRenderTarget(null); cockpitLights(fp);
+    scene.remove(root, headL, headT); if (home) home.add(root);
+    if (lamps.length) requestAnimationFrame(step); // one set of lamps a frame, so the menu hitches half as long
+  };
+  requestAnimationFrame(step);
 }
 // calls done() once the car (and, for a race, the street's late assets) has arrived, or after 4.5 s
 function whenArrived(withStreet, done) {
@@ -712,8 +734,9 @@ function whenArrived(withStreet, done) {
     const spec = cur.spec, late = performance.now() - began;
     const car = !spec.model || (cur.ready && (spec.id === 'concept' || cur.donor));
     const street = !withStreet || !W.map.canyon || (CY.envRT && FAR_U.uPhoto.value && CY.road.heavy.truck && (!crowd.requested || crowd.avatars.filter(Boolean).length >= PED_AVATARS));
-    if (!(car && street) && late < 4500) return setTimeout(wait, 60);
-    setTimeout(done, 120); // one more beat for the textures that came with the last script, and to paint the screen
+    if (!(car && street) && late < 4500) return setTimeout(wait, withStreet ? 60 : 16);
+    // one more beat for the textures that came with the last script, and to paint the screen; the menu has only its car, so two frames do
+    if (withStreet) setTimeout(done, 120); else requestAnimationFrame(() => requestAnimationFrame(done));
   };
   wait();
 }
@@ -734,7 +757,12 @@ function buildStreet() {
 function warmUp() {
   if (W.map.canyon && !crowd.requested) loadPedestrians();
   if (!shotAuto) snd.init(); // building the audio graph costs 0.2 s: pay it here, not on RACE (it stays silent until then)
-  whenArrived(false, () => { if (streetBuilding) return; $('loading').classList.add('hide'); warming = false; });
+  whenArrived(false, () => {
+    if (streetBuilding) return;
+    $('loading').classList.add('hide'); warming = false;
+    // the street's photographs and buildings are still landing: wait for them, or their shaders are built twice
+    if (!QS.has('go')) whenArrived(true, prewarmStreet);
+  });
 }
 warmUp();
 if (QS.has('go')) {
