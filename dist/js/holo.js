@@ -307,23 +307,32 @@ function holoGantry(scene, s, k, batch) {
 }
 
 // Curved wrap-around corner LED spectacular (Times Square & Shibuya iconic bent screen)
+const _CURVE_GEOS = {};
 function holoCurved(scene, s, lat, rad, h, y, k, batch) {
   const H = holoMaterials(), m = H.mats[k % H.mats.length], q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
   const ry = Math.atan2(-q.tx - side * -q.tz * 0.2, -q.tz - side * q.tx * 0.2) + Math.PI;
+  const arc = Math.PI * 0.58, gk = `${rad}_${h}`;
+  let cg = _CURVE_GEOS[gk];
+  if (!cg) {
+    cg = _CURVE_GEOS[gk] = {
+      body: new THREE.CylinderGeometry(rad, rad, h, 20, 1, true, -arc / 2, arc),
+      back: new THREE.CylinderGeometry(rad - 0.38, rad - 0.38, h + 0.5, 16, 1, false, -arc / 2, arc),
+      cap: new THREE.CylinderGeometry(rad + 0.16, rad + 0.16, 0.34, 20, 1, true, -arc / 2, arc),
+      band: tickerGeo(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), (rad + 0.08) * arc / 0.95),
+    };
+  }
   g.position.set(q.x, 0, q.z);
   g.rotation.y = ry;
-  const arc = Math.PI * 0.58;
-  const bodyGeo = new THREE.CylinderGeometry(rad, rad, h, 20, 1, true, -arc / 2, arc);
-  const backGeo = new THREE.CylinderGeometry(rad - 0.38, rad - 0.38, h + 0.5, 16, 1, false, -arc / 2, arc);
-  const scr = new THREE.Mesh(bodyGeo, m.screen); scr.position.y = y + h / 2; g.add(scr);
-  const bak = new THREE.Mesh(backGeo, H.steel); bak.position.y = y + h / 2; g.add(bak);
+  g.updateMatrix(); g.matrixAutoUpdate = false;
+  const scr = new THREE.Mesh(cg.body, m.screen); scr.position.y = y + h / 2; scr.updateMatrix(); scr.matrixAutoUpdate = false; g.add(scr);
+  const bak = new THREE.Mesh(cg.back, H.steel); bak.position.y = y + h / 2; bak.updateMatrix(); bak.matrixAutoUpdate = false; g.add(bak);
   for (const cy of [y - 0.25, y + h + 0.25]) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad + 0.16, rad + 0.16, 0.34, 20, 1, true, -arc / 2, arc), H.trim);
-    cap.position.y = cy; g.add(cap);
+    const cap = new THREE.Mesh(cg.cap, H.trim);
+    cap.position.y = cy; cap.updateMatrix(); cap.matrixAutoUpdate = false; g.add(cap);
   }
   if (typeof makeTickerTex === 'function') {
-    const band = new THREE.Mesh(tickerGeo(new THREE.CylinderGeometry(rad + 0.08, rad + 0.08, 0.95, 20, 1, true, -arc / 2, arc), (rad + 0.08) * arc / 0.95), tickerMaterial());
-    band.position.y = y - 0.85; g.add(band);
+    const band = new THREE.Mesh(cg.band, tickerMaterial());
+    band.position.y = y - 0.85; band.updateMatrix(); band.matrixAutoUpdate = false; g.add(band);
   }
   // Support columns batched into the shared steel InstancedMesh
   batch.setGroup(q.x, 0, q.z, ry);
