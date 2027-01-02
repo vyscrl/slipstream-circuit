@@ -53,7 +53,7 @@ vec3 carWallLight(vec3 p, vec3 n, vec3 view, vec3 albedo, float glass) {
     float d2 = dot(L, L);
     if (d2 > 1600.0) continue;
     L *= inversesqrt(d2 + 0.01);
-    float glint = glass > 0.0 ? pow(max(dot(mirror, L), 0.0), 220.0) * glass * 7.0 / (1.0 + d2 * 0.008) : 0.0;
+    float glint = glass > 0.0 ? pow(max(dot(mirror, L), 0.0), 140.0) * glass * 1.4 / (1.0 + d2 * 0.008) : 0.0; // brighter than this and a shop pane shows a solid white disc
     light += uCarC[i] * (albedo * max(dot(n, L), 0.0) * 2.2 / (1.0 + d2 * 0.07) + glint);
   }
   return light;
