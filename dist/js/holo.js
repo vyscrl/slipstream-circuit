@@ -96,8 +96,11 @@ void main(){
   }
   c+=uTint*edgeGlow*0.82;
 
-  // slim dark anodized aluminum bezel
+  // slim dark anodized aluminum bezel with crisp holographic prism edge refraction
   float bx=abs(vUv.x-0.5)*2.0, by=abs(vUv.y-0.5)*2.0;
+  float rim=smoothstep(0.90,0.978,max(bx,by));
+  vec3 prism=0.5+0.5*cos(6.2831*(vec3(0.0,0.33,0.67)+(vUv.x*0.7+vUv.y*0.4-uTime*0.18)));
+  c+=mix(uTint,prism,0.55)*rim*0.26*uPower;
   float bezel=max(smoothstep(0.980,0.992,bx),smoothstep(0.966,0.986,by));
   c=mix(c,vec3(0.012,0.014,0.018),bezel);
 
@@ -243,7 +246,7 @@ function holoBatch() {
 
 function holoBoard(scene, s, lat, w, y, k, batch) {
   const H = holoMaterials(), idx = k % H.mats.length, m = H.mats[idx], q = posAt(s, lat), side = Math.sign(lat), h = w / 2;
-  const ry = Math.atan2(-q.tx - side * -q.tz * 0.46, -q.tz - side * q.tx * 0.46); // faces the oncoming driver
+  const ry = Math.atan2(-q.tx - side * -q.tz * 0.22, -q.tz - side * q.tx * 0.22); // gentle 12.6° angle so wide boards never stab into building walls
   batch.setGroup(q.x, 0, q.z, ry);
   const addBox = (arr, sx, sy, sz, px, py, pz) => arr.push(batch.world(sx, sy, sz, px, py, pz));
   // Architectural support: dual steel columns on wide spectaculars, single flanged monopole on smaller ones
@@ -306,7 +309,7 @@ function holoGantry(scene, s, k, batch) {
 // Curved wrap-around corner LED spectacular (Times Square & Shibuya iconic bent screen)
 function holoCurved(scene, s, lat, rad, h, y, k, batch) {
   const H = holoMaterials(), m = H.mats[k % H.mats.length], q = posAt(s, lat), side = Math.sign(lat), g = new THREE.Group();
-  const ry = Math.atan2(-q.tx - side * -q.tz * 0.42, -q.tz - side * q.tx * 0.42) + Math.PI;
+  const ry = Math.atan2(-q.tx - side * -q.tz * 0.2, -q.tz - side * q.tx * 0.2) + Math.PI;
   g.position.set(q.x, 0, q.z);
   g.rotation.y = ry;
   const arc = Math.PI * 0.58;
@@ -336,7 +339,7 @@ function holoCurved(scene, s, lat, rad, h, y, k, batch) {
 function holoTower(scene, s, lat, w, h, y, k, batch) {
   const H = holoMaterials(), iA = k % H.mats.length, iB = (k + 4) % H.mats.length;
   const q = posAt(s, lat), side = Math.sign(lat);
-  batch.setGroup(q.x, 0, q.z, Math.atan2(-q.tx - side * -q.tz * 0.36, -q.tz - side * q.tx * 0.36));
+  batch.setGroup(q.x, 0, q.z, Math.atan2(-q.tx - side * -q.tz * 0.18, -q.tz - side * q.tx * 0.18));
   const addBox = (arr, sx, sy, sz, px, py, pz) => arr.push(batch.world(sx, sy, sz, px, py, pz));
   addBox(batch.steel, w + 0.55, y + h + 0.6, 0.85, 0, (y + h) / 2, -0.45);
   addBox(batch.trim, w + 0.85, 0.32, 1.05, 0, y + h + 0.32, -0.32);
@@ -364,26 +367,26 @@ buildBillboards = function (scene) {
       const gs = f * W.L;
       if (!goldenGate(gs, 30)) holoGantry(scene, gs, k++, batch);
     }
-    // Signature curved corner wrap-around screens & tall vertical portrait LED monoliths
+    // Signature curved corner wrap-around screens & tall vertical portrait LED monoliths (clear of building facades)
     for (const [f, side, kind] of [[0.034, 1, 'curve'], [0.062, 1, 'tower'], [0.098, -1, 'curve'], [0.112, 1, 'tower'], [0.304, -1, 'curve'], [0.324, 1, 'tower']]) {
       const ss = f * W.L;
-      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      if (kind === 'curve') holoCurved(scene, ss, side * (WALK + 0.9), 6.2, 7.6, 8.2, k++, batch);
-      else holoTower(scene, ss, side * (WALK + 0.6), 6.4, 16.5, 6.2, k++, batch);
+      if (goldenGate(ss, 24) || placeClear(ss, side, 12)) continue;
+      if (kind === 'curve') holoCurved(scene, ss, side * (ROAD_HALF + 1.5), 4.2, 6.8, 8.6, k++, batch);
+      else holoTower(scene, ss, side * (ROAD_HALF + 1.4), 5.6, 15.5, 6.6, k++, batch);
     }
   } else if (tokyo) {
     // Shinjuku & Shibuya curved corner media screens
     for (const [f, side] of [[0.045, 1], [0.11, 1], [0.32, -1], [0.38, 1]]) {
       const ss = f * W.L;
-      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      holoCurved(scene, ss, side * (WALK + 1.0), 5.8, 7.2, 8.8, k++, batch);
+      if (goldenGate(ss, 24) || placeClear(ss, side, 12)) continue;
+      holoCurved(scene, ss, side * (ROAD_HALF + 1.5), 4.0, 6.6, 8.8, k++, batch);
     }
   } else if (hk || miami) {
     // Curved waterfront/downtown LED wrap-around spectaculars
     for (const [f, side] of hk ? [[0.06, 1], [0.24, -1], [0.42, 1], [0.84, -1]] : [[0.68, 1], [0.76, -1], [0.88, 1]]) {
       const ss = f * W.L;
-      if (goldenGate(ss, 24) || placeClear(ss, side, 10)) continue;
-      holoCurved(scene, ss, side * (WALK + 1.0), 5.6, 6.8, 8.6, k++, batch);
+      if (goldenGate(ss, 24) || placeClear(ss, side, 12)) continue;
+      holoCurved(scene, ss, side * (ROAD_HALF + 1.5), 3.9, 6.4, 8.8, k++, batch);
     }
   }
   for (let s = 55; s < W.L - 40;) {
@@ -391,9 +394,9 @@ buildBillboards = function (scene) {
     // Keep Central Park (0.89..1.02) and East River/Brooklyn Bridge waterfront (0.39..0.64) clear in NYC
     const nycClear = nyc && ((f > 0.39 && f < 0.64) || f > 0.89 || f < 0.024);
     if (!nycClear) for (const side of square ? [-1, 1] : [k % 2 ? 1 : -1]) {
-      if (goldenGate(s, 20) || placeClear(s, side, 8)) continue;
-      const big = square || r() < 0.22, w = big ? 11.4 + r() * 3.4 : 7.2 + r() * 1.6;
-      holoBoard(scene, s, side * (WALK - (big ? 0.35 : 1.05)), w, big ? 8.2 + r() * 5.8 : 5 + r() * 1.8, k++, batch);
+      if (goldenGate(s, 20) || placeClear(s, side, 10)) continue;
+      const big = square || r() < 0.22, w = big ? 9.8 + r() * 2.0 : 6.8 + r() * 1.4;
+      holoBoard(scene, s, side * (ROAD_HALF + (big ? 1.85 : 1.35)), w, big ? 8.4 + r() * 4.2 : 5.4 + r() * 1.6, k++, batch);
     }
     s += square ? 36 : 74 + r() * 42;
   }
