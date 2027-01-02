@@ -63,8 +63,10 @@ function stradaTree({ v, idx }, far) {
     if (mode > 0.5) birch = true;
     if (far) { // twigs cannot be seen from a hundred metres
       const a = tri[0] * 12, b = tri[1] * 12, c = tri[2] * 12;
-      const span = Math.max(Math.abs(v[a] - v[b]) + Math.abs(v[a + 2] - v[b + 2]), Math.abs(v[a] - v[c]) + Math.abs(v[a + 2] - v[c + 2]));
-      if (span < (far > 1 ? 0.7 : 0.34)) continue;
+      // height counts too: a trunk's triangles are tall and narrow
+      const edge = (i, j) => Math.abs(v[i] - v[j]) + Math.abs(v[i + 1] - v[j + 1]) + Math.abs(v[i + 2] - v[j + 2]);
+      const span = Math.max(edge(a, b), edge(a, c), edge(b, c));
+      if (span < (far > 1 ? 1.1 : 0.55)) continue;
     }
     push(parts.bark, tri, 1, null);
   }
