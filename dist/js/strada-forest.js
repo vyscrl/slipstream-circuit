@@ -77,7 +77,34 @@ function stradaTree({ v, idx }, far) {
     if (far) { c = [0, 0, 0]; for (const tri of pair) for (const j of tri) for (let k = 0; k < 3; k++) c[k] += v[j * 12 + k] / (pair.length * 3); }
     for (const tri of pair) push(parts.leaf, tri, far > 1 ? 3.8 : far ? 2.5 : 1, c);
   }
+  if (far) parts.bark = stradaWeld(parts.bark, far > 1 ? 0.3 : 0.16, far > 1 ? 3 : 1.4);
   return { birch, bark: stradaGeo(...parts.bark), leaf: stradaGeo(...parts.leaf) };
+}
+
+// merges wood that shares a cell (tall cells, so trunks stay round) and drops the triangles that fold flat
+function stradaWeld([pos, nor, uv, col], wide, tall) {
+  const cells = new Map(), out = [[], [], [], []], key = [];
+  for (let i = 0; i < pos.length / 3; i++) {
+    const k = Math.round(pos[i * 3] / wide) + ',' + Math.round(pos[i * 3 + 1] / tall) + ',' + Math.round(pos[i * 3 + 2] / wide);
+    let c = cells.get(k);
+    if (!c) cells.set(k, c = [0, 0, 0, 0]);
+    for (let j = 0; j < 3; j++) c[j] += pos[i * 3 + j];
+    c[3]++; key[i] = k;
+  }
+  const seen = new Set();
+  for (let t = 0; t < key.length; t += 3) {
+    const [a, b, c] = [key[t], key[t + 1], key[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    const id = [a, b, c].sort().join('|');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (let i = t; i < t + 3; i++) {
+      const m = cells.get(key[i]);
+      out[0].push(m[0] / m[3], m[1] / m[3], m[2] / m[3]);
+      out[1].push(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]); out[2].push(uv[i * 2], uv[i * 2 + 1]); out[3].push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]);
+    }
+  }
+  return out;
 }
 
 function stradaRock({ v, idx }) { // no texture coordinates in the file: lay the stone on from the side each face looks
